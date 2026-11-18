@@ -5,9 +5,9 @@ individual use, designed so it can also be deployed internally at a company.
 
 > **Status: Phase 1 in development (walking skeleton).** The core engine,
 > storage, provider adapter, and desktop frontend are implemented and
-> tested (33 unit/golden tests green); the Rust shell compiles only on
-> machines with a Rust + WebKitGTK toolchain. Phase notes live in the
-> local plan.
+> tested (33 unit/golden tests green). The app compiles and launches on
+> Linux; the first macOS run is pending. See Troubleshooting for a
+> WebKitGTK/Wayland workaround.
 
 ## What is a harness?
 
@@ -70,6 +70,27 @@ the OS keychain (macOS Keychain / libsecret on Linux). The model
 defaults to `claude-sonnet-5-5` and is configurable via
 `~/.local/share/jd-harness/config.json` (macOS:
 `~/Library/Application Support/jd-harness/`).
+
+## Troubleshooting
+
+### `Gdk-Message: Error 71 (Protocol error) dispatching to Wayland display.`
+
+WebKitGTK's DMA-BUF renderer can crash on some Wayland + GPU driver
+combinations. Use the compat script (same app, renderer disabled):
+
+```sh
+pnpm desktop:no-dmabuf
+```
+
+Other fallbacks, in order:
+
+```sh
+WEBKIT_DISABLE_COMPOSITING_MODE=1 pnpm desktop
+GDK_BACKEND=x11 pnpm desktop   # forces XWayland
+```
+
+If one of these is required on your machine permanently, export the
+variable in your shell profile instead of using the script.
 
 ## Planning documents
 

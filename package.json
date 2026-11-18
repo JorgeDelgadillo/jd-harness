@@ -13,7 +13,8 @@
     "typecheck": "pnpm build:packages && pnpm -r --parallel typecheck",
     "test": "vitest run",
     "dev": "pnpm --filter @jd/desktop dev",
-    "desktop": "pnpm build:packages && pnpm --filter @jd/desktop tauri dev"
+    "desktop": "pnpm build:packages && pnpm --filter @jd/desktop tauri dev",
+    "desktop:no-dmabuf": "WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm desktop"
   },
   "devDependencies": {
     "@types/node": "26.6.6",
