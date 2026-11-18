@@ -1,0 +1,17 @@
+{
+  "name": "@jd/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "jd-harness core engine: agent loop, permissions, native tools, and the stdio protocol.",
+  "main": "dist/main.js",
+  "types": "dist/engine.d.ts",
+  "scripts": {
+    "build": "tsc -p .",
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "dependencies": {
+    "@jd/contracts": "workspace:*",
+    "@jd/providers": "workspace:*",
+    "@jd/storage": "workspace:*"
+  }
+}
