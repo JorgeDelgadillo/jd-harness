@@ -1,0 +1,16 @@
+{
+  "name": "@jd/providers",
+  "version": "0.1.0",
+  "private": true,
+  "description": "LLM provider interface and adapters (Anthropic first) for jd-harness.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p .",
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.10.0",
+    "@jd/contracts": "workspace:*"
+  }
+}
