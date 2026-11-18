@@ -1,0 +1,192 @@
+import type {
+  CoreEventMap,
+  Message,
+  PermissionRequest,
+  Session,
+  ToolCallBlock,
+  ToolCallInfo,
+  ToolResultBlock,
+} from "@jd/contracts";
+
+export interface StreamingState {
+  sessionId: string;
+  messageId: string;
+  text: string;
+}
+
+export interface AppState {
+  sessions: Session[];
+  activeId: string | null;
+  messages: Message[];
+  calls: ToolCallInfo[];
+  streaming: StreamingState | null;
+  permission: PermissionRequest | null;
+  needsApiKey: boolean;
+  model: string;
+  turnActive: boolean;
+  coreDied: boolean;
+  usage: { inputTokens: number; outputTokens: number } | null;
+}
+
+export const initialState: AppState = {
+  sessions: [],
+  activeId: null,
+  messages: [],
+  calls: [],
+  streaming: null,
+  permission: null,
+  needsApiKey: false,
+  model: "",
+  turnActive: false,
+  coreDied: false,
+  usage: null,
+};
+
+export type Action =
+  | { type: "sessions.loaded"; sessions: Session[] }
+  | { type: "session.created"; session: Session }
+  | { type: "session.updated"; session: Session }
+  | { type: "session.deleted"; sessionId: string }
+  | { type: "session.activated"; sessionId: string; messages: Message[] }
+  | { type: "message.delta"; sessionId: string; messageId: string; delta: string }
+  | { type: "message.completed"; sessionId: string; message: Message }
+  | { type: "toolcall.updated"; call: ToolCallInfo }
+  | { type: "permission.requested"; request: PermissionRequest }
+  | { type: "permission.resolved"; requestId: string }
+  | { type: "turn.started" }
+  | { type: "turn.ended" }
+  | { type: "usage.updated"; usage: CoreEventMap["usage.updated"]["usage"] }
+  | { type: "secrets.missing"; key: string }
+  | { type: "onboarding.dismissed" }
+  | { type: "config.loaded"; model: string }
+  | { type: "core.died" };
+
+/** Rebuild tool-call cards from a stored transcript (session resume). */
+export function rebuildCalls(messages: Message[]): ToolCallInfo[] {
+  const results = new Map<string, ToolResultBlock>();
+  for (const message of messages) {
+    for (const block of message.content) {
+      if (block.type === "tool_result") results.set(block.callId, block);
+    }
+  }
+  const calls: ToolCallInfo[] = [];
+  for (const message of messages) {
+    for (const block of message.content) {
+      if (block.type === "tool_call") {
+        const toolCall = block as ToolCallBlock;
+        const result = results.get(toolCall.callId);
+        calls.push({
+          callId: toolCall.callId,
+          sessionId: message.sessionId,
+          name: toolCall.name,
+          input: toolCall.input,
+          state: result ? (result.isError ? "failed" : "done") : "failed",
+          result: result ? result.content : null,
+          isError: result ? result.isError : true,
+          durationMs: null,
+        });
+      }
+    }
+  }
+  return calls;
+}
+
+export function reducer(state: AppState, action: Action): AppState {
+  switch (action.type) {
+    case "sessions.loaded":
+      return { ...state, sessions: action.sessions };
+
+    case "session.created":
+      return { ...state, sessions: [action.session, ...state.sessions] };
+
+    case "session.updated":
+      return {
+        ...state,
+        sessions: state.sessions.map((s) => (s.id === action.session.id ? action.session : s)),
+      };
+
+    case "session.deleted": {
+      const isActive = state.activeId === action.sessionId;
+      return {
+        ...state,
+        sessions: state.sessions.filter((s) => s.id !== action.sessionId),
+        ...(isActive
+          ? { activeId: null, messages: [], calls: [], streaming: null, usage: null }
+          : {}),
+      };
+    }
+
+    case "session.activated":
+      return {
+        ...state,
+        activeId: action.sessionId,
+        messages: action.messages,
+        calls: rebuildCalls(action.messages),
+        streaming: null,
+        permission: null,
+      };
+
+    case "message.delta": {
+      if (action.sessionId !== state.activeId) return state;
+      const current = state.streaming;
+      const text =
+        current && current.messageId === action.messageId
+          ? current.text + action.delta
+          : action.delta;
+      return {
+        ...state,
+        streaming: { sessionId: action.sessionId, messageId: action.messageId, text },
+      };
+    }
+
+    case "message.completed": {
+      if (action.sessionId !== state.activeId) return state;
+      if (state.messages.some((m) => m.id === action.message.id)) return state;
+      const streamingDone = state.streaming?.messageId === action.message.id;
+      return {
+        ...state,
+        messages: [...state.messages, action.message],
+        streaming: streamingDone ? null : state.streaming,
+      };
+    }
+
+    case "toolcall.updated": {
+      if (action.call.sessionId !== state.activeId) return state;
+      const index = state.calls.findIndex((c) => c.callId === action.call.callId);
+      const calls = [...state.calls];
+      if (index === -1) calls.push(action.call);
+      else calls[index] = action.call;
+      return { ...state, calls };
+    }
+
+    case "permission.requested":
+      return { ...state, permission: action.request };
+
+    case "permission.resolved":
+      return { ...state, permission: null };
+
+    case "turn.started":
+      return { ...state, turnActive: true };
+
+    case "turn.ended":
+      return { ...state, turnActive: false, streaming: null };
+
+    case "usage.updated":
+      return {
+        ...state,
+        usage: { inputTokens: action.usage.inputTokens, outputTokens: action.usage.outputTokens },
+      };
+
+    case "secrets.missing":
+      return { ...state, needsApiKey: true };
+
+    case "onboarding.dismissed":
+      return { ...state, needsApiKey: false };
+
+    case "config.loaded":
+      return { ...state, model: action.model };
+
+    case "core.died":
+      return { ...state, coreDied: true };
+  }
+}
