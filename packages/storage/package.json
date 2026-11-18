@@ -1,0 +1,19 @@
+{
+  "name": "@jd/storage",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SQLite persistence for jd-harness sessions, messages, permissions, and usage.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p .",
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "dependencies": {
+    "@jd/contracts": "workspace:*",
+    "better-sqlite3": "^13.2.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0"
+  }
+}

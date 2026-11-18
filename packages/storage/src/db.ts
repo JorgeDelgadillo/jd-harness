@@ -1,0 +1,74 @@
+import Database from "better-sqlite3";
+
+/**
+ * Versioned schema migrations. Append a new entry to grow the schema;
+ * never edit an applied migration.
+ */
+const MIGRATIONS: string[] = [
+  // v1 — Phase 1 walking skeleton.
+  `
+  CREATE TABLE sessions (
+    id         TEXT PRIMARY KEY,
+    title      TEXT NOT NULL DEFAULT '',
+    workdir    TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE messages (
+    id         TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    role       TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+    content    TEXT NOT NULL,
+    usage      TEXT,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE INDEX idx_messages_session ON messages (session_id, created_at);
+
+  CREATE TABLE permission_rules (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    scope      TEXT NOT NULL CHECK (scope IN ('global', 'project')),
+    tool       TEXT NOT NULL,
+    pattern    TEXT,
+    effect     TEXT NOT NULL CHECK (effect IN ('allow', 'deny', 'ask')),
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE usage_log (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id    TEXT REFERENCES sessions(id) ON DELETE CASCADE,
+    provider      TEXT NOT NULL,
+    model         TEXT NOT NULL,
+    input_tokens  INTEGER NOT NULL,
+    output_tokens INTEGER NOT NULL,
+    created_at    TEXT NOT NULL
+  );
+  `,
+];
+
+export function openDatabase(path: string): Database.Database {
+  const db = new Database(path);
+  db.pragma("journal_mode = WAL");
+  db.pragma("foreign_keys = ON");
+  migrate(db);
+  return db;
+}
+
+function migrate(db: Database.Database): void {
+  db.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+  const row = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
+    | { value: string }
+    | undefined;
+  const current = row ? Number(row.value) : 0;
+
+  for (let version = current; version < MIGRATIONS.length; version++) {
+    const apply = db.transaction(() => {
+      db.exec(MIGRATIONS[version] as string);
+      db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)").run(
+        String(version + 1),
+      );
+    });
+    apply();
+  }
+}
