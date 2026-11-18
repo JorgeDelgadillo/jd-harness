@@ -24,7 +24,8 @@ static CHILDREN: Mutex<Vec<Child>> = Mutex::new(Vec::new());
 const SERVICE: &str = "jd-harness";
 /// Points at the built core entry; overridable for dev/packaging layouts.
 const CORE_ENTRY_ENV: &str = "JD_CORE_ENTRY";
-const CORE_ENTRY_DEFAULT: &str = "../../packages/core/dist/main.js";
+/// Conventional dev location relative to the repo root.
+const CORE_ENTRY_DEFAULT: &str = "../../../packages/core/dist/main.js";
 
 #[derive(Default)]
 struct CoreState {
@@ -33,11 +34,38 @@ struct CoreState {
 }
 
 fn core_entry() -> String {
-    std::env::var(CORE_ENTRY_ENV).unwrap_or_else(|_| CORE_ENTRY_DEFAULT.to_string())
+    if let Ok(custom) = std::env::var(CORE_ENTRY_ENV) {
+        return custom;
+    }
+    // Dev layout: <repo>/packages/core/dist/main.js. Resolve from the
+    // crate directory captured at compile time so the process cwd
+    // (src-tauri under `tauri dev`) does not matter.
+    let from_crate = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../packages/core/dist/main.js");
+    if from_crate.exists() {
+        return from_crate.to_string_lossy().into_owned();
+    }
+    // Fallbacks for unusual working directories.
+    for candidate in [
+        "../../../packages/core/dist/main.js",
+        "../packages/core/dist/main.js",
+        "packages/core/dist/main.js",
+    ] {
+        if std::path::Path::new(candidate).exists() {
+            return candidate.to_string();
+        }
+    }
+    CORE_ENTRY_DEFAULT.to_string()
 }
 
 fn spawn_core(app: &AppHandle, state: &Arc<CoreState>) -> Result<(), String> {
     let entry = core_entry();
+    if !std::path::Path::new(&entry).exists() {
+        return Err(format!(
+            "core entry not found: {entry}. Run `pnpm build:packages` first, or set {CORE_ENTRY_ENV}."
+        ));
+    }
+    eprintln!("[shell] starting core: {entry}");
     let mut child = Command::new("node")
         .arg(&entry)
         .stdin(Stdio::piped())
