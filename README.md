@@ -81,7 +81,37 @@ Providers are selected in `~/.local/share/jd-harness/config.json`
 | `anthropic` (default)| `anthropic_api_key`    | `claude-sonnet-5-5`            |
 | `openrouter`         | `openrouter_api_key`   | `anthropic/claude-sonnet-5.5`  |
 
-Any tool-capable OpenRouter model slug works as `model`.
+Any tool-capable OpenRouter model slug works as `model`. You can also
+switch models from the header picker — the core writes the choice back
+to `config.json`.
+
+## MCP servers
+
+The harness is an MCP **host** (spec `2026-07-28`, SDK v2 client with
+automatic era negotiation, so legacy-handshake servers work too).
+Manage servers from the **MCP** button in the header, or in
+`config.json`:
+
+```json
+{
+  "mcpServers": {
+    "demo": {
+      "command": "node",
+      "args": ["/abs/path/to/jd-harness/servers/demo/dist/index.js"]
+    }
+  }
+}
+```
+
+- Server tools surface as `<server>_<tool>` and pass the same permission
+  gate as native tools (`ask` by default — side effects are unknown).
+- A bundled demo server lives in `servers/demo` (built by
+  `pnpm build:packages`): `echo` and `now` tools.
+- Third-party stdio servers work, e.g.
+  `{ "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/some/dir"] }`.
+- Tool catalogs refresh live when a server reports list changes.
+- Remote servers (Streamable HTTP + OAuth) and elicitation prompts land
+  in Phase 3b.
 
 ## Troubleshooting
 

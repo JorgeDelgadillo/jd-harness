@@ -89,6 +89,48 @@ export interface ModelInfo {
 }
 
 // ---------------------------------------------------------------------------
+// Tools (native and MCP-bridged tools share this shape)
+// ---------------------------------------------------------------------------
+
+export interface ToolContext {
+  workdir: string;
+  signal: AbortSignal;
+}
+
+export interface ToolResult {
+  content: string;
+  isError: boolean;
+}
+
+export interface Tool {
+  name: string;
+  description: string;
+  /** JSON Schema describing the input object. */
+  inputSchema: Record<string, unknown>;
+  execute(input: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult>;
+}
+
+// ---------------------------------------------------------------------------
+// MCP (Phase 3a: stdio servers)
+// ---------------------------------------------------------------------------
+
+export interface McpServerConfig {
+  command: string;
+  args?: string[];
+  env?: Record<string, string>;
+  cwd?: string;
+}
+
+export type McpServerState = "starting" | "connected" | "failed" | "stopped";
+
+export interface McpServerStatus {
+  name: string;
+  state: McpServerState;
+  error: string | null;
+  toolCount: number;
+}
+
+// ---------------------------------------------------------------------------
 // Permissions
 // ---------------------------------------------------------------------------
 
@@ -136,6 +178,10 @@ export interface CoreRequestMap {
   "config.get": Record<string, never>;
   "config.setModel": { model: string };
   "models.list": Record<string, never>;
+  "mcp.servers.list": Record<string, never>;
+  "mcp.server.add": { name: string; config: McpServerConfig };
+  "mcp.server.remove": { name: string };
+  "mcp.server.restart": { name: string };
 }
 
 export type CoreMethod = keyof CoreRequestMap & string;
@@ -156,6 +202,10 @@ export interface CoreResultMap {
   };
   "config.setModel": { ok: true; model: string };
   "models.list": { models: ModelInfo[] };
+  "mcp.servers.list": { servers: McpServerStatus[] };
+  "mcp.server.add": { ok: true };
+  "mcp.server.remove": { ok: true };
+  "mcp.server.restart": { ok: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -178,6 +228,7 @@ export interface CoreEventMap {
   "turn.aborted": { sessionId: string };
   "usage.updated": { sessionId: string; usage: SessionUsage };
   "secrets.missing": { key: string };
+  "mcp.status": { status: McpServerStatus };
   "log": { level: "info" | "warn" | "error"; message: string };
 }
 

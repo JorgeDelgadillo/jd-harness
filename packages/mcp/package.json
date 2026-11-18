@@ -1,0 +1,16 @@
+{
+  "name": "@jd/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MCP host for jd-harness: stdio clients, prefixed tool bridging, lifecycle status.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p .",
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "dependencies": {
+    "@jd/contracts": "workspace:*",
+    "@modelcontextprotocol/client": "^2.4.0"
+  }
+}

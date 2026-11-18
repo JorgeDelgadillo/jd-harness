@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useReducer, useRef } from "react";
-import type { CoreEvent, CoreEventMap, Session } from "@jd/contracts";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import type { CoreEvent, CoreEventMap, McpServerConfig, Session } from "@jd/contracts";
 import { coreCall, onCoreEvent, shell } from "./api";
 import { initialState, reducer, type Action } from "./state";
 import { SessionSidebar } from "./components/SessionSidebar";
@@ -8,6 +8,7 @@ import { Composer } from "./components/Composer";
 import { PermissionModal } from "./components/PermissionModal";
 import { OnboardingModal } from "./components/OnboardingModal";
 import { ModelPicker } from "./components/ModelPicker";
+import { McpPanel } from "./components/McpPanel";
 
 function handleCoreEvent(
   event: CoreEvent,
@@ -71,6 +72,11 @@ function handleCoreEvent(
       dispatch({ type: "secrets.missing", key: params.key });
       break;
     }
+    case "mcp.status": {
+      const params = event.params as CoreEventMap["mcp.status"];
+      dispatch({ type: "mcp.status", status: params.status });
+      break;
+    }
     case "core.died":
       dispatch({ type: "core.died" });
       break;
@@ -84,6 +90,7 @@ function handleCoreEvent(
 
 export function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
+  const [showMcp, setShowMcp] = useState(false);
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = state.activeId;
 
@@ -135,6 +142,13 @@ export function App() {
       if (disposed) return;
       dispatch({ type: "models.loaded", models: modelList.models });
 
+      const mcpList = await coreCall("mcp.servers.list", {}).catch((err: unknown) => {
+        console.error("[core] mcp list failed:", err);
+        return { servers: [] };
+      });
+      if (disposed) return;
+      dispatch({ type: "mcp.servers.loaded", servers: mcpList.servers });
+
       const first = sessions[0];
       if (first) void activate(first);
     })();
@@ -185,6 +199,39 @@ export function App() {
     }
   }, []);
 
+  const refreshMcp = useCallback(async () => {
+    const { servers } = await coreCall("mcp.servers.list", {});
+    dispatch({ type: "mcp.servers.loaded", servers });
+  }, []);
+
+  const addMcpServer = useCallback(
+    async (name: string, config: McpServerConfig) => {
+      try {
+        await coreCall("mcp.server.add", { name, config });
+      } catch (err) {
+        console.error("[core] failed to add MCP server:", err);
+      }
+      await refreshMcp();
+    },
+    [refreshMcp],
+  );
+
+  const removeMcpServer = useCallback(
+    async (name: string) => {
+      await coreCall("mcp.server.remove", { name });
+      await refreshMcp();
+    },
+    [refreshMcp],
+  );
+
+  const restartMcpServer = useCallback(
+    async (name: string) => {
+      await coreCall("mcp.server.restart", { name });
+      await refreshMcp();
+    },
+    [refreshMcp],
+  );
+
   const respondPermission = useCallback(
     async (requestId: string, decision: "allow" | "deny", remember: boolean) => {
       await coreCall("permission.respond", { requestId, decision, remember });
@@ -218,6 +265,19 @@ export function App() {
                 onSelect={(model) => void selectModel(model)}
               />
             </span>
+            <button
+              className="ml-2 rounded bg-neutral-800 px-2 py-0.5 text-xs text-neutral-300 hover:bg-neutral-700"
+              onClick={() => setShowMcp(true)}
+              title="Manage MCP servers"
+            >
+              MCP
+              {state.mcpServers.length > 0 && (
+                <span className="ml-1 text-neutral-500">
+                  {state.mcpServers.filter((s) => s.state === "connected").length}/
+                  {state.mcpServers.length}
+                </span>
+              )}
+            </button>
           </div>
           <div className="flex items-center gap-3">
             {state.usage && (
@@ -267,6 +327,15 @@ export function App() {
           secretKey={state.secretKey}
           provider={state.provider}
           onSaved={() => dispatch({ type: "onboarding.dismissed" })}
+        />
+      )}
+      {showMcp && (
+        <McpPanel
+          servers={state.mcpServers}
+          onAdd={(name, config) => void addMcpServer(name, config)}
+          onRemove={(name) => void removeMcpServer(name)}
+          onRestart={(name) => void restartMcpServer(name)}
+          onClose={() => setShowMcp(false)}
         />
       )}
     </div>

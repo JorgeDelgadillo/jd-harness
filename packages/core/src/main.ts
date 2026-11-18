@@ -8,8 +8,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
-import { CORE_VERSION } from "@jd/contracts";
+import { CORE_VERSION, type McpServerConfig } from "@jd/contracts";
 import { AnthropicProvider, OpenRouterProvider, type LlmProvider } from "@jd/providers";
+import { McpHost } from "@jd/mcp";
 import { Storage } from "@jd/storage";
 import { defaultEngineConfig, Engine } from "./engine";
 import { runStdio, Wire, WireSecrets } from "./protocol/stdio";
@@ -31,6 +32,7 @@ type ProviderId = "anthropic" | "openrouter";
 interface ConfigFile {
   provider?: string;
   model?: string;
+  mcpServers?: Record<string, McpServerConfig>;
 }
 
 const DEFAULT_MODELS: Record<ProviderId, string> = {
@@ -47,6 +49,7 @@ function loadConfig(file: string): {
   provider: ProviderId;
   model: string;
   secretKey: string;
+  mcpServers: Record<string, McpServerConfig>;
 } {
   let parsed: ConfigFile = {};
   if (existsSync(file)) {
@@ -57,10 +60,17 @@ function loadConfig(file: string): {
     }
   }
   const provider: ProviderId = parsed.provider === "openrouter" ? "openrouter" : "anthropic";
+  const mcpServers: Record<string, McpServerConfig> = {};
+  for (const [name, config] of Object.entries(parsed.mcpServers ?? {})) {
+    if (config && typeof config.command === "string" && config.command.length > 0) {
+      mcpServers[name] = config;
+    }
+  }
   return {
     provider,
     model: parsed.model ?? DEFAULT_MODELS[provider],
     secretKey: SECRET_KEYS[provider],
+    mcpServers,
   };
 }
 
@@ -70,6 +80,15 @@ function createProvider(id: ProviderId): LlmProvider {
 
 /** Merge the chosen model into the config file, preserving other keys. */
 function saveModel(file: string, model: string): void {
+  mergeConfig(file, { model });
+}
+
+/** Merge the MCP server set into the config file, preserving other keys. */
+function saveServers(file: string, mcpServers: Record<string, McpServerConfig>): void {
+  mergeConfig(file, { mcpServers });
+}
+
+function mergeConfig(file: string, patch: ConfigFile): void {
   let parsed: ConfigFile = {};
   if (existsSync(file)) {
     try {
@@ -78,7 +97,7 @@ function saveModel(file: string, model: string): void {
       parsed = {};
     }
   }
-  writeFileSync(file, `${JSON.stringify({ ...parsed, model }, null, 2)}\n`);
+  writeFileSync(file, `${JSON.stringify({ ...parsed, ...patch }, null, 2)}\n`);
 }
 
 function main(): void {
@@ -90,12 +109,23 @@ function main(): void {
   const config = loadConfig(configFile);
 
   const wire = new Wire((line) => process.stdout.write(`${line}\n`));
+  const mcp = new McpHost({
+    servers: config.mcpServers,
+    onServersChange: (servers) => {
+      try {
+        saveServers(configFile, servers);
+      } catch (err) {
+        console.error(`[core] failed to persist MCP servers: ${String(err)}`);
+      }
+    },
+  });
   const engine = new Engine({
     storage,
     provider: createProvider(config.provider),
     tools: createNativeTools(),
     secrets: new WireSecrets(wire),
     config: { ...defaultEngineConfig(config.model), secretKey: config.secretKey },
+    mcp,
     onModelChange: (model) => {
       try {
         saveModel(configFile, model);
@@ -108,8 +138,9 @@ function main(): void {
 
   runStdio(engine, wire, process.stdin);
   wire.write({ kind: "event", event: "core.ready", params: { version: CORE_VERSION } });
+  void mcp.start();
   console.error(
-    `[core] ready (provider: ${config.provider}, model: ${config.model}, data dir: ${dataDir})`,
+    `[core] ready (provider: ${config.provider}, model: ${config.model}, mcp servers: ${Object.keys(config.mcpServers).length}, data dir: ${dataDir})`,
   );
 }
 

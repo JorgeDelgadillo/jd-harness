@@ -7,6 +7,8 @@ import {
   type CoreRequestMap,
   type Message,
   type ModelInfo,
+  type McpServerConfig,
+  type McpServerStatus,
   type PermissionRequest,
   type Session,
   type SessionUsage,
@@ -15,6 +17,7 @@ import {
   type Usage,
 } from "@jd/contracts";
 import type { LlmProvider, ProviderRequest } from "@jd/providers";
+import type { McpHost } from "@jd/mcp";
 import type { Storage } from "@jd/storage";
 import { buildProviderMessages, buildSystemPrompt, toToolSchemas } from "./context";
 import { buildRememberRule, PermissionEngine } from "./permissions";
@@ -55,6 +58,8 @@ export interface EngineDeps {
   config: EngineConfig;
   /** Persistence hook for model changes (main wires it to config.json). */
   onModelChange?: (model: string) => void;
+  /** MCP host (Phase 3); its tools merge into the loop under a prefix. */
+  mcp?: McpHost;
 }
 
 interface PermissionDecision {
@@ -82,7 +87,9 @@ export class Engine {
   private readonly listeners = new Set<(event: CoreEvent) => void>();
   private readonly active = new Map<string, TurnState>();
 
-  constructor(private readonly deps: EngineDeps) {}
+  constructor(private readonly deps: EngineDeps) {
+    this.deps.mcp?.onStatus((status) => this.emit("mcp.status", { status }));
+  }
 
   onEvent(listener: (event: CoreEvent) => void): () => void {
     this.listeners.add(listener);
@@ -212,6 +219,45 @@ export class Engine {
     return { ok: true, model };
   }
 
+  mcpList(): { servers: McpServerStatus[] } {
+    return { servers: this.deps.mcp?.list() ?? [] };
+  }
+
+  async mcpAdd(params: { name: string; config: McpServerConfig }): Promise<{ ok: true }> {
+    try {
+      await this.requireMcp().addServer(params.name, params.config);
+    } catch (err) {
+      throw new EngineError("invalid_server", errorMessage(err));
+    }
+    return { ok: true };
+  }
+
+  async mcpRemove(params: { name: string }): Promise<{ ok: true }> {
+    await this.requireMcp().removeServer(params.name);
+    return { ok: true };
+  }
+
+  async mcpRestart(params: { name: string }): Promise<{ ok: true }> {
+    await this.requireMcp().restartServer(params.name);
+    return { ok: true };
+  }
+
+  private requireMcp(): McpHost {
+    if (!this.deps.mcp) {
+      throw new EngineError("mcp_unavailable", "MCP host is not configured");
+    }
+    return this.deps.mcp;
+  }
+
+  /** Native tools win name collisions; MCP tools fill the rest. */
+  private mergedTools(): Map<string, Tool> {
+    const merged = new Map(this.deps.tools);
+    for (const [name, tool] of this.deps.mcp?.tools() ?? []) {
+      if (!merged.has(name)) merged.set(name, tool);
+    }
+    return merged;
+  }
+
   // ---- The turn loop ----
 
   private async runTurn(session: Session, userContent: string, turn: TurnState): Promise<void> {
@@ -273,7 +319,8 @@ export class Engine {
     session: Session,
     turn: TurnState,
   ): Promise<{ calls: PendingToolCall[] } | null> {
-    const { storage, provider, tools, secrets, config } = this.deps;
+    const { storage, provider, secrets, config } = this.deps;
+    const tools = this.mergedTools();
     const sessionId = session.id;
 
     const apiKey = await secrets.get(config.secretKey);
@@ -344,7 +391,8 @@ export class Engine {
     permissions: PermissionEngine,
     calls: PendingToolCall[],
   ): Promise<void> {
-    const { storage, tools, config } = this.deps;
+    const { storage, config } = this.deps;
+    const tools = this.mergedTools();
     const sessionId = session.id;
     const results: ToolResultBlock[] = [];
 
@@ -511,6 +559,14 @@ export async function dispatchCommand(
       return engine.setModel(p as CoreRequestMap["config.setModel"]);
     case "models.list":
       return engine.listModels();
+    case "mcp.servers.list":
+      return engine.mcpList();
+    case "mcp.server.add":
+      return engine.mcpAdd(p as CoreRequestMap["mcp.server.add"]);
+    case "mcp.server.remove":
+      return engine.mcpRemove(p as CoreRequestMap["mcp.server.remove"]);
+    case "mcp.server.restart":
+      return engine.mcpRestart(p as CoreRequestMap["mcp.server.restart"]);
     default:
       throw new EngineError("unknown_method", `Unknown core method: ${method}`);
   }

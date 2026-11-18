@@ -1,5 +1,6 @@
 import type {
   CoreEventMap,
+  McpServerStatus,
   Message,
   ModelInfo,
   PermissionRequest,
@@ -29,6 +30,7 @@ export interface AppState {
   secretKey: string;
   turnActive: boolean;
   coreDied: boolean;
+  mcpServers: McpServerStatus[];
   usage: { inputTokens: number; outputTokens: number } | null;
 }
 
@@ -46,6 +48,7 @@ export const initialState: AppState = {
   secretKey: "",
   turnActive: false,
   coreDied: false,
+  mcpServers: [],
   usage: null,
 };
 
@@ -68,6 +71,8 @@ export type Action =
   | { type: "config.loaded"; provider: string; model: string; secretKey: string }
   | { type: "models.loaded"; models: ModelInfo[] }
   | { type: "model.set"; model: string }
+  | { type: "mcp.servers.loaded"; servers: McpServerStatus[] }
+  | { type: "mcp.status"; status: McpServerStatus }
   | { type: "core.died" };
 
 /** Rebuild tool-call cards from a stored transcript (session resume). */
@@ -205,6 +210,17 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case "model.set":
       return { ...state, model: action.model };
+
+    case "mcp.servers.loaded":
+      return { ...state, mcpServers: action.servers };
+
+    case "mcp.status": {
+      const index = state.mcpServers.findIndex((s) => s.name === action.status.name);
+      const mcpServers = [...state.mcpServers];
+      if (index === -1) mcpServers.push(action.status);
+      else mcpServers[index] = action.status;
+      return { ...state, mcpServers };
+    }
 
     case "core.died":
       return { ...state, coreDied: true };

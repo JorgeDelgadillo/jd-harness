@@ -1,0 +1,17 @@
+{
+  "name": "@jd/mcp-demo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Demo MCP server (echo + now) for exercising the jd-harness MCP host.",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc -p .",
+    "typecheck": "tsc -p . --noEmit",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0",
+    "zod": "^4.6.7"
+  }
+}

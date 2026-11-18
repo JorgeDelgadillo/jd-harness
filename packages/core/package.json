@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@jd/contracts": "workspace:*",
+    "@jd/mcp": "workspace:*",
     "@jd/providers": "workspace:*",
     "@jd/storage": "workspace:*"
   }

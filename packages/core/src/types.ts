@@ -1,26 +1,5 @@
 /** Execution context handed to every tool invocation. */
-export interface ToolContext {
-  workdir: string;
-  signal: AbortSignal;
-}
-
-export interface ToolResult {
-  content: string;
-  isError: boolean;
-}
-
-/**
- * A native tool. MCP tools are bridged into the same shape by the MCP
- * host (Phase 3); the permission gate and the loop do not distinguish
- * between the two.
- */
-export interface Tool {
-  name: string;
-  description: string;
-  /** JSON Schema describing the input object. */
-  inputSchema: Record<string, unknown>;
-  execute(input: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult>;
-}
+export type { Tool, ToolContext, ToolResult } from "@jd/contracts";
 
 /** Secret material is always fetched through a provider, never stored by the engine. */
 export interface SecretsProvider {

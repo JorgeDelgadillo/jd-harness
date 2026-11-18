@@ -1,0 +1,135 @@
+import { useState } from "react";
+import type { McpServerConfig, McpServerStatus } from "@jd/contracts";
+
+interface Props {
+  servers: McpServerStatus[];
+  onAdd: (name: string, config: McpServerConfig) => void;
+  onRemove: (name: string) => void;
+  onRestart: (name: string) => void;
+  onClose: () => void;
+}
+
+const STATE_STYLES: Record<McpServerStatus["state"], string> = {
+  starting: "bg-blue-900/70 text-blue-200 animate-pulse",
+  connected: "bg-emerald-900/60 text-emerald-200",
+  failed: "bg-red-900/60 text-red-200",
+  stopped: "bg-neutral-700 text-neutral-300",
+};
+
+export function McpPanel({ servers, onAdd, onRemove, onRestart, onClose }: Props) {
+  const [name, setName] = useState("");
+  const [command, setCommand] = useState("");
+  const [args, setArgs] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = () => {
+    const trimmedName = name.trim();
+    const trimmedCommand = command.trim();
+    if (!trimmedName || !trimmedCommand) {
+      setError("Name and command are required.");
+      return;
+    }
+    setError(null);
+    onAdd(trimmedName, {
+      command: trimmedCommand,
+      args: args.trim().length > 0 ? args.trim().split(/\s+/) : [],
+    });
+    setName("");
+    setCommand("");
+    setArgs("");
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+      <div className="flex max-h-[80vh] w-full max-w-xl flex-col rounded-lg border border-neutral-700 bg-neutral-900 shadow-xl">
+        <div className="flex items-center justify-between border-b border-neutral-800 px-5 py-3">
+          <h2 className="text-sm font-semibold text-neutral-100">MCP servers</h2>
+          <button className="text-neutral-500 hover:text-neutral-200" onClick={onClose}>
+            ✕
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-5 py-3">
+          {servers.length === 0 && (
+            <p className="py-4 text-xs text-neutral-500">
+              No servers configured. Add one below — its tools appear in the agent loop as
+              <span className="font-mono"> name_tool</span> and ask for permission by default.
+            </p>
+          )}
+          <div className="flex flex-col gap-2">
+            {servers.map((server) => (
+              <div
+                key={server.name}
+                className="rounded-lg border border-neutral-800 bg-neutral-950/60 px-3 py-2"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs text-neutral-200">{server.name}</span>
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-medium uppercase ${STATE_STYLES[server.state]}`}
+                  >
+                    {server.state}
+                  </span>
+                  <span className="text-[10px] text-neutral-500">
+                    {server.toolCount} tool{server.toolCount === 1 ? "" : "s"}
+                  </span>
+                  <span className="ml-auto flex gap-1">
+                    <button
+                      className="rounded px-2 py-0.5 text-[11px] text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
+                      onClick={() => onRestart(server.name)}
+                    >
+                      restart
+                    </button>
+                    <button
+                      className="rounded px-2 py-0.5 text-[11px] text-red-400/80 hover:bg-red-900/40 hover:text-red-300"
+                      onClick={() => onRemove(server.name)}
+                    >
+                      remove
+                    </button>
+                  </span>
+                </div>
+                {server.error && (
+                  <p className="mt-1 truncate text-[11px] text-red-400" title={server.error}>
+                    {server.error}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="border-t border-neutral-800 px-5 py-3">
+          <p className="mb-2 text-[11px] uppercase tracking-wide text-neutral-500">Add server (stdio)</p>
+          <div className="flex flex-col gap-2">
+            <div className="flex gap-2">
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="name (e.g. demo)"
+                className="w-1/3 rounded border border-neutral-800 bg-neutral-950 px-2 py-1.5 text-xs text-neutral-200 outline-none focus:border-neutral-600"
+              />
+              <input
+                value={command}
+                onChange={(e) => setCommand(e.target.value)}
+                placeholder="command (e.g. node)"
+                className="flex-1 rounded border border-neutral-800 bg-neutral-950 px-2 py-1.5 text-xs text-neutral-200 outline-none focus:border-neutral-600"
+              />
+            </div>
+            <input
+              value={args}
+              onChange={(e) => setArgs(e.target.value)}
+              placeholder="args, space-separated (e.g. /path/to/servers/demo/dist/index.js)"
+              className="rounded border border-neutral-800 bg-neutral-950 px-2 py-1.5 text-xs text-neutral-200 outline-none focus:border-neutral-600"
+            />
+            {error && <p className="text-[11px] text-red-400">{error}</p>}
+            <button
+              className="self-end rounded bg-emerald-700 px-3 py-1.5 text-xs text-white hover:bg-emerald-600"
+              onClick={submit}
+            >
+              Add server
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
