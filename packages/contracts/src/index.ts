@@ -1,0 +1,196 @@
+/**
+ * Shared contract for the jd-harness UI ⇄ core protocol.
+ *
+ * The core engine is transport-agnostic: it exposes typed methods and
+ * emits typed events. The shell (Tauri) relays JSON Lines over stdio
+ * between the webview and the core using these shapes.
+ */
+
+export const CORE_VERSION = "0.1.0";
+export const PROTOCOL_VERSION = 1;
+
+// ---------------------------------------------------------------------------
+// Domain model
+// ---------------------------------------------------------------------------
+
+export type Role = "user" | "assistant";
+
+export interface TextBlock {
+  type: "text";
+  text: string;
+}
+
+export interface ToolCallBlock {
+  type: "tool_call";
+  callId: string;
+  name: string;
+  input: unknown;
+}
+
+export interface ToolResultBlock {
+  type: "tool_result";
+  callId: string;
+  content: string;
+  isError: boolean;
+}
+
+export type ContentBlock = TextBlock | ToolCallBlock | ToolResultBlock;
+
+export interface Usage {
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export interface Message {
+  id: string;
+  sessionId: string;
+  role: Role;
+  content: ContentBlock[];
+  createdAt: string;
+  usage: Usage | null;
+}
+
+export interface Session {
+  id: string;
+  title: string;
+  workdir: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SessionUsage {
+  inputTokens: number;
+  outputTokens: number;
+  turns: number;
+}
+
+export type ToolCallState = "pending" | "running" | "done" | "failed" | "denied";
+
+export interface ToolCallInfo {
+  callId: string;
+  sessionId: string;
+  name: string;
+  input: unknown;
+  state: ToolCallState;
+  result: string | null;
+  isError: boolean;
+  durationMs: number | null;
+}
+
+// ---------------------------------------------------------------------------
+// Permissions
+// ---------------------------------------------------------------------------
+
+export type PermissionEffect = "allow" | "deny" | "ask";
+
+export interface PermissionRule {
+  /** Exact tool name, or "*" for any tool. */
+  tool: string;
+  /**
+   * Argument prefix that scopes the rule (bash command prefix, file path
+   * prefix, URL prefix). Null means the rule applies to the whole tool.
+   */
+  pattern: string | null;
+  effect: PermissionEffect;
+  scope: "global" | "project";
+  createdAt: string;
+}
+
+export interface PermissionRequest {
+  requestId: string;
+  sessionId: string;
+  call: {
+    callId: string;
+    name: string;
+    input: unknown;
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Commands (UI → core), relayed by the shell
+// ---------------------------------------------------------------------------
+
+export interface CoreRequestMap {
+  "session.create": { workdir?: string; title?: string };
+  "session.list": Record<string, never>;
+  "session.open": { sessionId: string };
+  "session.delete": { sessionId: string };
+  "message.send": { sessionId: string; content: string };
+  "turn.abort": { sessionId: string };
+  "permission.respond": {
+    requestId: string;
+    decision: "allow" | "deny";
+    remember: boolean;
+  };
+  "config.get": Record<string, never>;
+}
+
+export type CoreMethod = keyof CoreRequestMap & string;
+
+export interface CoreResultMap {
+  "session.create": Session;
+  "session.list": { sessions: Session[] };
+  "session.open": { messages: Message[]; usage: SessionUsage };
+  "session.delete": { ok: true };
+  "message.send": { ok: true };
+  "turn.abort": { ok: true };
+  "permission.respond": { ok: true };
+  "config.get": { model: string; version: string };
+}
+
+// ---------------------------------------------------------------------------
+// Events (core → UI), relayed by the shell
+// ---------------------------------------------------------------------------
+
+export interface CoreEventMap {
+  "core.ready": { version: string };
+  "core.died": { exitCode: number | null };
+  "session.created": { session: Session };
+  "session.updated": { session: Session };
+  "session.history": { sessionId: string; messages: Message[] };
+  "message.completed": { sessionId: string; message: Message };
+  "message.delta": { sessionId: string; messageId: string; delta: string };
+  "toolcall.updated": { call: ToolCallInfo };
+  "permission.requested": { request: PermissionRequest };
+  "permission.resolved": { requestId: string; decision: PermissionEffect };
+  "turn.started": { sessionId: string };
+  "turn.completed": { sessionId: string };
+  "turn.aborted": { sessionId: string };
+  "usage.updated": { sessionId: string; usage: SessionUsage };
+  "secrets.missing": { key: string };
+  "log": { level: "info" | "warn" | "error"; message: string };
+}
+
+export type CoreEventName = keyof CoreEventMap & string;
+
+// ---------------------------------------------------------------------------
+// Wire format (JSON Lines over stdio)
+// ---------------------------------------------------------------------------
+
+export interface CoreRequest {
+  kind: "request";
+  id: string;
+  /** CoreMethod, or a shell-handled method such as "secrets.get". */
+  method: CoreMethod | string;
+  params?: Record<string, unknown>;
+}
+
+export interface CoreError {
+  code: string;
+  message: string;
+}
+
+export interface CoreResponse {
+  kind: "response";
+  id: string;
+  result?: unknown;
+  error?: CoreError;
+}
+
+export interface CoreEvent {
+  kind: "event";
+  event: CoreEventName | string;
+  params: Record<string, unknown>;
+}
+
+export type WireMessage = CoreRequest | CoreResponse | CoreEvent;
