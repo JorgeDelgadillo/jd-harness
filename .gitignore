@@ -24,7 +24,7 @@ npm-debug.log*
 
 # ---- Rust / Tauri -----------------------------------------------------------
 target/
-src-tauri/gen/schemas/
+apps/desktop/src-tauri/gen/
 
 # ---- Local databases & app data ---------------------------------------------
 *.sqlite
