@@ -3,10 +3,11 @@
 A personal AI harness with a desktop GUI for macOS and Linux — built for
 individual use, designed so it can also be deployed internally at a company.
 
-> **Status: Phase 1 in development (walking skeleton).** The core engine,
-> storage, provider adapter, and desktop frontend are implemented and
-> tested (33 unit/golden tests green). The app compiles and launches on
-> Linux; the first macOS run is pending. See Troubleshooting for a
+> **Status: Phase 1 complete (walking skeleton).** The core engine,
+> storage, provider adapters (Anthropic + OpenRouter), and desktop app
+> work end-to-end: streaming chat, permission-gated tools, persistent
+> sessions, keychain secrets. Phase 2 next: Markdown rendering, model
+> picker, multi-provider, packaging. See Troubleshooting for a
 > WebKitGTK/Wayland workaround.
 
 ## What is a harness?
