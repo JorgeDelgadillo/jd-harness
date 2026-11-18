@@ -1,0 +1,45 @@
+# ----------------------------------------------------------------------
+# Planning documentation — LOCAL ONLY, INTENTIONALLY UNTRACKED.
+# docs/plan/ contains personal and company-specific strategy and must
+# never be committed. See docs/plan/README.md before editing this entry.
+# ----------------------------------------------------------------------
+docs/plan/
+
+# ---- Secrets & environment ------------------------------------------------
+.env
+.env.*
+!.env.example
+*.local
+*.pem
+*.key
+
+# ---- Node -------------------------------------------------------------------
+node_modules/
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+npm-debug.log*
+
+# ---- Rust / Tauri -----------------------------------------------------------
+target/
+src-tauri/gen/schemas/
+
+# ---- Local databases & app data ---------------------------------------------
+*.sqlite
+*.sqlite3
+*.db
+data/
+
+# ---- Logs --------------------------------------------------------------------
+logs/
+*.log
+
+# ---- Editors & OS -------------------------------------------------------------
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
