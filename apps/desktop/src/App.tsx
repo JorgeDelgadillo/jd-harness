@@ -8,8 +8,6 @@ import { Composer } from "./components/Composer";
 import { PermissionModal } from "./components/PermissionModal";
 import { OnboardingModal } from "./components/OnboardingModal";
 
-const SECRET_KEY = "anthropic_api_key";
-
 function handleCoreEvent(
   event: CoreEvent,
   activeId: string | null,
@@ -115,11 +113,16 @@ export function App() {
 
       const config = await coreCall("config.get", {});
       if (disposed) return;
-      dispatch({ type: "config.loaded", model: config.model });
+      dispatch({
+        type: "config.loaded",
+        provider: config.provider,
+        model: config.model,
+        secretKey: config.secretKey,
+      });
 
-      const exists = await shell.secretExists(SECRET_KEY);
+      const exists = await shell.secretExists(config.secretKey);
       if (disposed) return;
-      if (!exists) dispatch({ type: "secrets.missing", key: SECRET_KEY });
+      if (!exists) dispatch({ type: "secrets.missing", key: config.secretKey });
 
       const first = sessions[0];
       if (first) void activate(first);
@@ -187,7 +190,12 @@ export function App() {
             <span className="truncate font-medium text-neutral-300">
               {activeSession?.title || "jd-harness"}
             </span>
-            {state.model && <span className="ml-3 rounded bg-neutral-800 px-2 py-0.5">{state.model}</span>}
+            {(state.provider || state.model) && (
+              <span className="ml-3 rounded bg-neutral-800 px-2 py-0.5">
+                {state.provider && <span className="text-neutral-500">{state.provider} · </span>}
+                {state.model}
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-3">
             {state.usage && (
@@ -232,9 +240,10 @@ export function App() {
           }}
         />
       )}
-      {state.needsApiKey && (
+      {state.needsApiKey && state.secretKey && (
         <OnboardingModal
-          secretKey={SECRET_KEY}
+          secretKey={state.secretKey}
+          provider={state.provider}
           onSaved={() => dispatch({ type: "onboarding.dismissed" })}
         />
       )}

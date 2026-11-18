@@ -3,13 +3,25 @@ import { shell } from "../api";
 
 interface Props {
   secretKey: string;
+  provider: string;
   onSaved: () => void;
 }
 
-export function OnboardingModal({ secretKey, onSaved }: Props) {
+const PROVIDER_LABELS: Record<string, string> = {
+  anthropic: "Anthropic",
+  openrouter: "OpenRouter",
+};
+
+const PLACEHOLDERS: Record<string, string> = {
+  anthropic: "sk-ant-…",
+  openrouter: "sk-or-v1-…",
+};
+
+export function OnboardingModal({ secretKey, provider, onSaved }: Props) {
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const label = PROVIDER_LABELS[provider] ?? "provider";
 
   const save = async () => {
     const trimmed = value.trim();
@@ -29,7 +41,7 @@ export function OnboardingModal({ secretKey, onSaved }: Props) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
       <div className="w-full max-w-md rounded-lg border border-neutral-700 bg-neutral-900 p-5 shadow-xl">
-        <h2 className="text-sm font-semibold text-neutral-100">Add your Anthropic API key</h2>
+        <h2 className="text-sm font-semibold text-neutral-100">Add your {label} API key</h2>
         <p className="mt-1 text-xs text-neutral-400">
           Stored only in your OS keychain — never on disk, never in the repo. If a message
           already failed, send it again after saving.
@@ -38,7 +50,7 @@ export function OnboardingModal({ secretKey, onSaved }: Props) {
           type="password"
           autoFocus
           value={value}
-          placeholder="sk-ant-…"
+          placeholder={PLACEHOLDERS[provider] ?? "API key"}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") void save();

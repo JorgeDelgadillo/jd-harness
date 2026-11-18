@@ -9,7 +9,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { CORE_VERSION } from "@jd/contracts";
-import { AnthropicProvider } from "@jd/providers";
+import { AnthropicProvider, OpenRouterProvider, type LlmProvider } from "@jd/providers";
 import { Storage } from "@jd/storage";
 import { defaultEngineConfig, Engine } from "./engine";
 import { runStdio, Wire, WireSecrets } from "./protocol/stdio";
@@ -26,11 +26,28 @@ function resolveDataDir(): string {
     : path.join(homedir(), ".local", "share", "jd-harness");
 }
 
+type ProviderId = "anthropic" | "openrouter";
+
 interface ConfigFile {
+  provider?: string;
   model?: string;
 }
 
-function loadConfig(file: string): { model: string } {
+const DEFAULT_MODELS: Record<ProviderId, string> = {
+  anthropic: "claude-sonnet-5-5",
+  openrouter: "anthropic/claude-sonnet-5.5",
+};
+
+const SECRET_KEYS: Record<ProviderId, string> = {
+  anthropic: "anthropic_api_key",
+  openrouter: "openrouter_api_key",
+};
+
+function loadConfig(file: string): {
+  provider: ProviderId;
+  model: string;
+  secretKey: string;
+} {
   let parsed: ConfigFile = {};
   if (existsSync(file)) {
     try {
@@ -39,7 +56,16 @@ function loadConfig(file: string): { model: string } {
       console.error(`[core] ignoring malformed config file: ${file}`);
     }
   }
-  return { model: parsed.model ?? "claude-sonnet-5-5" };
+  const provider: ProviderId = parsed.provider === "openrouter" ? "openrouter" : "anthropic";
+  return {
+    provider,
+    model: parsed.model ?? DEFAULT_MODELS[provider],
+    secretKey: SECRET_KEYS[provider],
+  };
+}
+
+function createProvider(id: ProviderId): LlmProvider {
+  return id === "openrouter" ? new OpenRouterProvider() : new AnthropicProvider();
 }
 
 function main(): void {
@@ -52,15 +78,17 @@ function main(): void {
   const wire = new Wire((line) => process.stdout.write(`${line}\n`));
   const engine = new Engine({
     storage,
-    provider: new AnthropicProvider(),
+    provider: createProvider(config.provider),
     tools: createNativeTools(),
     secrets: new WireSecrets(wire),
-    config: defaultEngineConfig(config.model),
+    config: { ...defaultEngineConfig(config.model), secretKey: config.secretKey },
   });
 
   runStdio(engine, wire, process.stdin);
   wire.write({ kind: "event", event: "core.ready", params: { version: CORE_VERSION } });
-  console.error(`[core] ready (model: ${config.model}, data dir: ${dataDir})`);
+  console.error(
+    `[core] ready (provider: ${config.provider}, model: ${config.model}, data dir: ${dataDir})`,
+  );
 }
 
 main();

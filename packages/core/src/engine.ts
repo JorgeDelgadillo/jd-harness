@@ -180,8 +180,13 @@ export class Engine {
     throw new EngineError("unknown_request", `No pending permission request: ${params.requestId}`);
   }
 
-  getConfig(): { model: string; version: string } {
-    return { model: this.deps.config.model, version: CORE_VERSION };
+  getConfig(): { provider: string; model: string; version: string; secretKey: string } {
+    return {
+      provider: this.deps.provider.name,
+      model: this.deps.config.model,
+      version: CORE_VERSION,
+      secretKey: this.deps.config.secretKey,
+    };
   }
 
   // ---- The turn loop ----

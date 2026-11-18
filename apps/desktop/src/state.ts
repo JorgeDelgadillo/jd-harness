@@ -22,7 +22,9 @@ export interface AppState {
   streaming: StreamingState | null;
   permission: PermissionRequest | null;
   needsApiKey: boolean;
+  provider: string;
   model: string;
+  secretKey: string;
   turnActive: boolean;
   coreDied: boolean;
   usage: { inputTokens: number; outputTokens: number } | null;
@@ -36,7 +38,9 @@ export const initialState: AppState = {
   streaming: null,
   permission: null,
   needsApiKey: false,
+  provider: "",
   model: "",
+  secretKey: "",
   turnActive: false,
   coreDied: false,
   usage: null,
@@ -58,7 +62,7 @@ export type Action =
   | { type: "usage.updated"; usage: CoreEventMap["usage.updated"]["usage"] }
   | { type: "secrets.missing"; key: string }
   | { type: "onboarding.dismissed" }
-  | { type: "config.loaded"; model: string }
+  | { type: "config.loaded"; provider: string; model: string; secretKey: string }
   | { type: "core.died" };
 
 /** Rebuild tool-call cards from a stored transcript (session resume). */
@@ -184,7 +188,12 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, needsApiKey: false };
 
     case "config.loaded":
-      return { ...state, model: action.model };
+      return {
+        ...state,
+        provider: action.provider,
+        model: action.model,
+        secretKey: action.secretKey,
+      };
 
     case "core.died":
       return { ...state, coreDied: true };

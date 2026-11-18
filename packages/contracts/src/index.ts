@@ -135,7 +135,12 @@ export interface CoreResultMap {
   "message.send": { ok: true };
   "turn.abort": { ok: true };
   "permission.respond": { ok: true };
-  "config.get": { model: string; version: string };
+  "config.get": {
+    provider: string;
+    model: string;
+    version: string;
+    secretKey: string;
+  };
 }
 
 // ---------------------------------------------------------------------------

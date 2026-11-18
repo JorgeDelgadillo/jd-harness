@@ -65,11 +65,22 @@ Running the desktop app additionally needs the
 pnpm desktop          # builds the core sidecar, then runs the Tauri shell
 ```
 
-On first run the app asks for your Anthropic API key and stores it in
-the OS keychain (macOS Keychain / libsecret on Linux). The model
-defaults to `claude-sonnet-5-5` and is configurable via
-`~/.local/share/jd-harness/config.json` (macOS:
-`~/Library/Application Support/jd-harness/`).
+On first run the app asks for your provider API key and stores it in
+the OS keychain (macOS Keychain / libsecret on Linux).
+
+Providers are selected in `~/.local/share/jd-harness/config.json`
+(macOS: `~/Library/Application Support/jd-harness/`):
+
+```json
+{ "provider": "openrouter", "model": "anthropic/claude-sonnet-5.5" }
+```
+
+| Provider             | Secret key name        | Default model                  |
+| -------------------- | ---------------------- | ------------------------------ |
+| `anthropic` (default)| `anthropic_api_key`    | `claude-sonnet-5-5`            |
+| `openrouter`         | `openrouter_api_key`   | `anthropic/claude-sonnet-5.5`  |
+
+Any tool-capable OpenRouter model slug works as `model`.
 
 ## Troubleshooting
 
