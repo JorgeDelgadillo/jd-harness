@@ -3,9 +3,11 @@
 A personal AI harness with a desktop GUI for macOS and Linux — built for
 individual use, designed so it can also be deployed internally at a company.
 
-> **Status: pre-development.** This repository currently contains the
-> working plan, engineering guidelines, and agent skills. Application code
-> lands here when Phase 1 of the roadmap starts.
+> **Status: Phase 1 in development (walking skeleton).** The core engine,
+> storage, provider adapter, and desktop frontend are implemented and
+> tested (33 unit/golden tests green); the Rust shell compiles only on
+> machines with a Rust + WebKitGTK toolchain. Phase notes live in the
+> local plan.
 
 ## What is a harness?
 
@@ -29,14 +31,45 @@ the OpenCode agent).
 
 ## Repository layout
 
-| Path                   | Purpose                                          |
-| ---------------------- | ------------------------------------------------ |
-| `AGENTS.md`            | Working guide for AI coding agents in this repo  |
-| `CONTRIBUTING.md`      | Process: branching, commits, pull requests      |
-| `docs/DEVELOPMENT.md`  | Engineering standards: style, testing, security |
-| `docs/plan/`           | Local-only planning docs — **git-ignored**       |
-| `.opencode/skills/`    | Skills loadable by OpenCode agents (see below)  |
-| `.github/`             | Issue and pull request templates                |
+| Path                        | Purpose                                          |
+| --------------------------- | ------------------------------------------------ |
+| `packages/contracts/`       | Shared domain + protocol types (UI ⇄ core)      |
+| `packages/core/`            | Agent engine: loop, permissions, native tools    |
+| `packages/providers/`       | LLM adapters (Anthropic first) + scripted fake  |
+| `packages/storage/`         | SQLite persistence (sessions, usage, rules)    |
+| `apps/desktop/`             | Desktop frontend (React + Tailwind over Tauri 2)|
+| `apps/desktop/src-tauri/`   | Rust shell: sidecar lifecycle + keychain bridge |
+| `AGENTS.md`                 | Working guide for AI coding agents in this repo |
+| `CONTRIBUTING.md`           | Process: branching, commits, pull requests       |
+| `docs/DEVELOPMENT.md`       | Engineering standards: style, testing, security |
+| `docs/plan/`                | Local-only planning docs — **git-ignored**      |
+| `.opencode/skills/`         | Skills loadable by OpenCode agents (see below)  |
+| `.github/`                  | Issue and pull request templates                 |
+
+## Development
+
+Requires Node ≥ 22 and pnpm ≥ 12.
+
+```sh
+pnpm install          # workspace dependencies
+pnpm test             # vitest: engine golden tests, permissions, tools, storage
+pnpm typecheck        # strict tsc across all packages
+pnpm dev              # frontend only (vite, port 1420)
+```
+
+Running the desktop app additionally needs the
+[Tauri 2 prerequisites](https://tauri.app/start/prerequisites/)
+(Rust toolchain; on Linux: `libwebkit2gtk-4.1-dev` and friends):
+
+```sh
+pnpm desktop          # builds the core sidecar, then runs the Tauri shell
+```
+
+On first run the app asks for your Anthropic API key and stores it in
+the OS keychain (macOS Keychain / libsecret on Linux). The model
+defaults to `claude-sonnet-5-5` and is configurable via
+`~/.local/share/jd-harness/config.json` (macOS:
+`~/Library/Application Support/jd-harness/`).
 
 ## Planning documents
 
