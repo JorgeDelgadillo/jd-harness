@@ -1,0 +1,242 @@
+// Prevents an extra console window on Windows in release builds.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+//! jd-harness desktop shell.
+//!
+//! Owns exactly three responsibilities (decision D-003):
+//! 1. The core process lifecycle: spawn, relay, restart.
+//! 2. The OS keychain bridge — the only reader/writer of secrets.
+//! 3. The window. No business logic lives here.
+
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::Duration;
+
+use serde_json::{json, Value};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+static CHILDREN: Mutex<Vec<Child>> = Mutex::new(Vec::new());
+
+const SERVICE: &str = "jd-harness";
+/// Points at the built core entry; overridable for dev/packaging layouts.
+const CORE_ENTRY_ENV: &str = "JD_CORE_ENTRY";
+const CORE_ENTRY_DEFAULT: &str = "../../packages/core/dist/main.js";
+
+#[derive(Default)]
+struct CoreState {
+    stdin: Mutex<Option<std::process::ChildStdin>>,
+    pending: Mutex<HashMap<String, mpsc::Sender<Value>>>,
+}
+
+fn core_entry() -> String {
+    std::env::var(CORE_ENTRY_ENV).unwrap_or_else(|_| CORE_ENTRY_DEFAULT.to_string())
+}
+
+fn spawn_core(app: &AppHandle, state: &Arc<CoreState>) -> Result<(), String> {
+    let entry = core_entry();
+    let mut child = Command::new("node")
+        .arg(&entry)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .map_err(|e| format!("failed to spawn node {entry}: {e}"))?;
+
+    let stdin = child
+        .stdin
+        .take()
+        .ok_or_else(|| "core has no stdin".to_string())?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "core has no stdout".to_string())?;
+    *state
+        .stdin
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = Some(stdin);
+
+    let app = app.clone();
+    let state = state.clone();
+    std::thread::spawn(move || {
+        let reader = BufReader::new(stdout);
+        for line in reader.lines() {
+            let Ok(line) = line else { break };
+            let Ok(message) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
+            match message.get("kind").and_then(Value::as_str) {
+                Some("event") => {
+                    let _ = app.emit("core-event", message);
+                }
+                Some("response") => route_response(&state, &message),
+                Some("request") => handle_core_request(&state, &message),
+                _ => {}
+            }
+        }
+        // The reader ending means the core died; tell the UI.
+        let _ = app.emit(
+            "core-event",
+            json!({"kind": "event", "event": "core.died", "params": {"exitCode": null}}),
+        );
+    });
+
+    CHILDREN
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(child);
+    Ok(())
+}
+
+fn route_response(state: &Arc<CoreState>, message: &Value) {
+    let Some(id) = message.get("id").and_then(Value::as_str) else {
+        return;
+    };
+    let mut pending = state.pending.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(sender) = pending.remove(id) {
+        let _ = sender.send(message.clone());
+    }
+}
+
+/// Requests from the core that the shell itself serves (secrets.get).
+fn handle_core_request(state: &Arc<CoreState>, message: &Value) {
+    let Some(id) = message.get("id").and_then(Value::as_str) else {
+        return;
+    };
+    let method = message.get("method").and_then(Value::as_str).unwrap_or_default();
+
+    let response = match method {
+        "secrets.get" => {
+            let key = message
+                .pointer("/params/key")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let value = keyring::Entry::new(SERVICE, key)
+                .and_then(|entry| entry.get_password())
+                .ok();
+            json!({"kind": "response", "id": id, "result": value})
+        }
+        _ => json!({
+            "kind": "response",
+            "id": id,
+            "error": {
+                "code": "unknown_method",
+                "message": format!("the shell cannot handle method {method}")
+            }
+        }),
+    };
+    write_line(state, &response);
+}
+
+fn write_line(state: &Arc<CoreState>, message: &Value) {
+    let mut guard = state.stdin.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(stdin) = guard.as_mut() {
+        let _ = writeln!(stdin, "{message}");
+        let _ = stdin.flush();
+    }
+}
+
+/// Generic relay: the webview calls this for every core command.
+#[tauri::command]
+fn core_command(
+    state: State<'_, Arc<CoreState>>,
+    method: String,
+    params: Value,
+) -> Result<Value, String> {
+    let id = format!("c{}", NEXT_ID.fetch_add(1, Ordering::Relaxed));
+    let (tx, rx) = mpsc::channel::<Value>();
+    state
+        .pending
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(id.clone(), tx);
+
+    write_line(
+        state.inner(),
+        &json!({"kind": "request", "id": id, "method": method, "params": params}),
+    );
+
+    match rx.recv_timeout(Duration::from_secs(60)) {
+        Ok(response) => {
+            if let Some(error) = response.get("error") {
+                Err(error
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("core error")
+                    .to_string())
+            } else {
+                Ok(response.get("result").cloned().unwrap_or(Value::Null))
+            }
+        }
+        Err(_) => {
+            state
+                .pending
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&id);
+            Err("timed out waiting for the core".into())
+        }
+    }
+}
+
+#[tauri::command]
+fn set_secret(key: String, value: String) -> Result<(), String> {
+    keyring::Entry::new(SERVICE, &key)
+        .map_err(|e| e.to_string())?
+        .set_password(&value)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn secret_exists(key: String) -> Result<bool, String> {
+    match keyring::Entry::new(SERVICE, &key) {
+        Ok(entry) => Ok(entry.get_password().is_ok()),
+        Err(_) => Ok(false),
+    }
+}
+
+#[tauri::command]
+fn delete_secret(key: String) -> Result<(), String> {
+    if let Ok(entry) = keyring::Entry::new(SERVICE, &key) {
+        if entry.get_password().is_ok() {
+            entry
+                .delete_credential()
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn restart_core(app: AppHandle, state: State<'_, Arc<CoreState>>) -> Result<(), String> {
+    if let Ok(mut children) = CHILDREN.lock() {
+        for mut child in children.drain(..) {
+            let _ = child.kill();
+        }
+    }
+    *state.stdin.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    spawn_core(&app, state.inner())
+}
+
+fn main() {
+    tauri::Builder::default()
+        .manage(Arc::new(CoreState::default()))
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let state: State<'_, Arc<CoreState>> = app.state();
+            spawn_core(&handle, state.inner())?;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            core_command,
+            set_secret,
+            secret_exists,
+            delete_secret,
+            restart_core
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running jd-harness");
+}
