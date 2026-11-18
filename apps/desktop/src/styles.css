@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@plugin "@tailwindcss/typography";
 
 /* Slim scrollbars for a native-app feel. */
 ::-webkit-scrollbar {

@@ -3,6 +3,7 @@ import type { ProviderEvent } from "./types";
 import {
   OpenRouterProvider,
   readSseData,
+  toModelInfo,
   toOpenRouterMessages,
   toOpenRouterTools,
 } from "./openrouter";
@@ -79,6 +80,30 @@ describe("readSseData", () => {
     const out: string[] = [];
     for await (const payload of readSseData(stream)) out.push(payload);
     expect(out).toEqual(['{"a":1}', "[DONE]", '{"b":2}']);
+  });
+});
+
+describe("toModelInfo", () => {
+  it("keeps tool-capable models and converts per-token prices to per-MTok", () => {
+    expect(
+      toModelInfo({
+        id: "anthropic/claude-sonnet-5.5",
+        name: "Claude Sonnet 5.5",
+        supported_parameters: ["tools", "temperature"],
+        context_length: 1_000_000,
+        pricing: { prompt: "0.000002", completion: "0.00001" },
+      }),
+    ).toEqual({
+      id: "anthropic/claude-sonnet-5.5",
+      name: "Claude Sonnet 5.5",
+      contextLength: 1_000_000,
+      inputPricePerMTok: 2,
+      outputPricePerMTok: 10,
+    });
+  });
+
+  it("drops models without tool support", () => {
+    expect(toModelInfo({ id: "x/no-tools", supported_parameters: ["temperature"] })).toBeNull();
   });
 });
 

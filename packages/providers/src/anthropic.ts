@@ -1,9 +1,42 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type {
   ContentBlock,
+  ModelInfo,
   Usage,
 } from "@jd/contracts";
 import type { LlmProvider, ProviderMessage, ProviderRequest, ProviderEvent } from "./types";
+
+/** Static list for the UI picker; update alongside model releases. */
+export const ANTHROPIC_MODELS: ModelInfo[] = [
+  {
+    id: "claude-sonnet-5-5",
+    name: "Claude Sonnet 5.5",
+    contextLength: 1_000_000,
+    inputPricePerMTok: 2,
+    outputPricePerMTok: 10,
+  },
+  {
+    id: "claude-opus-5-5",
+    name: "Claude Opus 5.5",
+    contextLength: 1_000_000,
+    inputPricePerMTok: 4,
+    outputPricePerMTok: 20,
+  },
+  {
+    id: "claude-haiku-5-5",
+    name: "Claude Haiku 5.5",
+    contextLength: 1_000_000,
+    inputPricePerMTok: 0.1,
+    outputPricePerMTok: 0.5,
+  },
+  {
+    id: "claude-fable-5-2",
+    name: "Claude Fable 5.2",
+    contextLength: 1_000_000,
+    inputPricePerMTok: 8,
+    outputPricePerMTok: 40,
+  },
+];
 
 /**
  * Anthropic Messages API adapter (streaming).
@@ -50,6 +83,10 @@ export class AnthropicProvider implements LlmProvider {
       stopReason: final.stop_reason ?? "end_turn",
       usage: toUsage(final.usage),
     };
+  }
+
+  async listModels(): Promise<ModelInfo[]> {
+    return ANTHROPIC_MODELS;
   }
 }
 

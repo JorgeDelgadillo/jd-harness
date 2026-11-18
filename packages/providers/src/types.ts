@@ -1,4 +1,4 @@
-import type { ContentBlock, Usage } from "@jd/contracts";
+import type { ContentBlock, ModelInfo, Usage } from "@jd/contracts";
 
 export interface ToolSchema {
   name: string;
@@ -35,4 +35,6 @@ export interface LlmProvider {
     apiKey: string,
     signal?: AbortSignal,
   ): AsyncIterable<ProviderEvent>;
+  /** Optional: models this provider can route to (feeds the UI picker). */
+  listModels?(): Promise<ModelInfo[]>;
 }

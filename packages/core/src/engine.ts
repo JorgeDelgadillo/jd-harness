@@ -6,6 +6,7 @@ import {
   type CoreEventName,
   type CoreRequestMap,
   type Message,
+  type ModelInfo,
   type PermissionRequest,
   type Session,
   type SessionUsage,
@@ -52,6 +53,8 @@ export interface EngineDeps {
   tools: Map<string, Tool>;
   secrets: SecretsProvider;
   config: EngineConfig;
+  /** Persistence hook for model changes (main wires it to config.json). */
+  onModelChange?: (model: string) => void;
 }
 
 interface PermissionDecision {
@@ -187,6 +190,26 @@ export class Engine {
       version: CORE_VERSION,
       secretKey: this.deps.config.secretKey,
     };
+  }
+
+  async listModels(): Promise<{ models: ModelInfo[] }> {
+    if (!this.deps.provider.listModels) return { models: [] };
+    try {
+      return { models: await this.deps.provider.listModels() };
+    } catch (err) {
+      this.emit("log", { level: "warn", message: `model list failed: ${errorMessage(err)}` });
+      return { models: [] };
+    }
+  }
+
+  setModel(params: { model: string }): { ok: true; model: string } {
+    const model = params.model.trim();
+    if (model.length === 0) {
+      throw new EngineError("invalid_model", "Model id must not be empty");
+    }
+    this.deps.config.model = model;
+    this.deps.onModelChange?.(model);
+    return { ok: true, model };
   }
 
   // ---- The turn loop ----
@@ -484,6 +507,10 @@ export async function dispatchCommand(
       return engine.respondPermission(p as CoreRequestMap["permission.respond"]);
     case "config.get":
       return engine.getConfig();
+    case "config.setModel":
+      return engine.setModel(p as CoreRequestMap["config.setModel"]);
+    case "models.list":
+      return engine.listModels();
     default:
       throw new EngineError("unknown_method", `Unknown core method: ${method}`);
   }

@@ -4,7 +4,7 @@
  * Speaks JSON Lines on stdio (see @jd/contracts WireMessage): stdout is
  * reserved for the protocol, all logging goes to stderr.
  */
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -68,12 +68,26 @@ function createProvider(id: ProviderId): LlmProvider {
   return id === "openrouter" ? new OpenRouterProvider() : new AnthropicProvider();
 }
 
+/** Merge the chosen model into the config file, preserving other keys. */
+function saveModel(file: string, model: string): void {
+  let parsed: ConfigFile = {};
+  if (existsSync(file)) {
+    try {
+      parsed = JSON.parse(readFileSync(file, "utf8")) as ConfigFile;
+    } catch {
+      parsed = {};
+    }
+  }
+  writeFileSync(file, `${JSON.stringify({ ...parsed, model }, null, 2)}\n`);
+}
+
 function main(): void {
   const dataDir = resolveDataDir();
   mkdirSync(dataDir, { recursive: true });
 
   const storage = new Storage(path.join(dataDir, "db.sqlite"));
-  const config = loadConfig(path.join(dataDir, "config.json"));
+  const configFile = path.join(dataDir, "config.json");
+  const config = loadConfig(configFile);
 
   const wire = new Wire((line) => process.stdout.write(`${line}\n`));
   const engine = new Engine({
@@ -82,6 +96,14 @@ function main(): void {
     tools: createNativeTools(),
     secrets: new WireSecrets(wire),
     config: { ...defaultEngineConfig(config.model), secretKey: config.secretKey },
+    onModelChange: (model) => {
+      try {
+        saveModel(configFile, model);
+        console.error(`[core] model set to ${model} (persisted)`);
+      } catch (err) {
+        console.error(`[core] failed to persist model: ${String(err)}`);
+      }
+    },
   });
 
   runStdio(engine, wire, process.stdin);

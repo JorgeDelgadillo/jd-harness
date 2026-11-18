@@ -1,5 +1,8 @@
 import { useEffect, useRef } from "react";
 import type { Message, ToolCallBlock, ToolCallInfo } from "@jd/contracts";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import rehypeHighlight from "rehype-highlight";
 import type { StreamingState } from "../state";
 import { ToolCallCard } from "./ToolCallCard";
 
@@ -28,12 +31,22 @@ export function Chat({ messages, calls, streaming }: Props) {
 
         {streaming && (
           <div className="flex justify-start">
-            <div className="max-w-[80%] rounded-lg bg-neutral-800/70 px-4 py-2 text-sm whitespace-pre-wrap">
-              {streaming.text || "…"}
+            <div className="max-w-[85%] rounded-lg bg-neutral-800/70 px-4 py-2">
+              <Markdown text={streaming.text || "…"} />
             </div>
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function Markdown({ text }: { text: string }) {
+  return (
+    <div className="prose prose-invert prose-sm max-w-none prose-pre:bg-neutral-950 prose-pre:text-xs prose-code:text-xs prose-a:text-emerald-400 prose-headings:text-neutral-100">
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>
+        {text}
+      </ReactMarkdown>
     </div>
   );
 }
@@ -51,17 +64,16 @@ function MessageView({ message, calls }: { message: Message; calls: ToolCallInfo
   return (
     <div className={message.role === "user" ? "flex justify-end" : "flex justify-start"}>
       <div className="flex max-w-[85%] flex-col gap-2">
-        {text && (
-          <div
-            className={`rounded-lg px-4 py-2 text-sm whitespace-pre-wrap ${
-              message.role === "user"
-                ? "bg-neutral-700/70 text-neutral-100"
-                : "bg-neutral-800/70 text-neutral-200"
-            }`}
-          >
-            {text}
-          </div>
-        )}
+        {text &&
+          (message.role === "user" ? (
+            <div className="rounded-lg bg-neutral-700/70 px-4 py-2 text-sm whitespace-pre-wrap text-neutral-100">
+              {text}
+            </div>
+          ) : (
+            <div className="rounded-lg bg-neutral-800/70 px-4 py-2">
+              <Markdown text={text} />
+            </div>
+          ))}
         {toolCalls.map((block) => {
           const call = calls.find((c) => c.callId === block.callId);
           return call ? <ToolCallCard key={call.callId} call={call} /> : null;

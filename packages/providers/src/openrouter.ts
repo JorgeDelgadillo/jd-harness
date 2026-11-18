@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ContentBlock, Usage } from "@jd/contracts";
+import type { ContentBlock, ModelInfo, Usage } from "@jd/contracts";
 import type {
   LlmProvider,
   ProviderEvent,
@@ -9,6 +9,7 @@ import type {
 } from "./types";
 
 const API_URL = "https://openrouter.ai/api/v1/chat/completions";
+const MODELS_URL = "https://openrouter.ai/api/v1/models";
 
 export interface OpenRouterMessage {
   role: "system" | "user" | "assistant" | "tool";
@@ -128,10 +129,53 @@ export class OpenRouterProvider implements LlmProvider {
     }
     yield { type: "message_done", stopReason, usage };
   }
+
+  async listModels(): Promise<ModelInfo[]> {
+    return fetchOpenRouterModels();
+  }
 }
 
-export function parseArguments(raw: string): unknown {
-  if (raw.trim().length === 0) return {};
+interface RawOpenRouterModel {
+  id: string;
+  name?: string;
+  supported_parameters?: string[];
+  context_length?: number;
+  pricing?: { prompt?: string; completion?: string };
+}
+
+/** Keeps tool-capable models and converts per-token prices to per-MTok. */
+export function toModelInfo(raw: RawOpenRouterModel): ModelInfo | null {
+  if (!(raw.supported_parameters ?? []).includes("tools")) return null;
+  const prompt = raw.pricing?.prompt != null ? Number(raw.pricing.prompt) * 1_000_000 : null;
+  const completion =
+    raw.pricing?.completion != null ? Number(raw.pricing.completion) * 1_000_000 : null;
+  return {
+    id: raw.id,
+    name: raw.name ?? raw.id,
+    contextLength: raw.context_length ?? null,
+    inputPricePerMTok: prompt !== null && Number.isFinite(prompt) ? round4(prompt) : null,
+    outputPricePerMTok:
+      completion !== null && Number.isFinite(completion) ? round4(completion) : null,
+  };
+}
+
+function round4(value: number): number {
+  return Math.round(value * 10_000) / 10_000;
+}
+
+export async function fetchOpenRouterModels(): Promise<ModelInfo[]> {
+  const response = await fetch(MODELS_URL);
+  if (!response.ok) {
+    throw new Error(`OpenRouter models request failed: HTTP ${response.status}`);
+  }
+  const payload = (await response.json()) as { data?: RawOpenRouterModel[] };
+  return (payload.data ?? [])
+    .map(toModelInfo)
+    .filter((model): model is ModelInfo => model !== null)
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+export function parseArguments(raw: string): unknown {  if (raw.trim().length === 0) return {};
   try {
     return JSON.parse(raw);
   } catch {

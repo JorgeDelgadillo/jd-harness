@@ -1,6 +1,7 @@
 import type {
   CoreEventMap,
   Message,
+  ModelInfo,
   PermissionRequest,
   Session,
   ToolCallBlock,
@@ -24,6 +25,7 @@ export interface AppState {
   needsApiKey: boolean;
   provider: string;
   model: string;
+  models: ModelInfo[];
   secretKey: string;
   turnActive: boolean;
   coreDied: boolean;
@@ -40,6 +42,7 @@ export const initialState: AppState = {
   needsApiKey: false,
   provider: "",
   model: "",
+  models: [],
   secretKey: "",
   turnActive: false,
   coreDied: false,
@@ -63,6 +66,8 @@ export type Action =
   | { type: "secrets.missing"; key: string }
   | { type: "onboarding.dismissed" }
   | { type: "config.loaded"; provider: string; model: string; secretKey: string }
+  | { type: "models.loaded"; models: ModelInfo[] }
+  | { type: "model.set"; model: string }
   | { type: "core.died" };
 
 /** Rebuild tool-call cards from a stored transcript (session resume). */
@@ -194,6 +199,12 @@ export function reducer(state: AppState, action: Action): AppState {
         model: action.model,
         secretKey: action.secretKey,
       };
+
+    case "models.loaded":
+      return { ...state, models: action.models };
+
+    case "model.set":
+      return { ...state, model: action.model };
 
     case "core.died":
       return { ...state, coreDied: true };

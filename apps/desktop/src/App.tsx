@@ -7,6 +7,7 @@ import { Chat } from "./components/Chat";
 import { Composer } from "./components/Composer";
 import { PermissionModal } from "./components/PermissionModal";
 import { OnboardingModal } from "./components/OnboardingModal";
+import { ModelPicker } from "./components/ModelPicker";
 
 function handleCoreEvent(
   event: CoreEvent,
@@ -120,12 +121,19 @@ export function App() {
         secretKey: config.secretKey,
       });
 
-      let exists2 = await shell.secretExists(config.secretKey).catch((err: unknown) => {
+      const exists = await shell.secretExists(config.secretKey).catch((err: unknown) => {
         console.error("[shell] keychain unavailable:", err);
         return false;
       });
       if (disposed) return;
-      if (!exists2) dispatch({ type: "secrets.missing", key: config.secretKey });
+      if (!exists) dispatch({ type: "secrets.missing", key: config.secretKey });
+
+      const modelList = await coreCall("models.list", {}).catch((err: unknown) => {
+        console.error("[core] model list failed:", err);
+        return { models: [] };
+      });
+      if (disposed) return;
+      dispatch({ type: "models.loaded", models: modelList.models });
 
       const first = sessions[0];
       if (first) void activate(first);
@@ -168,6 +176,15 @@ export function App() {
     await coreCall("turn.abort", { sessionId });
   }, []);
 
+  const selectModel = useCallback(async (model: string) => {
+    try {
+      await coreCall("config.setModel", { model });
+      dispatch({ type: "model.set", model });
+    } catch (err) {
+      console.error("[core] failed to set model:", err);
+    }
+  }, []);
+
   const respondPermission = useCallback(
     async (requestId: string, decision: "allow" | "deny", remember: boolean) => {
       await coreCall("permission.respond", { requestId, decision, remember });
@@ -193,12 +210,14 @@ export function App() {
             <span className="truncate font-medium text-neutral-300">
               {activeSession?.title || "jd-harness"}
             </span>
-            {(state.provider || state.model) && (
-              <span className="ml-3 rounded bg-neutral-800 px-2 py-0.5">
-                {state.provider && <span className="text-neutral-500">{state.provider} · </span>}
-                {state.model}
-              </span>
-            )}
+            <span className="ml-3">
+              <ModelPicker
+                provider={state.provider}
+                model={state.model}
+                models={state.models}
+                onSelect={(model) => void selectModel(model)}
+              />
+            </span>
           </div>
           <div className="flex items-center gap-3">
             {state.usage && (

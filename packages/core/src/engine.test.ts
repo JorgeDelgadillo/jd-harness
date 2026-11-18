@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import type {
   CoreEvent,
   Message,
+  ModelInfo,
   PermissionRequest,
   SessionUsage,
   ToolCallInfo,
@@ -15,6 +16,7 @@ import {
   sleepEvent,
   textDelta,
   toolCall,
+  type ProviderEvent,
   type ScriptedEvents,
 } from "@jd/providers";
 import { Storage } from "@jd/storage";
@@ -204,8 +206,7 @@ describe("engine golden paths", () => {
     expect(events.filter((e) => e.event === "message.delta")).toHaveLength(1);
   });
 
-  it("reports a missing secret instead of failing silently", async () => {
-    const storage = new Storage(":memory:");
+  it("reports a missing secret instead of failing silently", async () => {    const storage = new Storage(":memory:");
     const provider = new ScriptedProvider([[textDelta("never"), messageDone(1, 1)]]);
     const engine = new Engine({
       storage,
@@ -225,6 +226,65 @@ describe("engine golden paths", () => {
     expect(events.some((e) => e.event === "log" && as<{ level: string }>(e).level === "error")).toBe(true);
     // The failed turn did not leave a stuck slot.
     expect(() => engine.sendMessage({ sessionId: session.id, content: "retry" })).not.toThrow();
+  });
+
+  it("updates the model and notifies the persistence hook", () => {
+    const storage = new Storage(":memory:");
+    const changes: string[] = [];
+    const engine = new Engine({
+      storage,
+      provider: new ScriptedProvider([]),
+      tools: createNativeTools(),
+      secrets: new MemorySecrets(),
+      config: defaultEngineConfig("old-model"),
+      onModelChange: (model) => changes.push(model),
+    });
+
+    expect(engine.getConfig().model).toBe("old-model");
+    expect(engine.setModel({ model: "  new-model  " })).toEqual({ ok: true, model: "new-model" });
+    expect(engine.getConfig().model).toBe("new-model");
+    expect(changes).toEqual(["new-model"]);
+    expect(() => engine.setModel({ model: "   " })).toThrow(/must not be empty/);
+  });
+
+  it("lists models when the provider supports it and survives failures", async () => {
+    const storage = new Storage(":memory:");
+    const modelInfo: ModelInfo = {
+      id: "test/model",
+      name: "Test Model",
+      contextLength: 1000,
+      inputPricePerMTok: 1,
+      outputPricePerMTok: 2,
+    };
+    const engine = new Engine({
+      storage,
+      provider: {
+        name: "with-list",
+        async *stream(): AsyncIterable<ProviderEvent> {},
+        async listModels(): Promise<ModelInfo[]> {
+          return [modelInfo];
+        },
+      },
+      tools: createNativeTools(),
+      secrets: new MemorySecrets(),
+      config: defaultEngineConfig("test/model"),
+    });
+    expect(await engine.listModels()).toEqual({ models: [modelInfo] });
+
+    const broken = new Engine({
+      storage,
+      provider: {
+        name: "broken-list",
+        async *stream(): AsyncIterable<ProviderEvent> {},
+        async listModels(): Promise<ModelInfo[]> {
+          throw new Error("network down");
+        },
+      },
+      tools: createNativeTools(),
+      secrets: new MemorySecrets(),
+      config: defaultEngineConfig("x"),
+    });
+    expect(await broken.listModels()).toEqual({ models: [] });
   });
 });
 

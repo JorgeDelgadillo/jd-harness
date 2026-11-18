@@ -77,6 +77,17 @@ export interface ToolCallInfo {
   durationMs: number | null;
 }
 
+/** A model a provider can route to (for the UI picker). */
+export interface ModelInfo {
+  id: string;
+  name: string;
+  contextLength: number | null;
+  /** USD per million input tokens, when known. */
+  inputPricePerMTok: number | null;
+  /** USD per million output tokens, when known. */
+  outputPricePerMTok: number | null;
+}
+
 // ---------------------------------------------------------------------------
 // Permissions
 // ---------------------------------------------------------------------------
@@ -123,6 +134,8 @@ export interface CoreRequestMap {
     remember: boolean;
   };
   "config.get": Record<string, never>;
+  "config.setModel": { model: string };
+  "models.list": Record<string, never>;
 }
 
 export type CoreMethod = keyof CoreRequestMap & string;
@@ -141,6 +154,8 @@ export interface CoreResultMap {
     version: string;
     secretKey: string;
   };
+  "config.setModel": { ok: true; model: string };
+  "models.list": { models: ModelInfo[] };
 }
 
 // ---------------------------------------------------------------------------
