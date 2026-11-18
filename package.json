@@ -1,0 +1,23 @@
+{
+  "name": "jd-harness",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A personal AI harness with a desktop GUI for macOS and Linux.",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm build:packages && pnpm --filter @jd/desktop build",
+    "build:packages": "tsc -p packages/contracts && tsc -p packages/storage && tsc -p packages/providers && tsc -p packages/core",
+    "typecheck": "pnpm build:packages && pnpm -r --parallel typecheck",
+    "test": "vitest run",
+    "dev": "pnpm --filter @jd/desktop dev",
+    "desktop": "pnpm build:packages && pnpm --filter @jd/desktop tauri dev"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "typescript": "^5.8.0",
+    "vitest": "^5.1.0"
+  }
+}

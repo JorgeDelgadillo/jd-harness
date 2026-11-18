@@ -1,0 +1,5 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+minimumReleaseAgeExclude:
+  - "@anthropic-ai/sdk@1.10.0"
