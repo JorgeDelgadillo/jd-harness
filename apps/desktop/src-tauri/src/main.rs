@@ -101,7 +101,7 @@ fn spawn_core(app: &AppHandle, state: &Arc<CoreState>) -> Result<(), String> {
                     let _ = app.emit("core-event", message);
                 }
                 Some("response") => route_response(&state, &message),
-                Some("request") => handle_core_request(&state, &message),
+                Some("request") => handle_core_request(&app, &state, &message),
                 _ => {}
             }
         }
@@ -130,7 +130,9 @@ fn route_response(state: &Arc<CoreState>, message: &Value) {
 }
 
 /// Requests from the core that the shell itself serves (secrets.get).
-fn handle_core_request(state: &Arc<CoreState>, message: &Value) {
+/// Keychain failures are logged loudly: silent nulls make the UI look
+/// like the key was never saved.
+fn handle_core_request(app: &AppHandle, state: &Arc<CoreState>, message: &Value) {
     let Some(id) = message.get("id").and_then(Value::as_str) else {
         return;
     };
@@ -142,9 +144,25 @@ fn handle_core_request(state: &Arc<CoreState>, message: &Value) {
                 .pointer("/params/key")
                 .and_then(Value::as_str)
                 .unwrap_or_default();
-            let value = keyring::Entry::new(SERVICE, key)
+            let value = match keyring::Entry::new(SERVICE, key)
                 .and_then(|entry| entry.get_password())
-                .ok();
+            {
+                Ok(secret) => Some(secret),
+                Err(keyring::Error::NoEntry) => None,
+                Err(err) => {
+                    let text = format!("keychain read failed for '{key}': {err}");
+                    eprintln!("[shell] {text}");
+                    let _ = app.emit(
+                        "core-event",
+                        json!({
+                            "kind": "event",
+                            "event": "log",
+                            "params": { "level": "error", "message": text }
+                        }),
+                    );
+                    None
+                }
+            };
             json!({"kind": "response", "id": id, "result": value})
         }
         _ => json!({
@@ -220,9 +238,11 @@ fn set_secret(key: String, value: String) -> Result<(), String> {
 
 #[tauri::command]
 fn secret_exists(key: String) -> Result<bool, String> {
-    match keyring::Entry::new(SERVICE, &key) {
-        Ok(entry) => Ok(entry.get_password().is_ok()),
-        Err(_) => Ok(false),
+    let entry = keyring::Entry::new(SERVICE, &key).map_err(|e| e.to_string())?;
+    match entry.get_password() {
+        Ok(_) => Ok(true),
+        Err(keyring::Error::NoEntry) => Ok(false),
+        Err(err) => Err(format!("keychain read failed for '{key}': {err}")),
     }
 }
 

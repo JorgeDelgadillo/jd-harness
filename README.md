@@ -103,6 +103,19 @@ GDK_BACKEND=x11 pnpm desktop   # forces XWayland
 If one of these is required on your machine permanently, export the
 variable in your shell profile instead of using the script.
 
+### "Add your API key" keeps appearing / nothing runs
+
+On Linux the shell stores secrets in the Secret Service (GNOME Keyring
+or KWallet). Headless or WM-only sessions (Hyprland, Sway, i3) usually
+don't run one by default, so saving and reading the key fail.
+
+- Install and start a Secret Service provider, e.g. on Arch:
+  `sudo pacman -S gnome-keyring` and start
+  `gnome-keyring-daemon --start --components=secrets` with your session.
+- KDE users normally have KWallet already running.
+- Keychain errors print in the terminal running `pnpm desktop` and are
+  also surfaced as UI log events — check there first.
+
 ## Planning documents
 
 The full plan — vision, architecture, an MCP primer, the phased roadmap,

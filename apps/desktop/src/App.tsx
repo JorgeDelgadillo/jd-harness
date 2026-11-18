@@ -120,9 +120,12 @@ export function App() {
         secretKey: config.secretKey,
       });
 
-      const exists = await shell.secretExists(config.secretKey);
+      let exists2 = await shell.secretExists(config.secretKey).catch((err: unknown) => {
+        console.error("[shell] keychain unavailable:", err);
+        return false;
+      });
       if (disposed) return;
-      if (!exists) dispatch({ type: "secrets.missing", key: config.secretKey });
+      if (!exists2) dispatch({ type: "secrets.missing", key: config.secretKey });
 
       const first = sessions[0];
       if (first) void activate(first);
