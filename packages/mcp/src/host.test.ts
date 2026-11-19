@@ -1,12 +1,25 @@
 import { describe, expect, it, vi } from "vitest";
-import type { McpServerStatus } from "@jd/contracts";
+import { UnauthorizedError } from "@modelcontextprotocol/client";
+import type { McpElicitationRequest, McpServerStatus } from "@jd/contracts";
 import {
   McpHost,
   prefixedName,
   validateServerConfig,
+  type ClientHooks,
   type McpClientLike,
   type McpToolDescriptor,
 } from "./host";
+
+function status(name: string, state: McpServerStatus["state"], toolCount: number): McpServerStatus {
+  return {
+    name,
+    transport: "stdio",
+    state,
+    error: null,
+    toolCount,
+    authUrl: null,
+  };
+}
 
 function fakeClient(
   tools: McpToolDescriptor[],
@@ -29,8 +42,23 @@ function fakeClient(
 }
 
 describe("validateServerConfig", () => {
-  it("accepts sane names and commands", () => {
+  it("accepts sane stdio names and commands", () => {
     expect(() => validateServerConfig("demo", { command: "node", args: ["x.js"] })).not.toThrow();
+  });
+
+  it("accepts HTTP URLs and rejects invalid ones", () => {
+    expect(() => validateServerConfig("remote", { url: "https://example.com/mcp" })).not.toThrow();
+    expect(() => validateServerConfig("remote", { url: "not a url" })).toThrow(/not a valid URL/);
+    expect(() => validateServerConfig("remote", { url: "file:///etc/passwd" })).toThrow(/http or https/);
+    expect(() =>
+      validateServerConfig("remote", { url: "https://example.com/mcp", auth: "oauth" }),
+    ).not.toThrow();
+    expect(() =>
+      validateServerConfig("remote", {
+        url: "https://example.com/mcp",
+        clientMetadataUrl: "http://example.com/client.json",
+      }),
+    ).toThrow(/HTTPS/);
   });
 
   it("rejects bad names and empty commands", () => {
@@ -51,9 +79,7 @@ describe("McpHost", () => {
 
     await host.start();
 
-    expect(host.list()).toEqual([
-      { name: "demo", state: "connected", error: null, toolCount: 1 },
-    ]);
+    expect(host.list()).toEqual([status("demo", "connected", 1)]);
     const tool = host.tools().get(prefixedName("demo", "echo"));
     expect(tool).toBeDefined();
     expect(tool?.description).toBe("echoes");
@@ -62,7 +88,7 @@ describe("McpHost", () => {
     expect(result).toEqual({ content: "called echo", isError: false });
     expect(calls).toEqual([{ name: "echo", arguments: { text: "hi" } }]);
 
-    // starting → connected (toolCount applied before the connected patch)
+    // starting → connected (toolCount applied after the connected patch)
     expect(statuses.map((s) => s.state)).toEqual(["starting", "connected", "connected"]);
   });
 
@@ -87,7 +113,7 @@ describe("McpHost", () => {
     });
     await host.start();
     expect(host.list()).toEqual([
-      { name: "broken", state: "failed", error: "spawn ENOENT", toolCount: 0 },
+      { ...status("broken", "failed", 0), error: "spawn ENOENT" },
     ]);
     expect(host.tools().size).toBe(0);
   });
@@ -118,7 +144,7 @@ describe("McpHost", () => {
   });
 
   it("refreshes tools when the server reports a list change", async () => {
-    let hooks: { onToolsChanged: (tools: McpToolDescriptor[]) => void } | null = null;
+    let hooks: ClientHooks | null = null;
     const host = new McpHost({
       servers: { demo: { command: "node" } },
       factory: async (_name, _config, h) => {
@@ -132,5 +158,92 @@ describe("McpHost", () => {
     hooks!.onToolsChanged([{ name: "echo" }, { name: "now" }]);
     expect(host.tools().has("demo_now")).toBe(true);
     expect(host.list()[0]?.toolCount).toBe(2);
+  });
+
+  it("exposes HTTP transport and marks OAuth servers as auth_required", async () => {
+    const host = new McpHost({
+      servers: { remote: { url: "https://example.com/mcp", auth: "oauth" } },
+      oauthCallbackPort: 0,
+      factory: async (_name, _config, hooks) => {
+        hooks.onAuthorizationRequired({
+          url: "https://example.com/authorize?state=s1",
+          state: "s1",
+          finishAuth: async () => undefined,
+        });
+        throw new UnauthorizedError("login required");
+      },
+    });
+
+    await host.start();
+
+    expect(host.list()).toEqual([
+      {
+        name: "remote",
+        transport: "http",
+        state: "auth_required",
+        error: null,
+        toolCount: 0,
+        authUrl: "https://example.com/authorize?state=s1",
+      },
+    ]);
+    expect(host.tools().size).toBe(0);
+    await host.stopAll();
+  });
+
+  it("round-trips an elicitation request through the UI hook", async () => {
+    const requests: McpElicitationRequest[] = [];
+
+    const host: McpHost = new McpHost({
+      servers: { demo: { command: "node" } },
+      factory: async (_name, _config, hooks) => {
+        return {
+          async listTools() {
+            return { tools: [{ name: "confirm" }] };
+          },
+          async callTool(params) {
+            const result = await hooks.onElicitation(
+              {
+                message: "Really?",
+                mode: "form",
+                requestedSchema: {
+                  type: "object",
+                  properties: { confirm: { type: "boolean" } },
+                  required: ["confirm"],
+                },
+                url: null,
+                elicitationId: null,
+              },
+              new AbortController().signal,
+            );
+            if (result.action !== "accept") {
+              return { content: [{ type: "text", text: "declined" }], isError: true };
+            }
+            return {
+              content: [{ type: "text", text: `${params.name}:${String(result.content?.confirm)}` }],
+            };
+          },
+          async close() {},
+        };
+      },
+    });
+    host.onElicitation((request) => {
+      requests.push(request);
+      setTimeout(() => {
+        host.respondElicitation({
+          requestId: request.requestId,
+          action: "accept",
+          content: { confirm: true },
+        });
+      }, 0);
+    });
+
+    await host.start();
+    const tool = host.tools().get("demo_confirm");
+    const result = await tool!.execute({}, { workdir: "/w", signal: new AbortController().signal });
+
+    expect(result).toEqual({ content: "confirm:true", isError: false });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.message).toBe("Really?");
+    await host.stopAll();
   });
 });

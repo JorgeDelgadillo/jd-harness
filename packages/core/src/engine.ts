@@ -7,6 +7,8 @@ import {
   type CoreRequestMap,
   type Message,
   type ModelInfo,
+  type McpElicitationRequest,
+  type McpElicitationResponse,
   type McpServerConfig,
   type McpServerStatus,
   type PermissionRequest,
@@ -89,6 +91,12 @@ export class Engine {
 
   constructor(private readonly deps: EngineDeps) {
     this.deps.mcp?.onStatus((status) => this.emit("mcp.status", { status }));
+    this.deps.mcp?.onElicitation((request: McpElicitationRequest) =>
+      this.emit("mcp.elicitation.requested", { request }),
+    );
+    this.deps.mcp?.onElicitationResolved((requestId) =>
+      this.emit("mcp.elicitation.resolved", { requestId }),
+    );
   }
 
   onEvent(listener: (event: CoreEvent) => void): () => void {
@@ -239,6 +247,24 @@ export class Engine {
 
   async mcpRestart(params: { name: string }): Promise<{ ok: true }> {
     await this.requireMcp().restartServer(params.name);
+    return { ok: true };
+  }
+
+  mcpAuthorize(params: { name: string }): { ok: true } {
+    try {
+      this.requireMcp().authorizeServer(params.name);
+    } catch (err) {
+      throw new EngineError("invalid_server", errorMessage(err));
+    }
+    return { ok: true };
+  }
+
+  mcpRespondElicitation(params: McpElicitationResponse): { ok: true } {
+    try {
+      this.requireMcp().respondElicitation(params);
+    } catch (err) {
+      throw new EngineError("unknown_request", errorMessage(err));
+    }
     return { ok: true };
   }
 
@@ -567,6 +593,12 @@ export async function dispatchCommand(
       return engine.mcpRemove(p as CoreRequestMap["mcp.server.remove"]);
     case "mcp.server.restart":
       return engine.mcpRestart(p as CoreRequestMap["mcp.server.restart"]);
+    case "mcp.server.authorize":
+      return engine.mcpAuthorize(p as CoreRequestMap["mcp.server.authorize"]);
+    case "mcp.elicitation.respond":
+      return engine.mcpRespondElicitation(
+        p as unknown as CoreRequestMap["mcp.elicitation.respond"],
+      );
     default:
       throw new EngineError("unknown_method", `Unknown core method: ${method}`);
   }

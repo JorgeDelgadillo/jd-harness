@@ -1,5 +1,6 @@
 import readline from "node:readline";
 import type { CoreResponse, WireMessage } from "@jd/contracts";
+import type { SecretStore } from "@jd/mcp";
 import { dispatchCommand, type Engine } from "../engine";
 import { EngineError, type SecretsProvider } from "../types";
 import { errorMessage, newId } from "../util";
@@ -92,7 +93,7 @@ export class Wire {
 }
 
 /** Secrets fetched from the shell's keychain bridge over the wire. */
-export class WireSecrets implements SecretsProvider {
+export class WireSecrets implements SecretsProvider, SecretStore {
   constructor(private readonly wire: Wire) {}
 
   async get(key: string): Promise<string | null> {
@@ -102,6 +103,14 @@ export class WireSecrets implements SecretsProvider {
     } catch {
       return null;
     }
+  }
+
+  async set(key: string, value: string): Promise<void> {
+    await this.wire.request("secrets.set", { key, value });
+  }
+
+  async delete(key: string): Promise<void> {
+    await this.wire.request("secrets.delete", { key });
   }
 }
 

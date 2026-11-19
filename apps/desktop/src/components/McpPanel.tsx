@@ -6,42 +6,86 @@ interface Props {
   onAdd: (name: string, config: McpServerConfig) => void;
   onRemove: (name: string) => void;
   onRestart: (name: string) => void;
+  onAuthorize: (name: string) => void;
   onClose: () => void;
 }
 
 const STATE_STYLES: Record<McpServerStatus["state"], string> = {
   starting: "bg-blue-900/70 text-blue-200 animate-pulse",
   connected: "bg-emerald-900/60 text-emerald-200",
+  auth_required: "bg-amber-900/60 text-amber-200",
   failed: "bg-red-900/60 text-red-200",
   stopped: "bg-neutral-700 text-neutral-300",
 };
 
-export function McpPanel({ servers, onAdd, onRemove, onRestart, onClose }: Props) {
+type Mode = "stdio" | "http";
+
+export function McpPanel({ servers, onAdd, onRemove, onRestart, onAuthorize, onClose }: Props) {
+  const [mode, setMode] = useState<Mode>("stdio");
   const [name, setName] = useState("");
   const [command, setCommand] = useState("");
   const [args, setArgs] = useState("");
+  const [url, setUrl] = useState("");
+  const [oauth, setOauth] = useState(true);
+  const [clientMetadataUrl, setClientMetadataUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [authorizing, setAuthorizing] = useState<string | null>(null);
 
-  const submit = () => {
-    const trimmedName = name.trim();
-    const trimmedCommand = command.trim();
-    if (!trimmedName || !trimmedCommand) {
-      setError("Name and command are required.");
-      return;
-    }
-    setError(null);
-    onAdd(trimmedName, {
-      command: trimmedCommand,
-      args: args.trim().length > 0 ? args.trim().split(/\s+/) : [],
-    });
+  const reset = () => {
     setName("");
     setCommand("");
     setArgs("");
+    setUrl("");
+    setOauth(true);
+    setClientMetadataUrl("");
+  };
+
+  const submit = () => {
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setError("Name is required.");
+      return;
+    }
+
+    let config: McpServerConfig;
+    if (mode === "stdio") {
+      const trimmedCommand = command.trim();
+      if (!trimmedCommand) {
+        setError("Command is required.");
+        return;
+      }
+      config = {
+        command: trimmedCommand,
+        args: args.trim().length > 0 ? args.trim().split(/\s+/) : [],
+      };
+    } else {
+      const trimmedUrl = url.trim();
+      if (!trimmedUrl) {
+        setError("URL is required.");
+        return;
+      }
+      config = {
+        url: trimmedUrl,
+        auth: oauth ? "oauth" : "none",
+        ...(clientMetadataUrl.trim().length > 0
+          ? { clientMetadataUrl: clientMetadataUrl.trim() }
+          : {}),
+      };
+    }
+
+    setError(null);
+    onAdd(trimmedName, config);
+    reset();
+  };
+
+  const authorize = (server: string) => {
+    setAuthorizing(server);
+    onAuthorize(server);
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="flex max-h-[80vh] w-full max-w-xl flex-col rounded-lg border border-neutral-700 bg-neutral-900 shadow-xl">
+      <div className="flex max-h-[85vh] w-full max-w-xl flex-col rounded-lg border border-neutral-700 bg-neutral-900 shadow-xl">
         <div className="flex items-center justify-between border-b border-neutral-800 px-5 py-3">
           <h2 className="text-sm font-semibold text-neutral-100">MCP servers</h2>
           <button className="text-neutral-500 hover:text-neutral-200" onClick={onClose}>
@@ -64,6 +108,9 @@ export function McpPanel({ servers, onAdd, onRemove, onRestart, onClose }: Props
               >
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-xs text-neutral-200">{server.name}</span>
+                  <span className="rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] uppercase text-neutral-400">
+                    {server.transport}
+                  </span>
                   <span
                     className={`rounded px-1.5 py-0.5 text-[10px] font-medium uppercase ${STATE_STYLES[server.state]}`}
                   >
@@ -73,6 +120,14 @@ export function McpPanel({ servers, onAdd, onRemove, onRestart, onClose }: Props
                     {server.toolCount} tool{server.toolCount === 1 ? "" : "s"}
                   </span>
                   <span className="ml-auto flex gap-1">
+                    {server.state === "auth_required" && (
+                      <button
+                        className="rounded bg-amber-700 px-2 py-0.5 text-[11px] text-white hover:bg-amber-600"
+                        onClick={() => authorize(server.name)}
+                      >
+                        {authorizing === server.name ? "Waiting…" : "Authorize"}
+                      </button>
+                    )}
                     <button
                       className="rounded px-2 py-0.5 text-[11px] text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
                       onClick={() => onRestart(server.name)}
@@ -92,13 +147,47 @@ export function McpPanel({ servers, onAdd, onRemove, onRestart, onClose }: Props
                     {server.error}
                   </p>
                 )}
+                {server.state === "auth_required" && server.authUrl && (
+                  <p className="mt-1 text-[11px] text-amber-300/90">
+                    Browser authorization needed.{" "}
+                    <a
+                      className="underline"
+                      href={server.authUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Open the authorization page
+                    </a>
+                  </p>
+                )}
               </div>
             ))}
           </div>
         </div>
 
         <div className="border-t border-neutral-800 px-5 py-3">
-          <p className="mb-2 text-[11px] uppercase tracking-wide text-neutral-500">Add server (stdio)</p>
+          <div className="mb-2 flex items-center gap-2">
+            <p className="text-[11px] uppercase tracking-wide text-neutral-500">Add server</p>
+            <div className="ml-auto flex rounded border border-neutral-800 p-0.5">
+              {(["stdio", "http"] as const).map((value) => (
+                <button
+                  key={value}
+                  className={`rounded px-2 py-0.5 text-[11px] ${
+                    mode === value
+                      ? "bg-neutral-700 text-neutral-100"
+                      : "text-neutral-400 hover:text-neutral-200"
+                  }`}
+                  onClick={() => {
+                    setMode(value);
+                    setError(null);
+                  }}
+                >
+                  {value === "stdio" ? "Local (stdio)" : "Remote (HTTP)"}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="flex flex-col gap-2">
             <div className="flex gap-2">
               <input
@@ -107,19 +196,49 @@ export function McpPanel({ servers, onAdd, onRemove, onRestart, onClose }: Props
                 placeholder="name (e.g. demo)"
                 className="w-1/3 rounded border border-neutral-800 bg-neutral-950 px-2 py-1.5 text-xs text-neutral-200 outline-none focus:border-neutral-600"
               />
-              <input
-                value={command}
-                onChange={(e) => setCommand(e.target.value)}
-                placeholder="command (e.g. node)"
-                className="flex-1 rounded border border-neutral-800 bg-neutral-950 px-2 py-1.5 text-xs text-neutral-200 outline-none focus:border-neutral-600"
-              />
+              {mode === "stdio" ? (
+                <input
+                  value={command}
+                  onChange={(e) => setCommand(e.target.value)}
+                  placeholder="command (e.g. node)"
+                  className="flex-1 rounded border border-neutral-800 bg-neutral-950 px-2 py-1.5 text-xs text-neutral-200 outline-none focus:border-neutral-600"
+                />
+              ) : (
+                <input
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  placeholder="https://example.com/mcp"
+                  className="flex-1 rounded border border-neutral-800 bg-neutral-950 px-2 py-1.5 text-xs text-neutral-200 outline-none focus:border-neutral-600"
+                />
+              )}
             </div>
-            <input
-              value={args}
-              onChange={(e) => setArgs(e.target.value)}
-              placeholder="args, space-separated (e.g. /path/to/servers/demo/dist/index.js)"
-              className="rounded border border-neutral-800 bg-neutral-950 px-2 py-1.5 text-xs text-neutral-200 outline-none focus:border-neutral-600"
-            />
+
+            {mode === "stdio" ? (
+              <input
+                value={args}
+                onChange={(e) => setArgs(e.target.value)}
+                placeholder="args, space-separated (e.g. /path/to/servers/demo/dist/index.js)"
+                className="rounded border border-neutral-800 bg-neutral-950 px-2 py-1.5 text-xs text-neutral-200 outline-none focus:border-neutral-600"
+              />
+            ) : (
+              <>
+                <label className="flex items-center gap-2 text-xs text-neutral-300">
+                  <input
+                    type="checkbox"
+                    checked={oauth}
+                    onChange={(e) => setOauth(e.target.checked)}
+                  />
+                  Use OAuth 2.1 (authorization code + PKCE)
+                </label>
+                <input
+                  value={clientMetadataUrl}
+                  onChange={(e) => setClientMetadataUrl(e.target.value)}
+                  placeholder="CIMD URL (optional, HTTPS client metadata document)"
+                  className="rounded border border-neutral-800 bg-neutral-950 px-2 py-1.5 text-xs text-neutral-200 outline-none focus:border-neutral-600"
+                />
+              </>
+            )}
+
             {error && <p className="text-[11px] text-red-400">{error}</p>}
             <button
               className="self-end rounded bg-emerald-700 px-3 py-1.5 text-xs text-white hover:bg-emerald-600"

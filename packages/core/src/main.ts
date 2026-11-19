@@ -8,7 +8,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
-import { CORE_VERSION, type McpServerConfig } from "@jd/contracts";
+import {
+  CORE_VERSION,
+  isHttpServerConfig,
+  isStdioServerConfig,
+  type McpServerConfig,
+} from "@jd/contracts";
 import { AnthropicProvider, OpenRouterProvider, type LlmProvider } from "@jd/providers";
 import { McpHost } from "@jd/mcp";
 import { Storage } from "@jd/storage";
@@ -62,8 +67,18 @@ function loadConfig(file: string): {
   const provider: ProviderId = parsed.provider === "openrouter" ? "openrouter" : "anthropic";
   const mcpServers: Record<string, McpServerConfig> = {};
   for (const [name, config] of Object.entries(parsed.mcpServers ?? {})) {
-    if (config && typeof config.command === "string" && config.command.length > 0) {
+    if (!config) continue;
+    if (isStdioServerConfig(config) && config.command.length > 0) {
       mcpServers[name] = config;
+      continue;
+    }
+    if (isHttpServerConfig(config)) {
+      try {
+        const url = new URL(config.url);
+        if (url.protocol === "https:" || url.protocol === "http:") mcpServers[name] = config;
+      } catch {
+        console.error(`[core] ignoring MCP server "${name}": invalid url`);
+      }
     }
   }
   return {
@@ -109,8 +124,10 @@ function main(): void {
   const config = loadConfig(configFile);
 
   const wire = new Wire((line) => process.stdout.write(`${line}\n`));
+  const secrets = new WireSecrets(wire);
   const mcp = new McpHost({
     servers: config.mcpServers,
+    secrets,
     onServersChange: (servers) => {
       try {
         saveServers(configFile, servers);
@@ -123,7 +140,7 @@ function main(): void {
     storage,
     provider: createProvider(config.provider),
     tools: createNativeTools(),
-    secrets: new WireSecrets(wire),
+    secrets,
     config: { ...defaultEngineConfig(config.model), secretKey: config.secretKey },
     mcp,
     onModelChange: (model) => {

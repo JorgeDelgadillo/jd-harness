@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { CoreEvent, CoreEventMap, McpServerConfig, Session } from "@jd/contracts";
+import type {
+  CoreEvent,
+  CoreEventMap,
+  McpElicitationAction,
+  McpServerConfig,
+  Session,
+} from "@jd/contracts";
 import { coreCall, onCoreEvent, shell } from "./api";
 import { initialState, reducer, type Action } from "./state";
 import { SessionSidebar } from "./components/SessionSidebar";
@@ -9,6 +15,7 @@ import { PermissionModal } from "./components/PermissionModal";
 import { OnboardingModal } from "./components/OnboardingModal";
 import { ModelPicker } from "./components/ModelPicker";
 import { McpPanel } from "./components/McpPanel";
+import { McpElicitationModal } from "./components/McpElicitationModal";
 
 function handleCoreEvent(
   event: CoreEvent,
@@ -75,6 +82,16 @@ function handleCoreEvent(
     case "mcp.status": {
       const params = event.params as CoreEventMap["mcp.status"];
       dispatch({ type: "mcp.status", status: params.status });
+      break;
+    }
+    case "mcp.elicitation.requested": {
+      const params = event.params as CoreEventMap["mcp.elicitation.requested"];
+      dispatch({ type: "mcp.elicitation.requested", request: params.request });
+      break;
+    }
+    case "mcp.elicitation.resolved": {
+      const params = event.params as CoreEventMap["mcp.elicitation.resolved"];
+      dispatch({ type: "mcp.elicitation.resolved", requestId: params.requestId });
       break;
     }
     case "core.died":
@@ -232,6 +249,37 @@ export function App() {
     [refreshMcp],
   );
 
+  const authorizeMcpServer = useCallback(
+    async (name: string) => {
+      try {
+        await coreCall("mcp.server.authorize", { name });
+      } catch (err) {
+        console.error("[core] failed to authorize MCP server:", err);
+      }
+    },
+    [],
+  );
+
+  const respondElicitation = useCallback(
+    async (
+      requestId: string,
+      action: McpElicitationAction,
+      content?: Record<string, unknown>,
+    ) => {
+      dispatch({ type: "mcp.elicitation.resolved", requestId });
+      try {
+        await coreCall("mcp.elicitation.respond", {
+          requestId,
+          action,
+          ...(content !== undefined ? { content } : {}),
+        });
+      } catch (err) {
+        console.error("[core] failed to answer elicitation:", err);
+      }
+    },
+    [],
+  );
+
   const respondPermission = useCallback(
     async (requestId: string, decision: "allow" | "deny", remember: boolean) => {
       await coreCall("permission.respond", { requestId, decision, remember });
@@ -335,7 +383,16 @@ export function App() {
           onAdd={(name, config) => void addMcpServer(name, config)}
           onRemove={(name) => void removeMcpServer(name)}
           onRestart={(name) => void restartMcpServer(name)}
+          onAuthorize={(name) => void authorizeMcpServer(name)}
           onClose={() => setShowMcp(false)}
+        />
+      )}
+      {state.elicitation && (
+        <McpElicitationModal
+          request={state.elicitation}
+          onRespond={(requestId, action, content) =>
+            void respondElicitation(requestId, action, content)
+          }
         />
       )}
     </div>

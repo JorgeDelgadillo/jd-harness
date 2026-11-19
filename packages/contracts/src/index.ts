@@ -111,23 +111,78 @@ export interface Tool {
 }
 
 // ---------------------------------------------------------------------------
-// MCP (Phase 3a: stdio servers)
+// MCP (Phase 3: stdio + Streamable HTTP servers, OAuth, elicitation)
 // ---------------------------------------------------------------------------
 
-export interface McpServerConfig {
+export type McpTransport = "stdio" | "http";
+
+export interface McpStdioConfig {
   command: string;
   args?: string[];
   env?: Record<string, string>;
   cwd?: string;
 }
 
-export type McpServerState = "starting" | "connected" | "failed" | "stopped";
+export interface McpHttpConfig {
+  url: string;
+  /** `oauth` runs the authorization-code + PKCE flow; default is no auth. */
+  auth?: "none" | "oauth";
+  /** Extra non-secret headers sent with every request. */
+  headers?: Record<string, string>;
+  /**
+   * Optional hosted Client ID Metadata Document (CIMD) URL. When the
+   * authorization server advertises support, it is used as the client_id;
+   * otherwise the SDK falls back to dynamic registration.
+   */
+  clientMetadataUrl?: string;
+}
+
+export type McpServerConfig = McpStdioConfig | McpHttpConfig;
+
+export function isStdioServerConfig(config: McpServerConfig): config is McpStdioConfig {
+  return typeof (config as McpStdioConfig).command === "string";
+}
+
+export function isHttpServerConfig(config: McpServerConfig): config is McpHttpConfig {
+  return typeof (config as McpHttpConfig).url === "string";
+}
+
+export function mcpTransportOf(config: McpServerConfig): McpTransport {
+  return isHttpServerConfig(config) ? "http" : "stdio";
+}
+
+export type McpServerState = "starting" | "connected" | "auth_required" | "failed" | "stopped";
 
 export interface McpServerStatus {
   name: string;
+  transport: McpTransport;
   state: McpServerState;
   error: string | null;
   toolCount: number;
+  /** Authorization URL waiting for the user, when state is `auth_required`. */
+  authUrl: string | null;
+}
+
+/** A form/URL prompt sent by a server mid-tool-call (MRTR). */
+export interface McpElicitationRequest {
+  requestId: string;
+  server: string;
+  message: string;
+  mode: "form" | "url";
+  /** Flat JSON Schema object for form mode; null for URL mode. */
+  requestedSchema: Record<string, unknown> | null;
+  /** URL to open for URL mode; null for form mode. */
+  url: string | null;
+  elicitationId: string | null;
+}
+
+export type McpElicitationAction = "accept" | "decline" | "cancel";
+
+export interface McpElicitationResponse {
+  requestId: string;
+  action: McpElicitationAction;
+  /** Form values when accepting form mode. */
+  content?: Record<string, unknown>;
 }
 
 // ---------------------------------------------------------------------------
@@ -182,6 +237,8 @@ export interface CoreRequestMap {
   "mcp.server.add": { name: string; config: McpServerConfig };
   "mcp.server.remove": { name: string };
   "mcp.server.restart": { name: string };
+  "mcp.server.authorize": { name: string };
+  "mcp.elicitation.respond": McpElicitationResponse;
 }
 
 export type CoreMethod = keyof CoreRequestMap & string;
@@ -206,6 +263,8 @@ export interface CoreResultMap {
   "mcp.server.add": { ok: true };
   "mcp.server.remove": { ok: true };
   "mcp.server.restart": { ok: true };
+  "mcp.server.authorize": { ok: true };
+  "mcp.elicitation.respond": { ok: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -229,6 +288,8 @@ export interface CoreEventMap {
   "usage.updated": { sessionId: string; usage: SessionUsage };
   "secrets.missing": { key: string };
   "mcp.status": { status: McpServerStatus };
+  "mcp.elicitation.requested": { request: McpElicitationRequest };
+  "mcp.elicitation.resolved": { requestId: string };
   "log": { level: "info" | "warn" | "error"; message: string };
 }
 

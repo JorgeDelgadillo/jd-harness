@@ -98,20 +98,62 @@ Manage servers from the **MCP** button in the header, or in
     "demo": {
       "command": "node",
       "args": ["/abs/path/to/jd-harness/servers/demo/dist/index.js"]
+    },
+    "remote": {
+      "url": "https://example.com/mcp",
+      "auth": "oauth"
+    },
+    "public": {
+      "url": "https://example.com/public-mcp",
+      "auth": "none",
+      "headers": { "X-Client": "jd-harness" }
     }
   }
 }
 ```
 
+- **stdio** servers (`command`) and **Streamable HTTP** servers (`url`)
+  share the same host. HTTP is stateless-first: no session IDs, with
+  protocol metadata in `_meta`.
 - Server tools surface as `<server>_<tool>` and pass the same permission
   gate as native tools (`ask` by default — side effects are unknown).
 - A bundled demo server lives in `servers/demo` (built by
-  `pnpm build:packages`): `echo` and `now` tools.
+  `pnpm build:packages`): `echo`, `now`, `confirm` (elicitation), and
+  `counter`. Run it over stdio (default) or HTTP:
+  `node servers/demo/dist/index.js --http` →
+  `http://127.0.0.1:43118/mcp`.
 - Third-party stdio servers work, e.g.
   `{ "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/some/dir"] }`.
-- Tool catalogs refresh live when a server reports list changes.
-- Remote servers (Streamable HTTP + OAuth) and elicitation prompts land
-  in Phase 3b.
+- Tool catalogs refresh live when a server reports list changes; when a
+  server sends `ttlMs` cache hints, `tools/list` is cached per TTL and
+  invalidated on change notifications.
+
+### OAuth for remote servers
+
+With `"auth": "oauth"`, the host runs the authorization-code + PKCE
+flow and stores access/refresh tokens in the **OS keychain** (never in
+`config.json` or SQLite). Click **Authorize** on the server card; the
+system browser opens, and the loopback callback finishes the flow.
+
+- The callback listens on `127.0.0.1:43117` by default.
+- Authorization-server discovery validates the published `issuer`
+  (RFC 8414) and the callback's `iss` parameter (RFC 9207); mismatches
+  are rejected.
+- **CIMD** (Client ID Metadata Documents) is used when the authorization
+  server advertises support and you provide `clientMetadataUrl` (an
+  HTTPS URL with a non-root path). Without it, the SDK falls back to
+  dynamic client registration for compatibility with servers that have
+  not migrated yet.
+- Removing a server deletes its stored OAuth credentials.
+
+### Elicitation (MRTR)
+
+When a tool needs input mid-call, the server returns
+`resultType: "input_required"` and the client automatically retries
+after the user answers. The harness renders the embedded form (string,
+number, boolean, enum, multi-select) or URL prompt in a modal and
+attaches the response to the retried call. Legacy servers that push
+`elicitation/create` use the same UI.
 
 ## Troubleshooting
 

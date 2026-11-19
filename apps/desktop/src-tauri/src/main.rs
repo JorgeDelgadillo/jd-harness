@@ -129,7 +129,7 @@ fn route_response(state: &Arc<CoreState>, message: &Value) {
     }
 }
 
-/// Requests from the core that the shell itself serves (secrets.get).
+/// Requests from the core that the shell itself serves (keychain bridge).
 /// Keychain failures are logged loudly: silent nulls make the UI look
 /// like the key was never saved.
 fn handle_core_request(app: &AppHandle, state: &Arc<CoreState>, message: &Value) {
@@ -164,6 +164,55 @@ fn handle_core_request(app: &AppHandle, state: &Arc<CoreState>, message: &Value)
                 }
             };
             json!({"kind": "response", "id": id, "result": value})
+        }
+        "secrets.set" => {
+            let key = message
+                .pointer("/params/key")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let value = message
+                .pointer("/params/value")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            match keyring::Entry::new(SERVICE, key)
+                .and_then(|entry| entry.set_password(value))
+            {
+                Ok(()) => json!({"kind": "response", "id": id, "result": null}),
+                Err(err) => {
+                    let text = format!("keychain write failed for '{key}': {err}");
+                    eprintln!("[shell] {text}");
+                    json!({
+                        "kind": "response",
+                        "id": id,
+                        "error": { "code": "keychain_error", "message": text }
+                    })
+                }
+            }
+        }
+        "secrets.delete" => {
+            let key = message
+                .pointer("/params/key")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let result = match keyring::Entry::new(SERVICE, key) {
+                Ok(entry) => match entry.delete_credential() {
+                    Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+                    Err(err) => Err(err.to_string()),
+                },
+                Err(err) => Err(err.to_string()),
+            };
+            match result {
+                Ok(()) => json!({"kind": "response", "id": id, "result": null}),
+                Err(err) => {
+                    let text = format!("keychain delete failed for '{key}': {err}");
+                    eprintln!("[shell] {text}");
+                    json!({
+                        "kind": "response",
+                        "id": id,
+                        "error": { "code": "keychain_error", "message": text }
+                    })
+                }
+            }
         }
         _ => json!({
             "kind": "response",

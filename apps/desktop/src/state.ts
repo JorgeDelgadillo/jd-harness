@@ -1,5 +1,6 @@
 import type {
   CoreEventMap,
+  McpElicitationRequest,
   McpServerStatus,
   Message,
   ModelInfo,
@@ -31,6 +32,7 @@ export interface AppState {
   turnActive: boolean;
   coreDied: boolean;
   mcpServers: McpServerStatus[];
+  elicitation: McpElicitationRequest | null;
   usage: { inputTokens: number; outputTokens: number } | null;
 }
 
@@ -49,6 +51,7 @@ export const initialState: AppState = {
   turnActive: false,
   coreDied: false,
   mcpServers: [],
+  elicitation: null,
   usage: null,
 };
 
@@ -73,6 +76,8 @@ export type Action =
   | { type: "model.set"; model: string }
   | { type: "mcp.servers.loaded"; servers: McpServerStatus[] }
   | { type: "mcp.status"; status: McpServerStatus }
+  | { type: "mcp.elicitation.requested"; request: McpElicitationRequest }
+  | { type: "mcp.elicitation.resolved"; requestId: string }
   | { type: "core.died" };
 
 /** Rebuild tool-call cards from a stored transcript (session resume). */
@@ -221,6 +226,14 @@ export function reducer(state: AppState, action: Action): AppState {
       else mcpServers[index] = action.status;
       return { ...state, mcpServers };
     }
+
+    case "mcp.elicitation.requested":
+      return { ...state, elicitation: action.request };
+
+    case "mcp.elicitation.resolved":
+      return state.elicitation?.requestId === action.requestId
+        ? { ...state, elicitation: null }
+        : state;
 
     case "core.died":
       return { ...state, coreDied: true };
