@@ -121,7 +121,12 @@ export function App() {
 
   const activate = useCallback(async (session: Session) => {
     const result = await coreCall("session.open", { sessionId: session.id });
-    dispatch({ type: "session.activated", sessionId: session.id, messages: result.messages });
+    dispatch({
+      type: "session.activated",
+      sessionId: session.id,
+      messages: result.messages,
+      usage: result.usage,
+    });
   }, []);
 
   useEffect(() => {

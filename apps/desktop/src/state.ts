@@ -6,6 +6,7 @@ import type {
   ModelInfo,
   PermissionRequest,
   Session,
+  SessionUsage,
   ToolCallBlock,
   ToolCallInfo,
   ToolResultBlock,
@@ -62,7 +63,7 @@ export type Action =
   | { type: "session.created"; session: Session }
   | { type: "session.updated"; session: Session }
   | { type: "session.deleted"; sessionId: string }
-  | { type: "session.activated"; sessionId: string; messages: Message[] }
+  | { type: "session.activated"; sessionId: string; messages: Message[]; usage: SessionUsage }
   | { type: "message.delta"; sessionId: string; messageId: string; delta: string }
   | { type: "message.completed"; sessionId: string; message: Message }
   | { type: "toolcall.updated"; call: ToolCallInfo }
@@ -118,6 +119,7 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, sessions: action.sessions };
 
     case "session.created":
+      if (state.sessions.some((session) => session.id === action.session.id)) return state;
       return { ...state, sessions: [action.session, ...state.sessions] };
 
     case "session.updated":
@@ -145,6 +147,10 @@ export function reducer(state: AppState, action: Action): AppState {
         calls: rebuildCalls(action.messages),
         streaming: null,
         permission: null,
+        usage: {
+          inputTokens: action.usage.inputTokens,
+          outputTokens: action.usage.outputTokens,
+        },
       };
 
     case "message.delta": {
