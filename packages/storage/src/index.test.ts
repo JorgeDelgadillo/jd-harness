@@ -129,4 +129,146 @@ describe("storage", () => {
       turns: 0,
     });
   });
+
+  it("groups priced usage by session and model", () => {
+    const { storage } = makeStorage();
+    const a = storage.createSession({
+      id: "s1",
+      workdir: "/w",
+      title: "Alpha",
+      now: "2026-11-17T00:00:00.000Z",
+    });
+    const b = storage.createSession({
+      id: "s2",
+      workdir: "/w",
+      title: "Beta",
+      now: "2026-11-17T00:01:00.000Z",
+    });
+    storage.appendUsage(
+      {
+        sessionId: a.id,
+        provider: "anthropic",
+        model: "m",
+        usage: { inputTokens: 100, outputTokens: 40 },
+        inputCostUsd: 0.001,
+        outputCostUsd: 0.002,
+      },
+      "t1",
+    );
+    storage.appendUsage(
+      {
+        sessionId: a.id,
+        provider: "anthropic",
+        model: "m",
+        usage: { inputTokens: 100, outputTokens: 40 },
+        inputCostUsd: 0.001,
+        outputCostUsd: 0.002,
+      },
+      "t2",
+    );
+    storage.appendUsage(
+      {
+        sessionId: a.id,
+        provider: "openrouter",
+        model: "n",
+        usage: { inputTokens: 50, outputTokens: 10 },
+      },
+      "t3",
+    );
+    storage.appendUsage(
+      {
+        sessionId: b.id,
+        provider: "ollama",
+        model: "local",
+        usage: { inputTokens: 5, outputTokens: 5 },
+        inputCostUsd: 0,
+        outputCostUsd: 0,
+      },
+      "t4",
+    );
+
+    const [alpha, beta] = storage.getUsageBreakdown();
+    expect(alpha).toMatchObject({
+      sessionId: "s1",
+      title: "Alpha",
+      turns: 3,
+      inputTokens: 250,
+      outputTokens: 90,
+      unpricedTurns: 1,
+    });
+    expect(alpha?.costUsd).toBeCloseTo(0.006, 6);
+    expect(alpha?.byModel).toHaveLength(2);
+    expect(alpha?.byModel.find((model) => model.model === "n")?.unpricedTurns).toBe(1);
+    expect(beta).toMatchObject({ sessionId: "s2", turns: 1, costUsd: 0, unpricedTurns: 0 });
+
+    expect(storage.getUsageBreakdown("s2").map((session) => session.sessionId)).toEqual(["s2"]);
+    expect(storage.getUsageBreakdown("missing")).toEqual([]);
+  });
+
+  it("searches message text across sessions, case-insensitively", () => {
+    const { storage } = makeStorage();
+    const a = storage.createSession({
+      id: "s1",
+      workdir: "/w",
+      title: "Parser work",
+      now: "2026-11-17T00:00:00.000Z",
+    });
+    const b = storage.createSession({
+      id: "s2",
+      workdir: "/w",
+      title: "Other",
+      now: "2026-11-17T00:01:00.000Z",
+    });
+    storage.appendMessage({
+      id: "m1",
+      sessionId: a.id,
+      role: "user",
+      content: [{ type: "text", text: "Fix the parser bug in lexer.ts" }],
+      createdAt: "2026-11-17T00:00:01.000Z",
+      usage: null,
+    });
+    storage.appendMessage({
+      id: "m2",
+      sessionId: b.id,
+      role: "assistant",
+      content: [{ type: "text", text: "unrelated" }],
+      createdAt: "2026-11-17T00:00:02.000Z",
+      usage: null,
+    });
+
+    const hits = storage.searchMessages("PARSER");
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({
+      messageId: "m1",
+      sessionId: "s1",
+      sessionTitle: "Parser work",
+      role: "user",
+    });
+    expect(hits[0]?.content).toEqual([
+      { type: "text", text: "Fix the parser bug in lexer.ts" },
+    ]);
+    expect(storage.searchMessages("parser", 1)).toHaveLength(1);
+    expect(storage.searchMessages("nothing-matches")).toEqual([]);
+  });
+
+  it("stores rolling context summaries and deletes them with the session", () => {
+    const { storage } = makeStorage();
+    const session = storage.createSession({ id: "s1", workdir: "/w", now: "t0" });
+    expect(storage.getSummary(session.id)).toBeNull();
+
+    storage.setSummary(session.id, "m1", "first summary", "t1");
+    expect(storage.getSummary(session.id)).toEqual({
+      throughMessageId: "m1",
+      summary: "first summary",
+      createdAt: "t1",
+    });
+    storage.setSummary(session.id, "m2", "second summary", "t2");
+    expect(storage.getSummary(session.id)).toMatchObject({
+      throughMessageId: "m2",
+      summary: "second summary",
+    });
+
+    storage.deleteSession(session.id);
+    expect(storage.getSummary(session.id)).toBeNull();
+  });
 });

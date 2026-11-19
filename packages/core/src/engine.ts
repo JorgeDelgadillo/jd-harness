@@ -13,18 +13,29 @@ import {
   type McpServerStatus,
   type PermissionRequest,
   type Session,
+  type SessionExportFormat,
+  type SessionSearchHit,
   type SessionUsage,
   type ToolCallInfo,
   type ToolResultBlock,
   type Usage,
+  type UsageBreakdown,
 } from "@jd/contracts";
-import type { LlmProvider, ProviderRequest } from "@jd/providers";
+import type { LlmProvider, ProviderMessage, ProviderRequest } from "@jd/providers";
 import type { McpHost } from "@jd/mcp";
 import type { Storage } from "@jd/storage";
-import { buildProviderMessages, buildSystemPrompt, toToolSchemas } from "./context";
+import {
+  buildProviderMessages,
+  buildSystemPrompt,
+  historyTokenCount,
+  splitForCompaction,
+  toToolSchemas,
+} from "./context";
 import { buildRememberRule, PermissionEngine } from "./permissions";
 import { EngineError, type SecretsProvider, type Tool } from "./types";
 import { errorMessage, firstLine, newId, truncate } from "./util";
+import { writeFileSync } from "node:fs";
+import path from "node:path";
 
 export interface EngineConfig {
   model: string;
@@ -60,6 +71,12 @@ export interface EngineDeps {
   config: EngineConfig;
   /** Persistence hook for model changes (main wires it to config.json). */
   onModelChange?: (model: string) => void;
+  /** Swap providers (main persists the choice and returns the new wiring). */
+  setProvider?: (provider: string) => {
+    provider: LlmProvider;
+    model: string;
+    secretKey: string;
+  };
   /** MCP host (Phase 3); its tools merge into the loop under a prefix. */
   mcp?: McpHost;
 }
@@ -198,19 +215,30 @@ export class Engine {
     throw new EngineError("unknown_request", `No pending permission request: ${params.requestId}`);
   }
 
-  getConfig(): { provider: string; model: string; version: string; secretKey: string } {
+  getConfig(): {
+    provider: string;
+    model: string;
+    version: string;
+    secretKey: string;
+    requiresApiKey: boolean;
+  } {
     return {
       provider: this.deps.provider.name,
       model: this.deps.config.model,
       version: CORE_VERSION,
       secretKey: this.deps.config.secretKey,
+      requiresApiKey: this.deps.provider.requiresApiKey !== false,
     };
   }
 
   async listModels(): Promise<{ models: ModelInfo[] }> {
     if (!this.deps.provider.listModels) return { models: [] };
     try {
-      return { models: await this.deps.provider.listModels() };
+      const requiresKey = this.deps.provider.requiresApiKey !== false;
+      const apiKey = requiresKey
+        ? ((await this.deps.secrets.get(this.deps.config.secretKey)) ?? "")
+        : "";
+      return { models: await this.deps.provider.listModels(apiKey) };
     } catch (err) {
       this.emit("log", { level: "warn", message: `model list failed: ${errorMessage(err)}` });
       return { models: [] };
@@ -225,6 +253,103 @@ export class Engine {
     this.deps.config.model = model;
     this.deps.onModelChange?.(model);
     return { ok: true, model };
+  }
+
+  setProvider(params: { provider: string }): {
+    ok: true;
+    provider: string;
+    model: string;
+    secretKey: string;
+    requiresApiKey: boolean;
+  } {
+    const next = this.deps.setProvider?.(params.provider);
+    if (!next) {
+      throw new EngineError("provider_unavailable", "Provider switching is not configured");
+    }
+    this.deps.provider = next.provider;
+    this.deps.config.model = next.model;
+    this.deps.config.secretKey = next.secretKey;
+    return {
+      ok: true,
+      provider: next.provider.name,
+      model: next.model,
+      secretKey: next.secretKey,
+      requiresApiKey: next.provider.requiresApiKey !== false,
+    };
+  }
+
+  getUsage(params: { sessionId?: string }): { sessions: UsageBreakdown[] } {
+    if (params.sessionId) this.requireSession(params.sessionId);
+    return { sessions: this.deps.storage.getUsageBreakdown(params.sessionId) };
+  }
+
+  searchSessions(params: { query: string }): { hits: SessionSearchHit[] } {
+    const query = params.query.trim();
+    if (query.length === 0) return { hits: [] };
+    const hits = this.deps.storage.searchMessages(query).map((row) => ({
+      sessionId: row.sessionId,
+      sessionTitle: row.sessionTitle,
+      messageId: row.messageId,
+      role: row.role,
+      snippet: snippetAround(blocksText(row.content), query),
+      createdAt: row.createdAt,
+    }));
+    return { hits };
+  }
+
+  branchSession(params: { sessionId: string; messageId?: string }): { session: Session } {
+    const source = this.requireSession(params.sessionId);
+    const messages = this.deps.storage.listMessages(source.id);
+    let index = messages.length - 1;
+    if (params.messageId !== undefined) {
+      index = messages.findIndex((message) => message.id === params.messageId);
+      if (index === -1) {
+        throw new EngineError("unknown_message", `No message with id: ${params.messageId}`);
+      }
+    }
+    if (index < 0) {
+      throw new EngineError("empty_session", "There is nothing to branch yet");
+    }
+    // Keep tool results that belong to the branch point's assistant turn,
+    // so the copied transcript never ends with an unanswered tool call.
+    while (
+      index + 1 < messages.length &&
+      messages[index + 1]?.role === "user" &&
+      messages[index + 1]?.content.every((block) => block.type === "tool_result")
+    ) {
+      index += 1;
+    }
+
+    const now = this.deps.config.now();
+    const session = this.deps.storage.createSession({
+      id: newId(),
+      workdir: source.workdir,
+      title: `${source.title || "Session"} (branch)`,
+      now,
+    });
+    for (const message of messages.slice(0, index + 1)) {
+      this.deps.storage.appendMessage({ ...message, id: newId(), sessionId: session.id });
+    }
+    this.emit("session.created", { session });
+    this.emit("session.updated", { session });
+    return { session };
+  }
+
+  exportSession(params: { sessionId: string; format: SessionExportFormat }): { path: string } {
+    const session = this.requireSession(params.sessionId);
+    const messages = this.deps.storage.listMessages(session.id);
+    const content =
+      params.format === "json"
+        ? `${JSON.stringify({ session, exportedAt: this.deps.config.now(), messages }, null, 2)}\n`
+        : renderMarkdown(session, messages);
+    const extension = params.format === "json" ? "json" : "md";
+    const target = path.join(session.workdir, `jd-harness-${session.id}.${extension}`);
+    try {
+      writeFileSync(target, content);
+    } catch (err) {
+      throw new EngineError("export_failed", errorMessage(err));
+    }
+    return { path: target };
   }
 
   mcpList(): { servers: McpServerStatus[] } {
@@ -349,17 +474,22 @@ export class Engine {
     const tools = this.mergedTools();
     const sessionId = session.id;
 
-    const apiKey = await secrets.get(config.secretKey);
-    if (!apiKey) {
-      this.emit("secrets.missing", { key: config.secretKey });
-      throw new EngineError("missing_secret", `Secret "${config.secretKey}" is not set.`);
+    const requiresKey = provider.requiresApiKey !== false;
+    let apiKey = "";
+    if (requiresKey) {
+      apiKey = (await secrets.get(config.secretKey)) ?? "";
+      if (!apiKey) {
+        this.emit("secrets.missing", { key: config.secretKey });
+        throw new EngineError("missing_secret", `Secret "${config.secretKey}" is not set.`);
+      }
     }
 
     const history = storage.listMessages(sessionId);
+    const messages = await this.buildContext(session, history, apiKey);
     const request: ProviderRequest = {
       system: buildSystemPrompt(session.workdir, [...tools.keys()], config.now()),
       model: config.model,
-      messages: buildProviderMessages(history, config.maxContextTokens),
+      messages,
       tools: toToolSchemas(tools),
       maxTokens: config.maxTokens,
     };
@@ -404,11 +534,159 @@ export class Engine {
     }
 
     if (usage) {
-      storage.appendUsage({ sessionId, provider: provider.name, model: config.model, usage }, config.now());
-      this.emit("usage.updated", { sessionId, usage: storage.getSessionUsage(sessionId) });
+      this.recordUsage(sessionId, usage);
     }
 
     return { calls };
+  }
+
+  /**
+   * Near the context window, replace the oldest messages with a running
+   * summary. The full transcript stays on disk; only the model context is
+   * compacted. Summaries are stored per session and extended incrementally.
+   */
+  private async buildContext(
+    session: Session,
+    history: Message[],
+    apiKey: string,
+  ): Promise<ProviderMessage[]> {
+    const { config } = this.deps;
+    const plan = splitForCompaction(history, config.maxContextTokens);
+    if (!plan.needed) {
+      return buildProviderMessages(history, config.maxContextTokens);
+    }
+
+    try {
+      const summary = await this.extendSummary(session, plan.head, apiKey);
+      this.emit("log", {
+        level: "info",
+        message: `Compacted ${plan.head.length} earlier messages in session ${session.id}.`,
+      });
+      return [
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: `Summary of the earlier conversation (the full transcript is on disk):\n\n${summary}`,
+            },
+          ],
+        },
+        ...plan.tail.map((message) => ({ role: message.role, content: message.content })),
+      ];
+    } catch (err) {
+      this.emit("log", {
+        level: "warn",
+        message: `Context compaction failed; falling back to trimming: ${errorMessage(err)}`,
+      });
+      return buildProviderMessages(history, config.maxContextTokens);
+    }
+  }
+
+  private async extendSummary(
+    session: Session,
+    head: Message[],
+    apiKey: string,
+  ): Promise<string> {
+    const { storage, config } = this.deps;
+    const existing = storage.getSummary(session.id);
+    const existingIndex = existing
+      ? head.findIndex((message) => message.id === existing.throughMessageId)
+      : -1;
+    const fresh = existing && existingIndex >= 0 ? head.slice(existingIndex + 1) : head;
+    let running = existing && existingIndex >= 0 ? existing.summary : "";
+
+    if (fresh.length === 0 && running.length > 0) return running;
+
+    const batchLimit = Math.max(1_000, Math.floor(config.maxContextTokens * 0.5));
+    let batch: Message[] = [];
+    let batchTokens = 0;
+
+    const flush = async () => {
+      if (batch.length === 0) return;
+      running = await this.summarizeBatch(session, running, batch, apiKey);
+      const last = batch[batch.length - 1] as Message;
+      storage.setSummary(session.id, last.id, running, config.now());
+      batch = [];
+      batchTokens = 0;
+    };
+
+    for (const message of fresh) {
+      const tokens = historyTokenCount([message]);
+      if (batch.length > 0 && batchTokens + tokens > batchLimit) {
+        await flush();
+      }
+      batch.push(message);
+      batchTokens += tokens;
+    }
+    await flush();
+
+    if (running.length === 0) throw new Error("summarizer returned no text");
+    return running;
+  }
+
+  private async summarizeBatch(
+    session: Session,
+    running: string,
+    batch: Message[],
+    apiKey: string,
+  ): Promise<string> {
+    const { provider, config } = this.deps;
+    const messages: ProviderMessage[] = [];
+    if (running.length > 0) {
+      messages.push({
+        role: "user",
+        content: [{ type: "text", text: `Running summary so far:\n\n${running}` }],
+      });
+    }
+    for (const message of batch) {
+      messages.push({ role: message.role, content: compactBlocks(message.content) });
+    }
+
+    const system = [
+      "You maintain a compact running summary of a long coding conversation.",
+      "Preserve: user goals and constraints, decisions made, files and paths touched,",
+      "code changes, tool outcomes and errors, unresolved questions, and next steps.",
+      "Write prose, not JSON. Be dense but specific. Output only the updated summary.",
+    ].join(" ");
+
+    let text = "";
+    let usage: Usage | null = null;
+    for await (const event of provider.stream(
+      {
+        system,
+        model: config.model,
+        messages,
+        tools: [],
+        maxTokens: Math.min(2_048, config.maxTokens),
+      },
+      apiKey,
+    )) {
+      if (event.type === "text_delta") text += event.text;
+      else if (event.type === "message_done") usage = event.usage;
+    }
+
+    if (usage) this.recordUsage(session.id, usage);
+    const summary = text.trim();
+    if (summary.length === 0) throw new Error("summarizer returned no text");
+    return summary;
+  }
+
+  private recordUsage(sessionId: string, usage: Usage): void {
+    const { storage, provider, config } = this.deps;
+    const price = provider.priceFor?.(config.model) ?? null;
+    storage.appendUsage(
+      {
+        sessionId,
+        provider: provider.name,
+        model: config.model,
+        usage,
+        inputCostUsd: price ? (usage.inputTokens / 1_000_000) * price.inputPerMTok : null,
+        outputCostUsd: price ? (usage.outputTokens / 1_000_000) * price.outputPerMTok : null,
+      },
+      config.now(),
+    );
+    this.emit("usage.updated", { sessionId, usage: storage.getSessionUsage(sessionId) });
   }
 
   private async runToolCalls(
@@ -557,6 +835,85 @@ export class Engine {
   }
 }
 
+function compactBlocks(content: ContentBlock[]): ContentBlock[] {
+  return content.map((block) => {
+    if (block.type === "text") return { type: "text", text: truncate(block.text, 8_000) };
+    if (block.type === "tool_result") {
+      return { ...block, content: truncate(block.content, 2_000) };
+    }
+    return block;
+  });
+}
+
+function blocksText(content: ContentBlock[]): string {
+  const parts: string[] = [];
+  for (const block of content) {
+    if (block.type === "text") parts.push(block.text);
+    else if (block.type === "tool_call") parts.push(`${block.name} ${JSON.stringify(block.input)}`);
+    else if (block.type === "tool_result") parts.push(block.content);
+  }
+  return parts.join("\n");
+}
+
+function snippetAround(text: string, query: string, radius = 90): string {
+  const index = text.toLowerCase().indexOf(query.toLowerCase());
+  if (index === -1) return text.replace(/\s+/g, " ").trim().slice(0, radius * 2);
+  const start = Math.max(0, index - radius);
+  const end = Math.min(text.length, index + query.length + radius);
+  const snippet = text.slice(start, end).replace(/\s+/g, " ").trim();
+  return `${start > 0 ? "…" : ""}${snippet}${end < text.length ? "…" : ""}`;
+}
+
+function renderMarkdown(session: Session, messages: Message[]): string {
+  const results = new Map<string, ToolResultBlock>();
+  for (const message of messages) {
+    for (const block of message.content) {
+      if (block.type === "tool_result") results.set(block.callId, block);
+    }
+  }
+
+  const lines: string[] = [
+    `# ${session.title || "Untitled session"}`,
+    "",
+    `- Workdir: \`${session.workdir}\``,
+    `- Created: ${session.createdAt}`,
+    `- Session: \`${session.id}\``,
+    "",
+  ];
+
+  for (const message of messages) {
+    const blocks = message.content.filter((block) => block.type !== "tool_result");
+    if (blocks.length === 0) continue;
+    lines.push("---", "", `## ${message.role === "user" ? "User" : "Assistant"}`, "");
+    for (const block of blocks) {
+      if (block.type === "text") {
+        lines.push(block.text, "");
+      } else if (block.type === "tool_call") {
+        lines.push(`**Tool call:** \`${block.name}\``, "", "```json");
+        lines.push(JSON.stringify(block.input, null, 2), "```", "");
+        const result = results.get(block.callId);
+        if (result) {
+          lines.push(
+            `**Tool result${result.isError ? " (error)" : ""}:**`,
+            "",
+            "```",
+            result.content,
+            "```",
+            "",
+          );
+        }
+      }
+    }
+    if (message.usage) {
+      lines.push(
+        `_(${message.usage.inputTokens} input / ${message.usage.outputTokens} output tokens)_`,
+        "",
+      );
+    }
+  }
+  return `${lines.join("\n").trimEnd()}\n`;
+}
+
 /** Wire-level dispatch: method names map 1:1 onto engine methods. */
 export async function dispatchCommand(
   engine: Engine,
@@ -583,8 +940,18 @@ export async function dispatchCommand(
       return engine.getConfig();
     case "config.setModel":
       return engine.setModel(p as CoreRequestMap["config.setModel"]);
+    case "config.setProvider":
+      return engine.setProvider(p as CoreRequestMap["config.setProvider"]);
     case "models.list":
       return engine.listModels();
+    case "usage.get":
+      return engine.getUsage(p as CoreRequestMap["usage.get"]);
+    case "session.search":
+      return engine.searchSessions(p as CoreRequestMap["session.search"]);
+    case "session.branch":
+      return engine.branchSession(p as CoreRequestMap["session.branch"]);
+    case "session.export":
+      return engine.exportSession(p as CoreRequestMap["session.export"]);
     case "mcp.servers.list":
       return engine.mcpList();
     case "mcp.server.add":

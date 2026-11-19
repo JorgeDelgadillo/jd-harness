@@ -88,6 +88,53 @@ export interface ModelInfo {
   outputPricePerMTok: number | null;
 }
 
+export interface ProviderInfo {
+  id: string;
+  name: string;
+  requiresApiKey: boolean;
+}
+
+export const PROVIDERS: ProviderInfo[] = [
+  { id: "anthropic", name: "Anthropic", requiresApiKey: true },
+  { id: "openrouter", name: "OpenRouter", requiresApiKey: true },
+  { id: "openai", name: "OpenAI", requiresApiKey: true },
+  { id: "google", name: "Google", requiresApiKey: true },
+  { id: "ollama", name: "Ollama (local)", requiresApiKey: false },
+];
+
+export interface UsageModelBreakdown {
+  provider: string;
+  model: string;
+  turns: number;
+  inputTokens: number;
+  outputTokens: number;
+  /** Known cost in USD; unpriced turns are excluded from the sum. */
+  costUsd: number;
+  unpricedTurns: number;
+}
+
+export interface UsageBreakdown {
+  sessionId: string;
+  title: string;
+  turns: number;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+  unpricedTurns: number;
+  byModel: UsageModelBreakdown[];
+}
+
+export interface SessionSearchHit {
+  sessionId: string;
+  sessionTitle: string;
+  messageId: string;
+  role: Role;
+  snippet: string;
+  createdAt: string;
+}
+
+export type SessionExportFormat = "markdown" | "json";
+
 // ---------------------------------------------------------------------------
 // Tools (native and MCP-bridged tools share this shape)
 // ---------------------------------------------------------------------------
@@ -232,7 +279,12 @@ export interface CoreRequestMap {
   };
   "config.get": Record<string, never>;
   "config.setModel": { model: string };
+  "config.setProvider": { provider: string };
   "models.list": Record<string, never>;
+  "usage.get": { sessionId?: string };
+  "session.search": { query: string };
+  "session.branch": { sessionId: string; messageId?: string };
+  "session.export": { sessionId: string; format: SessionExportFormat };
   "mcp.servers.list": Record<string, never>;
   "mcp.server.add": { name: string; config: McpServerConfig };
   "mcp.server.remove": { name: string };
@@ -256,9 +308,21 @@ export interface CoreResultMap {
     model: string;
     version: string;
     secretKey: string;
+    requiresApiKey: boolean;
   };
   "config.setModel": { ok: true; model: string };
+  "config.setProvider": {
+    ok: true;
+    provider: string;
+    model: string;
+    secretKey: string;
+    requiresApiKey: boolean;
+  };
   "models.list": { models: ModelInfo[] };
+  "usage.get": { sessions: UsageBreakdown[] };
+  "session.search": { hits: SessionSearchHit[] };
+  "session.branch": { session: Session };
+  "session.export": { path: string };
   "mcp.servers.list": { servers: McpServerStatus[] };
   "mcp.server.add": { ok: true };
   "mcp.server.remove": { ok: true };

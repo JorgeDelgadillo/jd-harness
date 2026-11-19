@@ -24,17 +24,27 @@ export type ProviderEvent =
   | { type: "tool_call"; callId: string; name: string; input: unknown }
   | { type: "message_done"; stopReason: string; usage: Usage | null };
 
+/** USD per million tokens. */
+export interface ModelPrice {
+  inputPerMTok: number;
+  outputPerMTok: number;
+}
+
 /**
  * A streaming LLM provider. Implementations are side-effect free beyond
  * the network call; the engine owns all state and persistence.
  */
 export interface LlmProvider {
   readonly name: string;
+  /** Defaults to true; local providers (Ollama) set it to false. */
+  readonly requiresApiKey?: boolean;
   stream(
     req: ProviderRequest,
     apiKey: string,
     signal?: AbortSignal,
   ): AsyncIterable<ProviderEvent>;
   /** Optional: models this provider can route to (feeds the UI picker). */
-  listModels?(): Promise<ModelInfo[]>;
+  listModels?(apiKey?: string): Promise<ModelInfo[]>;
+  /** Optional: known pricing for a model (feeds the usage cost log). */
+  priceFor?(model: string): ModelPrice | null;
 }

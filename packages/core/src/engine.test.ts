@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -285,6 +285,204 @@ describe("engine golden paths", () => {
       config: defaultEngineConfig("x"),
     });
     expect(await broken.listModels()).toEqual({ models: [] });
+  });
+
+  it("records priced usage from the provider", async () => {
+    const workdir = freshWorkdir();
+    const storage = new Storage(":memory:");
+    const provider = new ScriptedProvider(
+      [[textDelta("done"), messageDone(1_000_000, 1_000_000)]],
+      { inputPerMTok: 2, outputPerMTok: 10 },
+    );
+    const engine = new Engine({
+      storage,
+      provider,
+      tools: createNativeTools(),
+      secrets: new MemorySecrets([["anthropic_api_key", "k"]]),
+      config: { ...defaultEngineConfig("priced"), now: () => "2026-11-17T00:00:00.000Z" },
+    });
+    const events: CoreEvent[] = [];
+    engine.onEvent((event) => events.push(event));
+    const session = engine.createSession({ workdir });
+    engine.sendMessage({ sessionId: session.id, content: "hi" });
+    await waitFor(events, (event) => event.event === "turn.completed");
+
+    const usage = engine.getUsage({ sessionId: session.id });
+    expect(usage.sessions[0]).toMatchObject({
+      sessionId: session.id,
+      turns: 1,
+      inputTokens: 1_000_000,
+      outputTokens: 1_000_000,
+      costUsd: 12,
+      unpricedTurns: 0,
+    });
+  });
+
+  it("branches a session from a message and keeps its tool results", () => {
+    const { engine, storage } = setup([]);
+    const workdir = freshWorkdir();
+    const source = engine.createSession({ workdir, title: "Original" });
+    storage.appendMessage({
+      id: "m1",
+      sessionId: source.id,
+      role: "user",
+      content: [{ type: "text", text: "read it" }],
+      createdAt: "2026-11-17T00:00:01.000Z",
+      usage: null,
+    });
+    storage.appendMessage({
+      id: "m2",
+      sessionId: source.id,
+      role: "assistant",
+      content: [{ type: "tool_call", callId: "c1", name: "read_file", input: { path: "a" } }],
+      createdAt: "2026-11-17T00:00:02.000Z",
+      usage: null,
+    });
+    storage.appendMessage({
+      id: "m3",
+      sessionId: source.id,
+      role: "user",
+      content: [{ type: "tool_result", callId: "c1", content: "body", isError: false }],
+      createdAt: "2026-11-17T00:00:03.000Z",
+      usage: null,
+    });
+    storage.appendMessage({
+      id: "m4",
+      sessionId: source.id,
+      role: "assistant",
+      content: [{ type: "text", text: "done" }],
+      createdAt: "2026-11-17T00:00:04.000Z",
+      usage: null,
+    });
+
+    const { session } = engine.branchSession({ sessionId: source.id, messageId: "m2" });
+    expect(session.workdir).toBe(workdir);
+    expect(session.title).toBe("Original (branch)");
+    const messages = storage.listMessages(session.id);
+    expect(messages).toHaveLength(3);
+    expect(messages.map((message) => message.content[0]?.type)).toEqual([
+      "text",
+      "tool_call",
+      "tool_result",
+    ]);
+    expect(new Set(messages.map((message) => message.id)).size).toBe(3);
+  });
+
+  it("searches sessions and exports them to the workdir", () => {
+    const { engine, storage } = setup([]);
+    const workdir = freshWorkdir();
+    const session = engine.createSession({ workdir, title: "Search me" });
+    storage.appendMessage({
+      id: "m1",
+      sessionId: session.id,
+      role: "user",
+      content: [{ type: "text", text: "please find the needle in here" }],
+      createdAt: "2026-11-17T00:00:01.000Z",
+      usage: null,
+    });
+
+    const { hits } = engine.searchSessions({ query: "needle" });
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({ sessionId: session.id, role: "user" });
+    expect(hits[0]?.snippet).toContain("needle");
+
+    const markdown = engine.exportSession({ sessionId: session.id, format: "markdown" });
+    expect(existsSync(markdown.path)).toBe(true);
+    expect(readFileSync(markdown.path, "utf8")).toContain("please find the needle");
+
+    const json = engine.exportSession({ sessionId: session.id, format: "json" });
+    const payload = JSON.parse(readFileSync(json.path, "utf8")) as {
+      session: { id: string };
+      messages: Message[];
+    };
+    expect(payload.session.id).toBe(session.id);
+    expect(payload.messages).toHaveLength(1);
+  });
+
+  it("swaps providers through the configured hook", () => {
+    const storage = new Storage(":memory:");
+    const engine = new Engine({
+      storage,
+      provider: new ScriptedProvider([]),
+      tools: createNativeTools(),
+      secrets: new MemorySecrets(),
+      config: defaultEngineConfig("old-model"),
+      setProvider: (provider) => ({
+        provider: new ScriptedProvider([]),
+        model: `${provider}-model`,
+        secretKey: `${provider}_key`,
+      }),
+    });
+
+    expect(engine.setProvider({ provider: "openai" })).toEqual({
+      ok: true,
+      provider: "scripted",
+      model: "openai-model",
+      secretKey: "openai_key",
+      requiresApiKey: true,
+    });
+    expect(engine.getConfig()).toMatchObject({
+      provider: "scripted",
+      model: "openai-model",
+      secretKey: "openai_key",
+      requiresApiKey: true,
+    });
+
+    const fixed = new Engine({
+      storage,
+      provider: new ScriptedProvider([]),
+      tools: createNativeTools(),
+      secrets: new MemorySecrets(),
+      config: defaultEngineConfig("m"),
+    });
+    expect(() => fixed.setProvider({ provider: "openai" })).toThrow(/not configured/);
+  });
+
+  it("compacts a long history into a stored running summary", async () => {
+    const workdir = freshWorkdir();
+    const storage = new Storage(":memory:");
+    const provider = new ScriptedProvider([
+      [textDelta("Earlier: we built the parser and fixed lexer.ts."), messageDone(100, 40)],
+      [textDelta("continuing"), messageDone(10, 5)],
+    ]);
+    const engine = new Engine({
+      storage,
+      provider,
+      tools: createNativeTools(),
+      secrets: new MemorySecrets([["anthropic_api_key", "k"]]),
+      config: {
+        ...defaultEngineConfig("m"),
+        maxContextTokens: 120,
+        now: () => "2026-11-17T00:00:00.000Z",
+      },
+    });
+    const events: CoreEvent[] = [];
+    engine.onEvent((event) => events.push(event));
+    const session = engine.createSession({ workdir });
+    for (let index = 0; index < 12; index += 1) {
+      storage.appendMessage({
+        id: `seed${index}`,
+        sessionId: session.id,
+        role: index % 2 === 0 ? "user" : "assistant",
+        content: [{ type: "text", text: `seed ${index} ${"y".repeat(100)}` }],
+        createdAt: "2026-11-17T00:00:00.000Z",
+        usage: null,
+      });
+    }
+
+    engine.sendMessage({ sessionId: session.id, content: "What next?" });
+    await waitFor(events, (event) => event.event === "turn.completed");
+
+    const summary = storage.getSummary(session.id);
+    expect(summary?.summary).toContain("parser");
+    expect(summary?.throughMessageId).toBe("seed11");
+
+    const mainRequest = provider.requests.at(-1);
+    expect(JSON.stringify(mainRequest?.messages[0]?.content)).toContain(
+      "Summary of the earlier conversation",
+    );
+    expect(storage.getSessionUsage(session.id).turns).toBe(2);
+    expect(events.some((event) => event.event === "usage.updated")).toBe(true);
   });
 });
 

@@ -29,6 +29,7 @@ export interface AppState {
   model: string;
   models: ModelInfo[];
   secretKey: string;
+  requiresApiKey: boolean;
   turnActive: boolean;
   coreDied: boolean;
   mcpServers: McpServerStatus[];
@@ -48,6 +49,7 @@ export const initialState: AppState = {
   model: "",
   models: [],
   secretKey: "",
+  requiresApiKey: true,
   turnActive: false,
   coreDied: false,
   mcpServers: [],
@@ -71,7 +73,7 @@ export type Action =
   | { type: "usage.updated"; usage: CoreEventMap["usage.updated"]["usage"] }
   | { type: "secrets.missing"; key: string }
   | { type: "onboarding.dismissed" }
-  | { type: "config.loaded"; provider: string; model: string; secretKey: string }
+  | { type: "config.loaded"; provider: string; model: string; secretKey: string; requiresApiKey: boolean }
   | { type: "models.loaded"; models: ModelInfo[] }
   | { type: "model.set"; model: string }
   | { type: "mcp.servers.loaded"; servers: McpServerStatus[] }
@@ -208,6 +210,7 @@ export function reducer(state: AppState, action: Action): AppState {
         provider: action.provider,
         model: action.model,
         secretKey: action.secretKey,
+        requiresApiKey: action.requiresApiKey,
       };
 
     case "models.loaded":

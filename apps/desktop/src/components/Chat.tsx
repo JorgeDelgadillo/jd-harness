@@ -10,9 +10,10 @@ interface Props {
   messages: Message[];
   calls: ToolCallInfo[];
   streaming: StreamingState | null;
+  onBranch: (messageId: string) => void;
 }
 
-export function Chat({ messages, calls, streaming }: Props) {
+export function Chat({ messages, calls, streaming, onBranch }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -26,7 +27,12 @@ export function Chat({ messages, calls, streaming }: Props) {
         {messages
           .filter((message) => message.content.some((block) => block.type !== "tool_result"))
           .map((message) => (
-            <MessageView key={message.id} message={message} calls={calls} />
+            <MessageView
+              key={message.id}
+              message={message}
+              calls={calls}
+              onBranch={onBranch}
+            />
           ))}
 
         {streaming && (
@@ -51,7 +57,15 @@ function Markdown({ text }: { text: string }) {
   );
 }
 
-function MessageView({ message, calls }: { message: Message; calls: ToolCallInfo[] }) {
+function MessageView({
+  message,
+  calls,
+  onBranch,
+}: {
+  message: Message;
+  calls: ToolCallInfo[];
+  onBranch: (messageId: string) => void;
+}) {
   const text = message.content
     .filter((block): block is Extract<typeof block, { type: "text" }> => block.type === "text")
     .map((block) => block.text)
@@ -63,7 +77,7 @@ function MessageView({ message, calls }: { message: Message; calls: ToolCallInfo
 
   return (
     <div className={message.role === "user" ? "flex justify-end" : "flex justify-start"}>
-      <div className="flex max-w-[85%] flex-col gap-2">
+      <div className="group flex max-w-[85%] flex-col gap-2">
         {text &&
           (message.role === "user" ? (
             <div className="rounded-lg bg-neutral-700/70 px-4 py-2 text-sm whitespace-pre-wrap text-neutral-100">
@@ -78,6 +92,17 @@ function MessageView({ message, calls }: { message: Message; calls: ToolCallInfo
           const call = calls.find((c) => c.callId === block.callId);
           return call ? <ToolCallCard key={call.callId} call={call} /> : null;
         })}
+        {text && (
+          <button
+            className={`${
+              message.role === "user" ? "self-end" : "self-start"
+            } text-[10px] text-neutral-600 opacity-0 hover:text-neutral-300 group-hover:opacity-100`}
+            onClick={() => onBranch(message.id)}
+            title="Create a new session from this point"
+          >
+            ⑂ branch
+          </button>
+        )}
       </div>
     </div>
   );

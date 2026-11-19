@@ -10,11 +10,15 @@ interface Props {
 const PROVIDER_LABELS: Record<string, string> = {
   anthropic: "Anthropic",
   openrouter: "OpenRouter",
+  openai: "OpenAI",
+  google: "Google Gemini",
 };
 
 const PLACEHOLDERS: Record<string, string> = {
   anthropic: "sk-ant-…",
   openrouter: "sk-or-v1-…",
+  openai: "sk-…",
+  google: "AIza…",
 };
 
 export function OnboardingModal({ secretKey, provider, onSaved }: Props) {

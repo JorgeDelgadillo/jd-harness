@@ -3,11 +3,12 @@
 A personal AI harness with a desktop GUI for macOS and Linux — built for
 individual use, designed so it can also be deployed internally at a company.
 
-> **Status: Phase 2 in progress.** The end-to-end walking skeleton works
-> (streaming chat, permission-gated tools, persistent sessions, keychain
-> secrets), now with Markdown rendering (syntax highlighting) and a model
-> picker backed by the provider's model list. Next: multi-provider,
-> usage breakdown, packaging. See Troubleshooting for a
+> **Status: Phases 1–3 complete; Phase 2 nearly complete.** Streaming
+> chat with Markdown, permission-gated native tools, persistent sessions,
+> keychain secrets, multi-provider support (Anthropic, OpenRouter,
+> OpenAI, Google, Ollama), usage/cost breakdown, session search/branch/
+> export, MCP over stdio and Streamable HTTP (OAuth + elicitation), and
+> `.deb`/AppImage packaging. See Troubleshooting for the
 > WebKitGTK/Wayland workaround.
 
 ## What is a harness?
@@ -70,20 +71,43 @@ On first run the app asks for your provider API key and stores it in
 the OS keychain (macOS Keychain / libsecret on Linux).
 
 Providers are selected in `~/.local/share/jd-harness/config.json`
-(macOS: `~/Library/Application Support/jd-harness/`):
+(macOS: `~/Library/Application Support/jd-harness/`), or from the
+provider dropdown in the header:
 
 ```json
 { "provider": "openrouter", "model": "anthropic/claude-sonnet-5.5" }
 ```
 
-| Provider             | Secret key name        | Default model                  |
-| -------------------- | ---------------------- | ------------------------------ |
-| `anthropic` (default)| `anthropic_api_key`    | `claude-sonnet-5-5`            |
-| `openrouter`         | `openrouter_api_key`   | `anthropic/claude-sonnet-5.5`  |
+| Provider              | Secret key name      | Default model              |
+| --------------------- | -------------------- | -------------------------- |
+| `anthropic` (default) | `anthropic_api_key`  | `claude-sonnet-5-5`        |
+| `openrouter`          | `openrouter_api_key` | `anthropic/claude-sonnet-5.5` |
+| `openai`              | `openai_api_key`     | `gpt-5`                    |
+| `google`              | `google_api_key`     | `gemini-2.5-pro`           |
+| `ollama` (local)      | —                    | `llama3.3`                 |
 
-Any tool-capable OpenRouter model slug works as `model`. You can also
-switch models from the header picker — the core writes the choice back
-to `config.json`.
+Switching provider updates the model to that provider's default and
+persists both. Model lists come from each provider (static for
+Anthropic, dynamic for OpenRouter/OpenAI/Google/Ollama). Base URLs can
+be overridden with `OPENROUTER_BASE_URL`, `OPENAI_BASE_URL`,
+`GOOGLE_BASE_URL`, and `OLLAMA_BASE_URL` (useful for gateways and
+non-default Ollama hosts). Ollama needs no API key and is priced at
+zero because inference is local.
+
+## Usage, search, and sessions
+
+- Click the token counter in the header for a per-session,
+  per-provider/model cost breakdown. Costs use list prices and are
+  stored with each usage row; unknown models show as unpriced.
+- The sidebar search matches message text across all sessions.
+- Hover a message to **branch** — it creates a new session with a copy
+  of the transcript up to that point (tool results included).
+- **MD** and **JSON** in the header export the session into its workdir
+  as `jd-harness-<session-id>.md` / `.json`.
+- Long sessions compact older turns into a stored running summary as
+  they approach the context window; the full transcript stays in SQLite,
+  and the summary is extended incrementally rather than recomputed from
+  scratch.
 
 ## MCP servers
 
@@ -154,6 +178,29 @@ after the user answers. The harness renders the embedded form (string,
 number, boolean, enum, multi-select) or URL prompt in a modal and
 attaches the response to the retried call. Legacy servers that push
 `elicitation/create` use the same UI.
+
+## Packaging
+
+```sh
+pnpm tauri:build                 # deb + AppImage on Linux, dmg on macOS
+pnpm tauri:build -- --bundles deb
+pnpm tauri:build -- --bundles appimage
+```
+
+The build packages the Node core into the app resources with
+`pnpm deploy` (`scripts/package-core.mjs`), so the artifact is
+self-contained apart from a system Node runtime (`node` on `PATH`, or
+the usual Homebrew locations on macOS). Artifacts land in
+`apps/desktop/src-tauri/target/release/bundle/`.
+
+Notes:
+
+- Linux `.deb` declares `nodejs` as a dependency; the AppImage is
+  larger because it bundles the webview libraries.
+- macOS `.dmg` builds require a macOS host; signing/notarization needs
+  an Apple developer identity and is not configured yet.
+- `better-sqlite3` prebuilds are pruned to the host platform during
+  packaging (linuxdeploy fails on foreign musl binaries).
 
 ## Troubleshooting
 

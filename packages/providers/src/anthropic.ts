@@ -48,6 +48,12 @@ export const ANTHROPIC_MODELS: ModelInfo[] = [
 export class AnthropicProvider implements LlmProvider {
   readonly name = "anthropic";
 
+  priceFor(model: string): { inputPerMTok: number; outputPerMTok: number } | null {
+    const info = ANTHROPIC_MODELS.find((candidate) => candidate.id === model);
+    if (!info || info.inputPricePerMTok === null || info.outputPricePerMTok === null) return null;
+    return { inputPerMTok: info.inputPricePerMTok, outputPerMTok: info.outputPricePerMTok };
+  }
+
   async *stream(
     req: ProviderRequest,
     apiKey: string,

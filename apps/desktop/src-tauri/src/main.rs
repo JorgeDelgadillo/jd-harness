@@ -33,9 +33,16 @@ struct CoreState {
     pending: Mutex<HashMap<String, mpsc::Sender<Value>>>,
 }
 
-fn core_entry() -> String {
+fn core_entry(app: &AppHandle) -> String {
     if let Ok(custom) = std::env::var(CORE_ENTRY_ENV) {
         return custom;
+    }
+    // Packaged layout: the core tree ships as a Tauri resource.
+    if let Ok(resource_dir) = app.path().resource_dir() {
+        let packaged = resource_dir.join("core").join("dist").join("main.js");
+        if packaged.exists() {
+            return packaged.to_string_lossy().into_owned();
+        }
     }
     // Dev layout: <repo>/packages/core/dist/main.js. Resolve from the
     // crate directory captured at compile time so the process cwd
@@ -58,15 +65,31 @@ fn core_entry() -> String {
     CORE_ENTRY_DEFAULT.to_string()
 }
 
+/// Node is a runtime dependency (documented). Finder-launched macOS apps
+/// get a minimal PATH, so probe the usual install locations too.
+fn node_binary() -> String {
+    for candidate in [
+        "/opt/homebrew/bin/node",
+        "/usr/local/bin/node",
+        "/usr/bin/node",
+    ] {
+        if std::path::Path::new(candidate).exists() {
+            return candidate.to_string();
+        }
+    }
+    "node".to_string()
+}
+
 fn spawn_core(app: &AppHandle, state: &Arc<CoreState>) -> Result<(), String> {
-    let entry = core_entry();
+    let entry = core_entry(app);
     if !std::path::Path::new(&entry).exists() {
         return Err(format!(
             "core entry not found: {entry}. Run `pnpm build:packages` first, or set {CORE_ENTRY_ENV}."
         ));
     }
-    eprintln!("[shell] starting core: {entry}");
-    let mut child = Command::new("node")
+    let node = node_binary();
+    eprintln!("[shell] starting core: {entry} (node: {node})");
+    let mut child = Command::new(&node)
         .arg(&entry)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

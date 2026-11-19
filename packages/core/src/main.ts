@@ -8,13 +8,15 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
+import { CORE_VERSION, isHttpServerConfig, isStdioServerConfig, type McpServerConfig } from "@jd/contracts";
 import {
-  CORE_VERSION,
-  isHttpServerConfig,
-  isStdioServerConfig,
-  type McpServerConfig,
-} from "@jd/contracts";
-import { AnthropicProvider, OpenRouterProvider, type LlmProvider } from "@jd/providers";
+  AnthropicProvider,
+  GoogleProvider,
+  OllamaProvider,
+  OpenAIProvider,
+  OpenRouterProvider,
+  type LlmProvider,
+} from "@jd/providers";
 import { McpHost } from "@jd/mcp";
 import { Storage } from "@jd/storage";
 import { defaultEngineConfig, Engine } from "./engine";
@@ -32,7 +34,9 @@ function resolveDataDir(): string {
     : path.join(homedir(), ".local", "share", "jd-harness");
 }
 
-type ProviderId = "anthropic" | "openrouter";
+type ProviderId = "anthropic" | "openrouter" | "openai" | "google" | "ollama";
+
+const PROVIDER_IDS: ProviderId[] = ["anthropic", "openrouter", "openai", "google", "ollama"];
 
 interface ConfigFile {
   provider?: string;
@@ -43,12 +47,22 @@ interface ConfigFile {
 const DEFAULT_MODELS: Record<ProviderId, string> = {
   anthropic: "claude-sonnet-5-5",
   openrouter: "anthropic/claude-sonnet-5.5",
+  openai: "gpt-5",
+  google: "gemini-2.5-pro",
+  ollama: "llama3.3",
 };
 
 const SECRET_KEYS: Record<ProviderId, string> = {
   anthropic: "anthropic_api_key",
   openrouter: "openrouter_api_key",
+  openai: "openai_api_key",
+  google: "google_api_key",
+  ollama: "",
 };
+
+function parseProviderId(value: string | undefined): ProviderId {
+  return PROVIDER_IDS.includes(value as ProviderId) ? (value as ProviderId) : "anthropic";
+}
 
 function loadConfig(file: string): {
   provider: ProviderId;
@@ -64,7 +78,7 @@ function loadConfig(file: string): {
       console.error(`[core] ignoring malformed config file: ${file}`);
     }
   }
-  const provider: ProviderId = parsed.provider === "openrouter" ? "openrouter" : "anthropic";
+  const provider = parseProviderId(parsed.provider);
   const mcpServers: Record<string, McpServerConfig> = {};
   for (const [name, config] of Object.entries(parsed.mcpServers ?? {})) {
     if (!config) continue;
@@ -90,7 +104,18 @@ function loadConfig(file: string): {
 }
 
 function createProvider(id: ProviderId): LlmProvider {
-  return id === "openrouter" ? new OpenRouterProvider() : new AnthropicProvider();
+  switch (id) {
+    case "openrouter":
+      return new OpenRouterProvider();
+    case "openai":
+      return new OpenAIProvider();
+    case "google":
+      return new GoogleProvider();
+    case "ollama":
+      return new OllamaProvider();
+    default:
+      return new AnthropicProvider();
+  }
 }
 
 /** Merge the chosen model into the config file, preserving other keys. */
@@ -143,6 +168,14 @@ function main(): void {
     secrets,
     config: { ...defaultEngineConfig(config.model), secretKey: config.secretKey },
     mcp,
+    setProvider: (requested) => {
+      const provider = parseProviderId(requested);
+      const model = DEFAULT_MODELS[provider];
+      const secretKey = SECRET_KEYS[provider];
+      mergeConfig(configFile, { provider, model });
+      console.error(`[core] provider set to ${provider} (model: ${model}, persisted)`);
+      return { provider: createProvider(provider), model, secretKey };
+    },
     onModelChange: (model) => {
       try {
         saveModel(configFile, model);

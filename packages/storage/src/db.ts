@@ -45,6 +45,21 @@ const MIGRATIONS: string[] = [
     created_at    TEXT NOT NULL
   );
   `,
+  // v2 — priced usage log (Phase 2 cost breakdown).
+  `
+  ALTER TABLE usage_log ADD COLUMN input_cost_usd REAL;
+  ALTER TABLE usage_log ADD COLUMN output_cost_usd REAL;
+  CREATE INDEX idx_usage_session ON usage_log (session_id);
+  `,
+  // v3 — rolling context summaries (Phase 2 compaction).
+  `
+  CREATE TABLE session_summaries (
+    session_id         TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+    through_message_id TEXT NOT NULL,
+    summary            TEXT NOT NULL,
+    created_at         TEXT NOT NULL
+  );
+  `,
 ];
 
 export function openDatabase(path: string): Database.Database {

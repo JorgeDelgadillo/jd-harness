@@ -5,7 +5,11 @@ import type {
   McpElicitationAction,
   McpServerConfig,
   Session,
+  SessionExportFormat,
+  SessionSearchHit,
+  UsageBreakdown,
 } from "@jd/contracts";
+import { PROVIDERS } from "@jd/contracts";
 import { coreCall, onCoreEvent, shell } from "./api";
 import { initialState, reducer, type Action } from "./state";
 import { SessionSidebar } from "./components/SessionSidebar";
@@ -16,6 +20,7 @@ import { OnboardingModal } from "./components/OnboardingModal";
 import { ModelPicker } from "./components/ModelPicker";
 import { McpPanel } from "./components/McpPanel";
 import { McpElicitationModal } from "./components/McpElicitationModal";
+import { UsagePanel } from "./components/UsagePanel";
 
 function handleCoreEvent(
   event: CoreEvent,
@@ -108,6 +113,9 @@ function handleCoreEvent(
 export function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [showMcp, setShowMcp] = useState(false);
+  const [showUsage, setShowUsage] = useState(false);
+  const [usageBreakdown, setUsageBreakdown] = useState<UsageBreakdown[]>([]);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = state.activeId;
 
@@ -143,14 +151,17 @@ export function App() {
         provider: config.provider,
         model: config.model,
         secretKey: config.secretKey,
+        requiresApiKey: config.requiresApiKey,
       });
 
-      const exists = await shell.secretExists(config.secretKey).catch((err: unknown) => {
-        console.error("[shell] keychain unavailable:", err);
-        return false;
-      });
-      if (disposed) return;
-      if (!exists) dispatch({ type: "secrets.missing", key: config.secretKey });
+      if (config.requiresApiKey) {
+        const exists = await shell.secretExists(config.secretKey).catch((err: unknown) => {
+          console.error("[shell] keychain unavailable:", err);
+          return false;
+        });
+        if (disposed) return;
+        if (!exists) dispatch({ type: "secrets.missing", key: config.secretKey });
+      }
 
       const modelList = await coreCall("models.list", {}).catch((err: unknown) => {
         console.error("[core] model list failed:", err);
@@ -214,6 +225,76 @@ export function App() {
     } catch (err) {
       console.error("[core] failed to set model:", err);
     }
+  }, []);
+
+  const selectProvider = useCallback(async (provider: string) => {
+    try {
+      const result = await coreCall("config.setProvider", { provider });
+      dispatch({
+        type: "config.loaded",
+        provider: result.provider,
+        model: result.model,
+        secretKey: result.secretKey,
+        requiresApiKey: result.requiresApiKey,
+      });
+      dispatch({ type: "models.loaded", models: [] });
+
+      if (result.requiresApiKey) {
+        const exists = await shell.secretExists(result.secretKey).catch(() => false);
+        if (!exists) dispatch({ type: "secrets.missing", key: result.secretKey });
+        else dispatch({ type: "onboarding.dismissed" });
+      } else {
+        dispatch({ type: "onboarding.dismissed" });
+      }
+
+      const list = await coreCall("models.list", {}).catch(() => ({ models: [] }));
+      dispatch({ type: "models.loaded", models: list.models });
+    } catch (err) {
+      console.error("[core] failed to set provider:", err);
+    }
+  }, []);
+
+  const openUsage = useCallback(async () => {
+    const sessionId = activeIdRef.current;
+    try {
+      const result = await coreCall("usage.get", sessionId ? { sessionId } : {});
+      setUsageBreakdown(result.sessions);
+      setShowUsage(true);
+    } catch (err) {
+      console.error("[core] failed to load usage:", err);
+    }
+  }, []);
+
+  const branchFromMessage = useCallback(
+    async (messageId: string) => {
+      const sessionId = activeIdRef.current;
+      if (!sessionId) return;
+      try {
+        const { session } = await coreCall("session.branch", { sessionId, messageId });
+        dispatch({ type: "session.created", session });
+        await activate(session);
+      } catch (err) {
+        console.error("[core] failed to branch session:", err);
+      }
+    },
+    [activate],
+  );
+
+  const exportSession = useCallback(async (format: SessionExportFormat) => {
+    const sessionId = activeIdRef.current;
+    if (!sessionId) return;
+    try {
+      const { path } = await coreCall("session.export", { sessionId, format });
+      setStatusMessage(`Exported to ${path}`);
+      window.setTimeout(() => setStatusMessage(null), 6000);
+    } catch (err) {
+      console.error("[core] failed to export session:", err);
+    }
+  }, []);
+
+  const searchSessions = useCallback(async (query: string): Promise<SessionSearchHit[]> => {
+    const { hits } = await coreCall("session.search", { query });
+    return hits;
   }, []);
 
   const refreshMcp = useCallback(async () => {
@@ -295,17 +376,34 @@ export function App() {
         sessions={state.sessions}
         activeId={state.activeId}
         onSelect={(session) => void activate(session)}
+        onOpenSessionId={(sessionId) => {
+          const session = state.sessions.find((candidate) => candidate.id === sessionId);
+          if (session) void activate(session);
+        }}
+        onSearch={searchSessions}
         onCreate={() => void createSession()}
         onDelete={(session) => void deleteSession(session)}
       />
 
       <main className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-neutral-800 px-4 py-2 text-xs text-neutral-400">
-          <div className="min-w-0">
-            <span className="truncate font-medium text-neutral-300">
+          <div className="flex min-w-0 items-center">
+            <span className="max-w-[14rem] truncate font-medium text-neutral-300">
               {activeSession?.title || "jd-harness"}
             </span>
-            <span className="ml-3">
+            <select
+              value={state.provider}
+              onChange={(event) => void selectProvider(event.target.value)}
+              className="ml-3 rounded border border-neutral-800 bg-neutral-900 px-1.5 py-0.5 text-xs text-neutral-300 outline-none focus:border-neutral-600"
+              title="Provider"
+            >
+              {PROVIDERS.map((provider) => (
+                <option key={provider.id} value={provider.id}>
+                  {provider.name}
+                </option>
+              ))}
+            </select>
+            <span className="ml-2">
               <ModelPicker
                 provider={state.provider}
                 model={state.model}
@@ -326,12 +424,41 @@ export function App() {
                 </span>
               )}
             </button>
+            {state.activeId && (
+              <span className="ml-2 flex gap-1">
+                <button
+                  className="rounded px-1.5 py-0.5 text-[11px] text-neutral-500 hover:bg-neutral-800 hover:text-neutral-300"
+                  onClick={() => void exportSession("markdown")}
+                  title="Export this session as Markdown into its workdir"
+                >
+                  MD
+                </button>
+                <button
+                  className="rounded px-1.5 py-0.5 text-[11px] text-neutral-500 hover:bg-neutral-800 hover:text-neutral-300"
+                  onClick={() => void exportSession("json")}
+                  title="Export this session as JSON into its workdir"
+                >
+                  JSON
+                </button>
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-3">
-            {state.usage && (
-              <span title="Session token usage">
-                ↓{formatTokens(state.usage.inputTokens)} ↑{formatTokens(state.usage.outputTokens)}
+            {statusMessage && (
+              <span className="max-w-[28rem] truncate text-[11px] text-emerald-400" title={statusMessage}>
+                {statusMessage}
               </span>
+            )}
+            {state.activeId && (
+              <button
+                className="rounded px-1.5 py-0.5 hover:bg-neutral-800 hover:text-neutral-200"
+                title="Session usage and cost"
+                onClick={() => void openUsage()}
+              >
+                {state.usage
+                  ? `↓${formatTokens(state.usage.inputTokens)} ↑${formatTokens(state.usage.outputTokens)}`
+                  : "usage"}
+              </button>
             )}
             {state.coreDied ? (
               <button
@@ -351,7 +478,12 @@ export function App() {
 
         {state.activeId ? (
           <>
-            <Chat messages={state.messages} calls={state.calls} streaming={state.streaming} />
+            <Chat
+              messages={state.messages}
+              calls={state.calls}
+              streaming={state.streaming}
+              onBranch={(messageId) => void branchFromMessage(messageId)}
+            />
             <Composer turnActive={state.turnActive} onSend={(c) => void send(c)} onAbort={() => void abort()} />
           </>
         ) : (
@@ -370,7 +502,7 @@ export function App() {
           }}
         />
       )}
-      {state.needsApiKey && state.secretKey && (
+      {state.needsApiKey && state.secretKey && state.requiresApiKey && (
         <OnboardingModal
           secretKey={state.secretKey}
           provider={state.provider}
@@ -389,10 +521,17 @@ export function App() {
       )}
       {state.elicitation && (
         <McpElicitationModal
+          key={state.elicitation.requestId}
           request={state.elicitation}
           onRespond={(requestId, action, content) =>
             void respondElicitation(requestId, action, content)
           }
+        />
+      )}
+      {showUsage && (
+        <UsagePanel
+          sessions={usageBreakdown}
+          onClose={() => setShowUsage(false)}
         />
       )}
     </div>

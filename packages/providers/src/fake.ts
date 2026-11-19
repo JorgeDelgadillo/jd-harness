@@ -1,4 +1,4 @@
-import type { LlmProvider, ProviderEvent, ProviderRequest } from "./types";
+import type { LlmProvider, ModelPrice, ProviderEvent, ProviderRequest } from "./types";
 
 export type ScriptedEvents = Array<ProviderEvent | { type: "sleep"; ms: number }>;
 
@@ -50,7 +50,14 @@ export class ScriptedProvider implements LlmProvider {
   readonly requests: ProviderRequest[] = [];
   private index = 0;
 
-  constructor(private readonly script: ScriptedEvents[]) {}
+  constructor(
+    private readonly script: ScriptedEvents[],
+    private readonly price: ModelPrice | null = null,
+  ) {}
+
+  priceFor(_model: string): ModelPrice | null {
+    return this.price;
+  }
 
   async *stream(
     req: ProviderRequest,

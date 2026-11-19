@@ -5,6 +5,8 @@ import type {
   Session,
   SessionUsage,
   Usage,
+  UsageBreakdown,
+  UsageModelBreakdown,
 } from "@jd/contracts";
 import Database from "better-sqlite3";
 import { openDatabase } from "./db";
@@ -150,6 +152,42 @@ export class Storage {
     }));
   }
 
+  // ---- Context summaries ----
+
+  getSummary(sessionId: string): {
+    throughMessageId: string;
+    summary: string;
+    createdAt: string;
+  } | null {
+    const row = this.db
+      .prepare(
+        "SELECT through_message_id, summary, created_at FROM session_summaries WHERE session_id = ?",
+      )
+      .get(sessionId) as
+      | { through_message_id: string; summary: string; created_at: string }
+      | undefined;
+    return row
+      ? {
+          throughMessageId: row.through_message_id,
+          summary: row.summary,
+          createdAt: row.created_at,
+        }
+      : null;
+  }
+
+  setSummary(
+    sessionId: string,
+    throughMessageId: string,
+    summary: string,
+    now: string,
+  ): void {
+    this.db
+      .prepare(
+        "INSERT OR REPLACE INTO session_summaries (session_id, through_message_id, summary, created_at) VALUES (?, ?, ?, ?)",
+      )
+      .run(sessionId, throughMessageId, summary, now);
+  }
+
   // ---- Usage ----
 
   appendUsage(
@@ -158,12 +196,14 @@ export class Storage {
       provider: string;
       model: string;
       usage: Usage;
+      inputCostUsd?: number | null;
+      outputCostUsd?: number | null;
     },
     now: string,
   ): void {
     this.db
       .prepare(
-        "INSERT INTO usage_log (session_id, provider, model, input_tokens, output_tokens, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO usage_log (session_id, provider, model, input_tokens, output_tokens, input_cost_usd, output_cost_usd, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       )
       .run(
         input.sessionId,
@@ -171,6 +211,8 @@ export class Storage {
         input.model,
         input.usage.inputTokens,
         input.usage.outputTokens,
+        input.inputCostUsd ?? null,
+        input.outputCostUsd ?? null,
         now,
       );
   }
@@ -186,6 +228,115 @@ export class Storage {
       outputTokens: row.output_tokens,
       turns: row.turns,
     };
+  }
+
+  /** Per-session, per-model cost breakdown (all sessions or one). */
+  getUsageBreakdown(sessionId?: string): UsageBreakdown[] {
+    const rows = this.db
+      .prepare(
+        `SELECT
+           u.session_id AS session_id,
+           s.title AS title,
+           u.provider AS provider,
+           u.model AS model,
+           COUNT(*) AS turns,
+           COALESCE(SUM(u.input_tokens), 0) AS input_tokens,
+           COALESCE(SUM(u.output_tokens), 0) AS output_tokens,
+           COALESCE(SUM(u.input_cost_usd), 0) AS input_cost,
+           COALESCE(SUM(u.output_cost_usd), 0) AS output_cost,
+           SUM(CASE WHEN u.input_cost_usd IS NULL OR u.output_cost_usd IS NULL THEN 1 ELSE 0 END) AS unpriced_turns
+         FROM usage_log u
+         JOIN sessions s ON s.id = u.session_id
+         ${sessionId !== undefined ? "WHERE u.session_id = ?" : ""}
+         GROUP BY u.session_id, u.provider, u.model
+         ORDER BY u.session_id, u.provider, u.model`,
+      )
+      .all(...(sessionId !== undefined ? [sessionId] : [])) as Array<{
+      session_id: string;
+      title: string;
+      provider: string;
+      model: string;
+      turns: number;
+      input_tokens: number;
+      output_tokens: number;
+      input_cost: number;
+      output_cost: number;
+      unpriced_turns: number;
+    }>;
+
+    const bySession = new Map<string, UsageBreakdown>();
+    for (const row of rows) {
+      let breakdown = bySession.get(row.session_id);
+      if (!breakdown) {
+        breakdown = {
+          sessionId: row.session_id,
+          title: row.title,
+          turns: 0,
+          inputTokens: 0,
+          outputTokens: 0,
+          costUsd: 0,
+          unpricedTurns: 0,
+          byModel: [],
+        };
+        bySession.set(row.session_id, breakdown);
+      }
+      const model: UsageModelBreakdown = {
+        provider: row.provider,
+        model: row.model,
+        turns: row.turns,
+        inputTokens: row.input_tokens,
+        outputTokens: row.output_tokens,
+        costUsd: row.input_cost + row.output_cost,
+        unpricedTurns: row.unpriced_turns,
+      };
+      breakdown.byModel.push(model);
+      breakdown.turns += model.turns;
+      breakdown.inputTokens += model.inputTokens;
+      breakdown.outputTokens += model.outputTokens;
+      breakdown.costUsd += model.costUsd;
+      breakdown.unpricedTurns += model.unpricedTurns;
+    }
+    return [...bySession.values()].sort((a, b) => a.title.localeCompare(b.title));
+  }
+
+  /** Raw message matches used by session search (snippets built by the core). */
+  searchMessages(
+    query: string,
+    limit = 50,
+  ): Array<{
+    messageId: string;
+    sessionId: string;
+    sessionTitle: string;
+    role: Message["role"];
+    content: ContentBlock[];
+    createdAt: string;
+  }> {
+    const rows = this.db
+      .prepare(
+        `SELECT m.id AS id, m.session_id AS session_id, s.title AS title, m.role AS role,
+                m.content AS content, m.created_at AS created_at
+         FROM messages m
+         JOIN sessions s ON s.id = m.session_id
+         WHERE m.content LIKE ? COLLATE NOCASE
+         ORDER BY m.created_at DESC
+         LIMIT ?`,
+      )
+      .all(`%${query}%`, limit) as Array<{
+      id: string;
+      session_id: string;
+      title: string;
+      role: string;
+      content: string;
+      created_at: string;
+    }>;
+    return rows.map((row) => ({
+      messageId: row.id,
+      sessionId: row.session_id,
+      sessionTitle: row.title,
+      role: row.role as Message["role"],
+      content: JSON.parse(row.content) as ContentBlock[],
+      createdAt: row.created_at,
+    }));
   }
 }
 
