@@ -119,7 +119,8 @@ zero because inference is local.
 - The right-hand **Files** panel browses the active session's workdir and
   previews code with syntax highlighting. It is confined to the workdir,
   hides `.git`/`node_modules`, caps previews at 256 KB, and can be toggled
-  from the bottom bar.
+  from the bottom bar. Both side panels are resizable by dragging their
+  edge; the widths persist in localStorage (double-click a handle to reset).
 
 ## Permissions
 

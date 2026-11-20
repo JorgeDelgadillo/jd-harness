@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 import type { Session, SessionSearchHit } from "@jd/contracts";
+import { ResizeHandle } from "./ResizeHandle";
 
 interface Props {
   sessions: Session[];
   activeId: string | null;
+  width: number;
+  onWidthChange: (width: number) => void;
   onSelect: (session: Session) => void;
   onOpenSessionId: (sessionId: string) => void;
   onSearch: (query: string) => Promise<SessionSearchHit[]>;
@@ -14,6 +17,8 @@ interface Props {
 export function SessionSidebar({
   sessions,
   activeId,
+  width,
+  onWidthChange,
   onSelect,
   onOpenSessionId,
   onSearch,
@@ -54,7 +59,18 @@ export function SessionSidebar({
   const searchingNow = query.trim().length > 0;
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-neutral-800 bg-neutral-900/40">
+    <aside
+      className="relative flex shrink-0 flex-col border-r border-neutral-800 bg-neutral-900/40"
+      style={{ width }}
+    >
+      <ResizeHandle
+        side="left"
+        width={width}
+        min={180}
+        max={420}
+        defaultWidth={256}
+        onChange={onWidthChange}
+      />
       <div className="flex items-center justify-between border-b border-neutral-800 px-4 py-3">
         <span className="text-sm font-semibold tracking-tight">jd-harness</span>
         <button

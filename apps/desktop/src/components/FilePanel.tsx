@@ -2,14 +2,17 @@ import { useEffect, useMemo, useState } from "react";
 import type { FileContent, FileEntry } from "@jd/contracts";
 import hljs from "highlight.js/lib/common";
 import { coreCall } from "../api";
+import { ResizeHandle } from "./ResizeHandle";
 
 interface Props {
   sessionId: string | null;
   workdir: string | null;
+  width: number;
+  onWidthChange: (width: number) => void;
   onClose: () => void;
 }
 
-export function FilePanel({ sessionId, workdir, onClose }: Props) {
+export function FilePanel({ sessionId, workdir, width, onWidthChange, onClose }: Props) {
   const [path, setPath] = useState("");
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [selected, setSelected] = useState<FileContent | null>(null);
@@ -64,7 +67,18 @@ export function FilePanel({ sessionId, workdir, onClose }: Props) {
   const rootName = workdir ? workdir.split("/").filter(Boolean).at(-1) ?? "root" : "root";
 
   return (
-    <aside className="flex w-[380px] shrink-0 flex-col border-l border-neutral-800 bg-neutral-900/40 xl:w-[460px]">
+    <aside
+      className="relative flex shrink-0 flex-col border-l border-neutral-800 bg-neutral-900/40"
+      style={{ width }}
+    >
+      <ResizeHandle
+        side="right"
+        width={width}
+        min={280}
+        max={900}
+        defaultWidth={420}
+        onChange={onWidthChange}
+      />
       <div className="flex items-center justify-between border-b border-neutral-800 px-3 py-2">
         <div className="min-w-0">
           <p className="text-xs font-medium text-neutral-300">Files</p>

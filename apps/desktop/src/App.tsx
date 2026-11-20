@@ -116,11 +116,25 @@ export function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("connections");
   const [showFiles, setShowFiles] = useState(true);
+  const [sidebarWidth, setSidebarWidth] = useState(() =>
+    loadWidth("jd.sidebarWidth", 256, 180, 420),
+  );
+  const [filePanelWidth, setFilePanelWidth] = useState(() =>
+    loadWidth("jd.filePanelWidth", 420, 280, 900),
+  );
   const [showUsage, setShowUsage] = useState(false);
   const [usageBreakdown, setUsageBreakdown] = useState<UsageBreakdown[]>([]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = state.activeId;
+
+  useEffect(() => {
+    localStorage.setItem("jd.sidebarWidth", String(sidebarWidth));
+  }, [sidebarWidth]);
+
+  useEffect(() => {
+    localStorage.setItem("jd.filePanelWidth", String(filePanelWidth));
+  }, [filePanelWidth]);
 
   const openSettings = useCallback((tab: SettingsTab) => {
     setSettingsTab(tab);
@@ -417,6 +431,8 @@ export function App() {
       <SessionSidebar
         sessions={state.sessions}
         activeId={state.activeId}
+        width={sidebarWidth}
+        onWidthChange={setSidebarWidth}
         onSelect={(session) => void activate(session)}
         onOpenSessionId={(sessionId) => {
           const session = state.sessions.find((candidate) => candidate.id === sessionId);
@@ -484,6 +500,8 @@ export function App() {
         <FilePanel
           sessionId={state.activeId}
           workdir={activeSession?.workdir ?? null}
+          width={filePanelWidth}
+          onWidthChange={setFilePanelWidth}
           onClose={() => setShowFiles(false)}
         />
       )}
@@ -540,4 +558,17 @@ export function App() {
       )}
     </div>
   );
+}
+
+/** Persisted panel widths (localStorage may be unavailable in tests). */
+function loadWidth(key: string, fallback: number, min: number, max: number): number {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallback;
+    const value = Number(raw);
+    if (!Number.isFinite(value)) return fallback;
+    return Math.max(min, Math.min(max, value));
+  } catch {
+    return fallback;
+  }
 }
