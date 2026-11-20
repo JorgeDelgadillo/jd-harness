@@ -512,6 +512,8 @@ export function App() {
           secretKey={state.secretKey}
           provider={state.provider}
           onSaved={() => dispatch({ type: "onboarding.dismissed" })}
+          onProviderChange={(provider) => void selectProvider(provider)}
+          onSkip={() => dispatch({ type: "onboarding.dismissed" })}
         />
       )}
       {showMcp && (
