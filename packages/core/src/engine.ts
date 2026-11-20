@@ -82,6 +82,8 @@ export interface EngineDeps {
   tools: Map<string, Tool>;
   secrets: SecretsProvider;
   config: EngineConfig;
+  /** Fallback workdir for new sessions when the caller omits one. */
+  defaultWorkdir?: string;
   /** Persistence hook for model changes (main wires it to config.json). */
   onModelChange?: (model: string) => void;
   /** Persistence hook for the global permission posture. */
@@ -150,7 +152,7 @@ export class Engine {
   // ---- Command surface (see CoreRequestMap in @jd/contracts) ----
 
   createSession(params: { workdir?: string; title?: string }): Session {
-    const workdir = params.workdir ?? process.cwd();
+    const workdir = params.workdir ?? this.deps.defaultWorkdir ?? process.cwd();
     const session = this.deps.storage.createSession({
       id: newId(),
       workdir,

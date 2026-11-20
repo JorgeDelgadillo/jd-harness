@@ -185,6 +185,7 @@ function main(): void {
       secretKey: config.secretKey,
       permissionMode: config.permissionMode,
     },
+    defaultWorkdir: process.env["JD_WORKDIR"] ?? process.cwd(),
     mcp,
     setProvider: (requested) => {
       const provider = parseProviderId(requested);
@@ -216,7 +217,7 @@ function main(): void {
   wire.write({ kind: "event", event: "core.ready", params: { version: CORE_VERSION } });
   void mcp.start();
   console.error(
-    `[core] ready (provider: ${config.provider}, model: ${config.model}, mcp servers: ${Object.keys(config.mcpServers).length}, data dir: ${dataDir})`,
+    `[core] ready (provider: ${config.provider}, model: ${config.model}, mcp servers: ${Object.keys(config.mcpServers).length}, default workdir: ${process.env["JD_WORKDIR"] ?? process.cwd()}, data dir: ${dataDir})`,
   );
 }
 

@@ -10,6 +10,7 @@
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -80,6 +81,35 @@ fn node_binary() -> String {
     "node".to_string()
 }
 
+/// Default session workdir. In development the shell runs from
+/// `apps/desktop/src-tauri`, so using its own cwd would make sessions
+/// default to that directory. Prefer the repo root; packaged builds use
+/// the user's home. `JD_WORKDIR` overrides both.
+fn default_workdir(app: &AppHandle) -> PathBuf {
+    if let Ok(custom) = std::env::var("JD_WORKDIR") {
+        let path = PathBuf::from(custom);
+        if path.is_dir() {
+            return path;
+        }
+        eprintln!(
+            "[shell] ignoring JD_WORKDIR (not a directory): {}",
+            path.display()
+        );
+    }
+
+    let dev_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    if dev_root.join("pnpm-workspace.yaml").exists() {
+        if let Ok(canonical) = dev_root.canonicalize() {
+            return canonical;
+        }
+    }
+
+    if let Ok(home) = app.path().home_dir() {
+        return home;
+    }
+    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+}
+
 fn spawn_core(app: &AppHandle, state: &Arc<CoreState>) -> Result<(), String> {
     let entry = core_entry(app);
     if !std::path::Path::new(&entry).exists() {
@@ -88,9 +118,14 @@ fn spawn_core(app: &AppHandle, state: &Arc<CoreState>) -> Result<(), String> {
         ));
     }
     let node = node_binary();
-    eprintln!("[shell] starting core: {entry} (node: {node})");
+    let workdir = default_workdir(app);
+    eprintln!(
+        "[shell] starting core: {entry} (node: {node}, workdir: {})",
+        workdir.display()
+    );
     let mut child = Command::new(&node)
         .arg(&entry)
+        .current_dir(&workdir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())

@@ -46,6 +46,7 @@ function setup(script: ScriptedEvents[], workdir?: string): Harness {
       ...defaultEngineConfig("test-model"),
       now: () => "2026-11-17T00:00:00.000Z",
     },
+    defaultWorkdir: dir,
   });
   const events: CoreEvent[] = [];
   engine.onEvent((event) => events.push(event));
@@ -366,6 +367,13 @@ describe("engine golden paths", () => {
       "tool_result",
     ]);
     expect(new Set(messages.map((message) => message.id)).size).toBe(3);
+  });
+
+  it("uses the configured default workdir for new sessions", () => {
+    const defaultWorkdir = freshWorkdir();
+    const { engine } = setup([], defaultWorkdir);
+    const session = engine.createSession({});
+    expect(session.workdir).toBe(defaultWorkdir);
   });
 
   it("lists and reads files inside the session workdir", () => {
