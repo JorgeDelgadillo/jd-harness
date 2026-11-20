@@ -102,9 +102,9 @@ export function BottomBar({
             : "hover:bg-neutral-800 hover:text-neutral-200"
         }`}
         onClick={onToggleFiles}
-        title="Toggle the file and code panel"
+        title="Toggle the right panel (Files / Changes)"
       >
-        Files
+        Panel
       </button>
 
       {statusMessage && (

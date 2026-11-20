@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -412,6 +413,66 @@ describe("engine golden paths", () => {
       /escapes/,
     );
     expect(() => engine.listFiles({ sessionId: session.id, path: "../" })).toThrow(/escapes/);
+  });
+
+  it("reports git status and diffs", async () => {
+    const workdir = freshWorkdir();
+    execFileSync("git", ["init", "-b", "main"], { cwd: workdir });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: workdir });
+    execFileSync("git", ["config", "user.name", "jd-harness test"], { cwd: workdir });
+    writeFileSync(path.join(workdir, "a.txt"), "one\n");
+    execFileSync("git", ["add", "a.txt"], { cwd: workdir });
+    execFileSync("git", ["commit", "-m", "init"], { cwd: workdir });
+
+    writeFileSync(path.join(workdir, "a.txt"), "two\n");
+    writeFileSync(path.join(workdir, "new.txt"), "new\n");
+
+    const { engine } = setup([], workdir);
+    const session = engine.createSession({ workdir });
+
+    const { status } = await engine.gitStatus({ sessionId: session.id });
+    expect(status.isRepo).toBe(true);
+    expect(status.branch).toBe("main");
+    expect(status.files).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: "a.txt", staged: false, unstaged: true }),
+        expect.objectContaining({ path: "new.txt", untracked: true, staged: false }),
+      ]),
+    );
+
+    const unstaged = await engine.gitDiff({
+      sessionId: session.id,
+      path: "a.txt",
+      staged: false,
+    });
+    expect(unstaged.diff).toContain("-one");
+    expect(unstaged.diff).toContain("+two");
+
+    const untracked = await engine.gitDiff({
+      sessionId: session.id,
+      path: "new.txt",
+      staged: false,
+    });
+    expect(untracked.diff).toContain("+new");
+
+    execFileSync("git", ["add", "a.txt"], { cwd: workdir });
+    const stagedStatus = await engine.gitStatus({ sessionId: session.id });
+    expect(stagedStatus.status.files.find((entry) => entry.path === "a.txt")?.staged).toBe(true);
+    const staged = await engine.gitDiff({
+      sessionId: session.id,
+      path: "a.txt",
+      staged: true,
+    });
+    expect(staged.diff).toContain("+two");
+  });
+
+  it("reports when the workdir is not a git repository", async () => {
+    const workdir = freshWorkdir();
+    const { engine } = setup([], workdir);
+    const session = engine.createSession({ workdir });
+    const { status } = await engine.gitStatus({ sessionId: session.id });
+    expect(status.available).toBe(true);
+    expect(status.isRepo).toBe(false);
   });
 
   it("searches sessions and exports them to the workdir", () => {

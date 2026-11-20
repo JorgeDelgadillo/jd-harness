@@ -7,6 +7,8 @@ import {
   type CoreRequestMap,
   type FileContent,
   type FileEntry,
+  type GitDiff,
+  type GitStatus,
   type Message,
   type ModelInfo,
   type McpElicitationRequest,
@@ -35,6 +37,7 @@ import {
   toToolSchemas,
 } from "./context";
 import { buildRememberRule, PermissionEngine } from "./permissions";
+import { parseGitStatus, runGit } from "./git";
 import { EngineError, type SecretsProvider, type Tool } from "./types";
 import { errorMessage, firstLine, newId, truncate } from "./util";
 import {
@@ -458,6 +461,80 @@ export class Engine {
       content: binary ? "" : buffer.toString("utf8"),
       truncated: stats.size > MAX_FILE_BYTES,
       binary,
+    };
+  }
+
+  async gitStatus(params: { sessionId: string }): Promise<{ status: GitStatus }> {
+    const session = this.requireSession(params.sessionId);
+    try {
+      const check = await runGit(session.workdir, ["rev-parse", "--is-inside-work-tree"]);
+      if (check.code !== 0 || check.stdout.trim() !== "true") {
+        return {
+          status: { available: true, isRepo: false, branch: null, files: [], error: null },
+        };
+      }
+      const result = await runGit(session.workdir, [
+        "status",
+        "--porcelain=v1",
+        "-b",
+        "--untracked-files=all",
+      ]);
+      if (result.code !== 0) {
+        return {
+          status: {
+            available: true,
+            isRepo: true,
+            branch: null,
+            files: [],
+            error: result.stderr.trim() || "git status failed",
+          },
+        };
+      }
+      return { status: parseGitStatus(result.stdout) };
+    } catch (err) {
+      return {
+        status: {
+          available: false,
+          isRepo: false,
+          branch: null,
+          files: [],
+          error: errorMessage(err),
+        },
+      };
+    }
+  }
+
+  async gitDiff(params: { sessionId: string; path: string; staged: boolean }): Promise<GitDiff> {
+    const session = this.requireSession(params.sessionId);
+    // Keep git pathspecs confined to the session workdir.
+    resolveWithin(sessionRoot(session.workdir), params.path);
+    const { status } = await this.gitStatus({ sessionId: params.sessionId });
+    if (!status.available) {
+      throw new EngineError("git_unavailable", status.error ?? "git is not available");
+    }
+    if (!status.isRepo) {
+      throw new EngineError("not_a_git_repo", "The session workdir is not a git repository");
+    }
+
+    const file = status.files.find((entry) => entry.path === params.path);
+    const args = file?.untracked
+      ? ["diff", "--no-index", "--no-color", "--", "/dev/null", params.path]
+      : params.staged
+        ? ["diff", "--cached", "--no-color", "--", params.path]
+        : ["diff", "--no-color", "--", params.path];
+
+    const result = await runGit(session.workdir, args);
+    // git diff --no-index exits 1 when the files differ; anything above is a
+    // real failure.
+    if (result.code > 1) {
+      throw new EngineError("git_diff_failed", result.stderr.trim() || "git diff failed");
+    }
+    const truncated = result.stdout.length > MAX_DIFF_BYTES;
+    return {
+      path: params.path,
+      diff: truncated ? result.stdout.slice(0, MAX_DIFF_BYTES) : result.stdout,
+      staged: params.staged,
+      truncated,
     };
   }
 
@@ -949,6 +1026,7 @@ export class Engine {
 
 const HIDDEN_ENTRIES = new Set([".git", "node_modules"]);
 const MAX_FILE_BYTES = 256_000;
+const MAX_DIFF_BYTES = 1_000_000;
 
 function sessionRoot(workdir: string): string {
   try {
@@ -1096,6 +1174,10 @@ export async function dispatchCommand(
       return engine.listFiles(p as CoreRequestMap["files.list"]);
     case "files.read":
       return engine.readFile(p as CoreRequestMap["files.read"]);
+    case "git.status":
+      return engine.gitStatus(p as CoreRequestMap["git.status"]);
+    case "git.diff":
+      return engine.gitDiff(p as CoreRequestMap["git.diff"]);
     case "mcp.servers.list":
       return engine.mcpList();
     case "mcp.server.add":

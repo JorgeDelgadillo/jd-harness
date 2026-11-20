@@ -140,6 +140,32 @@ export interface FileContent {
   binary: boolean;
 }
 
+export interface GitFileChange {
+  path: string;
+  /** Index status character from git porcelain (X). */
+  indexStatus: string;
+  /** Worktree status character from git porcelain (Y). */
+  worktreeStatus: string;
+  staged: boolean;
+  unstaged: boolean;
+  untracked: boolean;
+}
+
+export interface GitStatus {
+  available: boolean;
+  isRepo: boolean;
+  branch: string | null;
+  files: GitFileChange[];
+  error: string | null;
+}
+
+export interface GitDiff {
+  path: string;
+  diff: string;
+  staged: boolean;
+  truncated: boolean;
+}
+
 // ---------------------------------------------------------------------------
 // Tools (native and MCP-bridged tools share this shape)
 // ---------------------------------------------------------------------------
@@ -296,6 +322,8 @@ export interface CoreRequestMap {
   "session.export": { sessionId: string; format: SessionExportFormat };
   "files.list": { sessionId: string; path?: string };
   "files.read": { sessionId: string; path: string };
+  "git.status": { sessionId: string };
+  "git.diff": { sessionId: string; path: string; staged: boolean };
   "mcp.servers.list": Record<string, never>;
   "mcp.server.add": { name: string; config: McpServerConfig };
   "mcp.server.remove": { name: string };
@@ -338,6 +366,8 @@ export interface CoreResultMap {
   "session.export": { path: string };
   "files.list": { entries: FileEntry[] };
   "files.read": FileContent;
+  "git.status": { status: GitStatus };
+  "git.diff": GitDiff;
   "mcp.servers.list": { servers: McpServerStatus[] };
   "mcp.server.add": { ok: true };
   "mcp.server.remove": { ok: true };

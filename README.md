@@ -116,11 +116,16 @@ zero because inference is local.
   current command. Completed calls are aggregated into **one** compact
   “N tool calls” line per turn (not one box per model iteration); expand
   it to inspect inputs and results.
-- The right-hand **Files** panel browses the active session's workdir and
-  previews code with syntax highlighting. It is confined to the workdir,
-  hides `.git`/`node_modules`, caps previews at 256 KB, and can be toggled
-  from the bottom bar. Both side panels are resizable by dragging their
-  edge; the widths persist in localStorage (double-click a handle to reset).
+- The right-hand **Panel** has two tabs:
+  - **Files** — browse the active session's workdir and preview code with
+    syntax highlighting. Confined to the workdir, hides
+    `.git`/`node_modules`, caps previews at 256 KB, handles binaries.
+  - **Changes** — `git status` for the workdir (branch, staged/worktree
+    files, untracked) plus a colored unified diff per file. Handles repos
+    with no commits and non-git directories.
+  - Both side panels are resizable by dragging their edge; widths and the
+    selected right-panel tab persist in localStorage (double-click a handle
+    to reset). Toggle the right panel with **Panel** in the bottom bar.
 
 ## Permissions
 

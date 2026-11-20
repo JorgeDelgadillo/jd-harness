@@ -21,7 +21,7 @@ import { McpElicitationModal } from "./components/McpElicitationModal";
 import { UsagePanel } from "./components/UsagePanel";
 import { BottomBar } from "./components/BottomBar";
 import { SettingsModal, type SettingsTab } from "./components/SettingsModal";
-import { FilePanel } from "./components/FilePanel";
+import { RightPanel } from "./components/RightPanel";
 
 function handleCoreEvent(
   event: CoreEvent,
@@ -115,7 +115,7 @@ export function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [showSettings, setShowSettings] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("connections");
-  const [showFiles, setShowFiles] = useState(true);
+  const [showPanel, setShowPanel] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(() =>
     loadWidth("jd.sidebarWidth", 256, 180, 420),
   );
@@ -487,8 +487,8 @@ export function App() {
           onOpenSettings={openSettings}
           onOpenUsage={() => void openUsage()}
           onExport={(format) => void exportSession(format)}
-          filesOpen={showFiles}
-          onToggleFiles={() => setShowFiles((value) => !value)}
+          filesOpen={showPanel}
+          onToggleFiles={() => setShowPanel((value) => !value)}
           onRestartCore={() => {
             void shell.restartCore();
             window.location.reload();
@@ -496,13 +496,13 @@ export function App() {
         />
       </main>
 
-      {showFiles && (
-        <FilePanel
+      {showPanel && (
+        <RightPanel
           sessionId={state.activeId}
           workdir={activeSession?.workdir ?? null}
           width={filePanelWidth}
           onWidthChange={setFilePanelWidth}
-          onClose={() => setShowFiles(false)}
+          onClose={() => setShowPanel(false)}
         />
       )}
 
