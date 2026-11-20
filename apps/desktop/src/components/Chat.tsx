@@ -4,6 +4,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import type { StreamingState } from "../state";
+import { ToolActivity } from "./ToolActivity";
 import { ToolCallCard } from "./ToolCallCard";
 
 interface Props {
@@ -15,6 +16,9 @@ interface Props {
 
 export function Chat({ messages, calls, streaming, onBranch }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const activeCalls = calls.filter(
+    (call) => call.state === "running" || call.state === "pending",
+  );
 
   useEffect(() => {
     const node = scrollRef.current;
@@ -42,6 +46,8 @@ export function Chat({ messages, calls, streaming, onBranch }: Props) {
             </div>
           </div>
         )}
+
+        {activeCalls.length > 0 && <ToolActivity calls={activeCalls} />}
       </div>
     </div>
   );
@@ -74,6 +80,14 @@ function MessageView({
   const toolCalls = message.content.filter(
     (block): block is ToolCallBlock => block.type === "tool_call",
   );
+  const settledCalls = toolCalls
+    .map((block) => calls.find((call) => call.callId === block.callId))
+    .filter(
+      (call): call is ToolCallInfo =>
+        call !== undefined && call.state !== "running" && call.state !== "pending",
+    );
+  const failed = settledCalls.filter((call) => call.isError || call.state === "denied").length;
+  const names = [...new Set(settledCalls.map((call) => call.name))];
 
   return (
     <div className={message.role === "user" ? "flex justify-end" : "flex justify-start"}>
@@ -88,10 +102,28 @@ function MessageView({
               <Markdown text={text} />
             </div>
           ))}
-        {toolCalls.map((block) => {
-          const call = calls.find((c) => c.callId === block.callId);
-          return call ? <ToolCallCard key={call.callId} call={call} /> : null;
-        })}
+        {settledCalls.length > 0 && (
+          <details className="w-full rounded-md border border-neutral-800 bg-neutral-900/30">
+            <summary className="flex cursor-pointer select-none items-center gap-2 px-2.5 py-1.5 text-[11px] text-neutral-500 hover:text-neutral-300">
+              <span>⚙</span>
+              <span>
+                {settledCalls.length} tool call{settledCalls.length === 1 ? "" : "s"}
+              </span>
+              <span className="truncate font-mono text-neutral-600">
+                {names.slice(0, 3).join(", ")}
+                {names.length > 3 ? ` +${names.length - 3}` : ""}
+              </span>
+              {failed > 0 && (
+                <span className="ml-auto shrink-0 text-red-400">{failed} failed</span>
+              )}
+            </summary>
+            <div className="flex flex-col gap-1.5 border-t border-neutral-800/70 p-1.5">
+              {settledCalls.map((call) => (
+                <ToolCallCard key={call.callId} call={call} />
+              ))}
+            </div>
+          </details>
+        )}
         {text && (
           <button
             className={`${

@@ -86,6 +86,9 @@ provider dropdown in the header:
 | `google`              | `google_api_key`     | `gemini-2.5-pro`           |
 | `ollama` (local)      | —                    | `llama3.3`                 |
 
+Provider/model, permission posture, MCP status, usage, export, and
+settings are in the bottom bar. Use the ⚙ button for connection setup.
+
 Switching provider updates the model to that provider's default and
 persists both. Model lists come from each provider (static for
 Anthropic, dynamic for OpenRouter/OpenAI/Google/Ollama). Base URLs can
@@ -108,6 +111,47 @@ zero because inference is local.
   they approach the context window; the full transcript stays in SQLite,
   and the summary is extended incrementally rather than recomputed from
   scratch.
+- While a tool runs, a transient strip above the composer shows the
+  current command. Completed calls collapse into a compact “N tool
+  calls” summary; expand it to inspect inputs and results.
+
+## Permissions
+
+The bottom bar toggles between **Ask permissions** (default) and
+**Auto-approve**:
+
+- `ask` prompts before tools with side effects (bash, writes, edits,
+  web fetches); read-only tools run automatically.
+- `auto` runs everything without prompting. Explicit `deny` rules
+  always win.
+
+The choice persists as `"permissionMode": "ask" | "auto"` in
+`config.json`. Per-call “Always allow” decisions still create scoped
+rules.
+
+## Settings
+
+The ⚙ button opens a settings modal with three tabs:
+
+- **Connections** — choose the active provider, add/replace/remove
+  API keys in the OS keychain, and see which providers are ready.
+- **MCP servers** — the full server manager (stdio/HTTP, OAuth,
+  status, add/remove/restart).
+- **General** — permission posture and its safety notes.
+
+Provider/model, permission mode, MCP status, usage, export, and settings
+live in the bottom bar; the top bar only shows the session title and
+workdir.
+
+### Subscription logins
+
+Direct reuse of **Claude Pro/Max** login tokens or **ChatGPT/Codex
+subscription** credentials by a third-party app is not permitted by
+Anthropic/OpenAI and can get accounts restricted. Use an API key
+(Anthropic Console, OpenAI, OpenRouter), a local Ollama model, or the
+official `claude`/`codex` CLI signed in with your own account. The
+settings UI states this explicitly instead of offering an unsupported
+OAuth shortcut.
 
 ## MCP servers
 

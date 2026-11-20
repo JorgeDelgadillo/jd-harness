@@ -6,9 +6,10 @@ interface Props {
   model: string;
   models: ModelInfo[];
   onSelect: (model: string) => void;
+  placement?: "up" | "down";
 }
 
-export function ModelPicker({ provider, model, models, onSelect }: Props) {
+export function ModelPicker({ provider, model, models, onSelect, placement = "down" }: Props) {
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState("");
 
@@ -35,7 +36,11 @@ export function ModelPicker({ provider, model, models, onSelect }: Props) {
       {open && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 top-full z-40 mt-1 w-96 rounded-lg border border-neutral-700 bg-neutral-900 p-2 shadow-xl">
+          <div
+            className={`absolute right-0 z-40 w-96 rounded-lg border border-neutral-700 bg-neutral-900 p-2 shadow-xl ${
+              placement === "up" ? "bottom-full mb-1" : "top-full mt-1"
+            }`}
+          >
             <input
               autoFocus
               value={filter}

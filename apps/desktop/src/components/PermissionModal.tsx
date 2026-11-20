@@ -14,6 +14,10 @@ export function PermissionModal({ request, onRespond }: Props) {
           The agent wants to run{" "}
           <span className="font-mono text-neutral-200">{request.call.name}</span>.
         </p>
+        <p className="mt-1 text-[11px] text-neutral-600">
+          Tip: enable Auto-approve in the bottom bar to stop these prompts (deny rules still
+          apply).
+        </p>
         <pre className="mt-3 max-h-56 overflow-auto rounded bg-neutral-950 p-3 text-xs text-neutral-300">
           {JSON.stringify(request.call.input, null, 2)}
         </pre>

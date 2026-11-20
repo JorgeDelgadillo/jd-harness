@@ -4,6 +4,7 @@ import type {
   McpServerStatus,
   Message,
   ModelInfo,
+  PermissionMode,
   PermissionRequest,
   Session,
   SessionUsage,
@@ -31,6 +32,7 @@ export interface AppState {
   models: ModelInfo[];
   secretKey: string;
   requiresApiKey: boolean;
+  permissionMode: PermissionMode;
   turnActive: boolean;
   coreDied: boolean;
   mcpServers: McpServerStatus[];
@@ -51,6 +53,7 @@ export const initialState: AppState = {
   models: [],
   secretKey: "",
   requiresApiKey: true,
+  permissionMode: "ask",
   turnActive: false,
   coreDied: false,
   mcpServers: [],
@@ -74,13 +77,28 @@ export type Action =
   | { type: "usage.updated"; usage: CoreEventMap["usage.updated"]["usage"] }
   | { type: "secrets.missing"; key: string }
   | { type: "onboarding.dismissed" }
-  | { type: "config.loaded"; provider: string; model: string; secretKey: string; requiresApiKey: boolean }
+  | {
+      type: "config.loaded";
+      provider: string;
+      model: string;
+      secretKey: string;
+      requiresApiKey: boolean;
+      permissionMode: PermissionMode;
+    }
+  | {
+      type: "provider.changed";
+      provider: string;
+      model: string;
+      secretKey: string;
+      requiresApiKey: boolean;
+    }
   | { type: "models.loaded"; models: ModelInfo[] }
   | { type: "model.set"; model: string }
   | { type: "mcp.servers.loaded"; servers: McpServerStatus[] }
   | { type: "mcp.status"; status: McpServerStatus }
   | { type: "mcp.elicitation.requested"; request: McpElicitationRequest }
   | { type: "mcp.elicitation.resolved"; requestId: string }
+  | { type: "permission.mode"; mode: PermissionMode }
   | { type: "core.died" };
 
 /** Rebuild tool-call cards from a stored transcript (session resume). */
@@ -217,6 +235,16 @@ export function reducer(state: AppState, action: Action): AppState {
         model: action.model,
         secretKey: action.secretKey,
         requiresApiKey: action.requiresApiKey,
+        permissionMode: action.permissionMode,
+      };
+
+    case "provider.changed":
+      return {
+        ...state,
+        provider: action.provider,
+        model: action.model,
+        secretKey: action.secretKey,
+        requiresApiKey: action.requiresApiKey,
       };
 
     case "models.loaded":
@@ -243,6 +271,9 @@ export function reducer(state: AppState, action: Action): AppState {
       return state.elicitation?.requestId === action.requestId
         ? { ...state, elicitation: null }
         : state;
+
+    case "permission.mode":
+      return { ...state, permissionMode: action.mode };
 
     case "core.died":
       return { ...state, coreDied: true };

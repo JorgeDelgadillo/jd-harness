@@ -4,12 +4,12 @@ import type {
   CoreEventMap,
   McpElicitationAction,
   McpServerConfig,
+  PermissionMode,
   Session,
   SessionExportFormat,
   SessionSearchHit,
   UsageBreakdown,
 } from "@jd/contracts";
-import { PROVIDERS } from "./providers";
 import { coreCall, onCoreEvent, shell } from "./api";
 import { initialState, reducer, type Action } from "./state";
 import { SessionSidebar } from "./components/SessionSidebar";
@@ -17,10 +17,10 @@ import { Chat } from "./components/Chat";
 import { Composer } from "./components/Composer";
 import { PermissionModal } from "./components/PermissionModal";
 import { OnboardingModal } from "./components/OnboardingModal";
-import { ModelPicker } from "./components/ModelPicker";
-import { McpPanel } from "./components/McpPanel";
 import { McpElicitationModal } from "./components/McpElicitationModal";
 import { UsagePanel } from "./components/UsagePanel";
+import { BottomBar } from "./components/BottomBar";
+import { SettingsModal, type SettingsTab } from "./components/SettingsModal";
 
 function handleCoreEvent(
   event: CoreEvent,
@@ -112,12 +112,18 @@ function handleCoreEvent(
 
 export function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
-  const [showMcp, setShowMcp] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("connections");
   const [showUsage, setShowUsage] = useState(false);
   const [usageBreakdown, setUsageBreakdown] = useState<UsageBreakdown[]>([]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = state.activeId;
+
+  const openSettings = useCallback((tab: SettingsTab) => {
+    setSettingsTab(tab);
+    setShowSettings(true);
+  }, []);
 
   const activate = useCallback(async (session: Session) => {
     const result = await coreCall("session.open", { sessionId: session.id });
@@ -157,6 +163,7 @@ export function App() {
         model: config.model,
         secretKey: config.secretKey,
         requiresApiKey: config.requiresApiKey,
+        permissionMode: config.permissionMode,
       });
 
       if (config.requiresApiKey) {
@@ -236,7 +243,7 @@ export function App() {
     try {
       const result = await coreCall("config.setProvider", { provider });
       dispatch({
-        type: "config.loaded",
+        type: "provider.changed",
         provider: result.provider,
         model: result.model,
         secretKey: result.secretKey,
@@ -258,6 +265,34 @@ export function App() {
       console.error("[core] failed to set provider:", err);
     }
   }, []);
+
+  const setPermissionMode = useCallback(async (mode: PermissionMode) => {
+    try {
+      const result = await coreCall("config.setPermissionMode", { mode });
+      dispatch({ type: "permission.mode", mode: result.mode });
+    } catch (err) {
+      console.error("[core] failed to set permission mode:", err);
+    }
+  }, []);
+
+  const handleKeySaved = useCallback(
+    async (provider: string) => {
+      if (provider !== state.provider) return;
+      dispatch({ type: "onboarding.dismissed" });
+      const list = await coreCall("models.list", {}).catch(() => ({ models: [] }));
+      dispatch({ type: "models.loaded", models: list.models });
+    },
+    [state.provider],
+  );
+
+  const handleKeyRemoved = useCallback(
+    (provider: string) => {
+      if (provider === state.provider) {
+        console.warn("[settings] the active provider no longer has a key");
+      }
+    },
+    [state.provider],
+  );
 
   const openUsage = useCallback(async () => {
     const sessionId = activeIdRef.current;
@@ -391,94 +426,13 @@ export function App() {
       />
 
       <main className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-neutral-800 px-4 py-2 text-xs text-neutral-400">
-          <div className="flex min-w-0 items-center">
-            <span className="max-w-[14rem] truncate font-medium text-neutral-300">
-              {activeSession?.title || "jd-harness"}
-            </span>
-            <select
-              value={state.provider}
-              onChange={(event) => void selectProvider(event.target.value)}
-              className="ml-3 rounded border border-neutral-800 bg-neutral-900 px-1.5 py-0.5 text-xs text-neutral-300 outline-none focus:border-neutral-600"
-              title="Provider"
-            >
-              {PROVIDERS.map((provider) => (
-                <option key={provider.id} value={provider.id}>
-                  {provider.name}
-                </option>
-              ))}
-            </select>
-            <span className="ml-2">
-              <ModelPicker
-                provider={state.provider}
-                model={state.model}
-                models={state.models}
-                onSelect={(model) => void selectModel(model)}
-              />
-            </span>
-            <button
-              className="ml-2 rounded bg-neutral-800 px-2 py-0.5 text-xs text-neutral-300 hover:bg-neutral-700"
-              onClick={() => setShowMcp(true)}
-              title="Manage MCP servers"
-            >
-              MCP
-              {state.mcpServers.length > 0 && (
-                <span className="ml-1 text-neutral-500">
-                  {state.mcpServers.filter((s) => s.state === "connected").length}/
-                  {state.mcpServers.length}
-                </span>
-              )}
-            </button>
-            {state.activeId && (
-              <span className="ml-2 flex gap-1">
-                <button
-                  className="rounded px-1.5 py-0.5 text-[11px] text-neutral-500 hover:bg-neutral-800 hover:text-neutral-300"
-                  onClick={() => void exportSession("markdown")}
-                  title="Export this session as Markdown into its workdir"
-                >
-                  MD
-                </button>
-                <button
-                  className="rounded px-1.5 py-0.5 text-[11px] text-neutral-500 hover:bg-neutral-800 hover:text-neutral-300"
-                  onClick={() => void exportSession("json")}
-                  title="Export this session as JSON into its workdir"
-                >
-                  JSON
-                </button>
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-3">
-            {statusMessage && (
-              <span className="max-w-[28rem] truncate text-[11px] text-emerald-400" title={statusMessage}>
-                {statusMessage}
-              </span>
-            )}
-            {state.activeId && (
-              <button
-                className="rounded px-1.5 py-0.5 hover:bg-neutral-800 hover:text-neutral-200"
-                title="Session usage and cost"
-                onClick={() => void openUsage()}
-              >
-                {state.usage
-                  ? `↓${formatTokens(state.usage.inputTokens)} ↑${formatTokens(state.usage.outputTokens)}`
-                  : "usage"}
-              </button>
-            )}
-            {state.coreDied ? (
-              <button
-                className="rounded bg-red-900/60 px-2 py-1 text-red-200 hover:bg-red-800"
-                onClick={() => {
-                  void shell.restartCore();
-                  window.location.reload();
-                }}
-              >
-                Core offline — restart
-              </button>
-            ) : (
-              <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" title="Core running" />
-            )}
-          </div>
+        <header className="flex items-center justify-between border-b border-neutral-800 px-4 py-2">
+          <span className="truncate text-xs font-medium text-neutral-300">
+            {activeSession?.title || "jd-harness"}
+          </span>
+          <span className="max-w-[50%] truncate text-[10px] text-neutral-600" title={activeSession?.workdir}>
+            {activeSession?.workdir ?? ""}
+          </span>
         </header>
 
         {state.activeId ? (
@@ -496,6 +450,30 @@ export function App() {
             Create a session to start working.
           </div>
         )}
+
+        <BottomBar
+          provider={state.provider}
+          model={state.model}
+          models={state.models}
+          permissionMode={state.permissionMode}
+          mcpServers={state.mcpServers}
+          usage={state.usage}
+          activeId={state.activeId}
+          coreDied={state.coreDied}
+          statusMessage={statusMessage}
+          onSelectProvider={(provider) => void selectProvider(provider)}
+          onSelectModel={(model) => void selectModel(model)}
+          onTogglePermission={() =>
+            void setPermissionMode(state.permissionMode === "auto" ? "ask" : "auto")
+          }
+          onOpenSettings={openSettings}
+          onOpenUsage={() => void openUsage()}
+          onExport={(format) => void exportSession(format)}
+          onRestartCore={() => {
+            void shell.restartCore();
+            window.location.reload();
+          }}
+        />
       </main>
 
       {state.permission && (
@@ -516,14 +494,21 @@ export function App() {
           onSkip={() => dispatch({ type: "onboarding.dismissed" })}
         />
       )}
-      {showMcp && (
-        <McpPanel
+      {showSettings && (
+        <SettingsModal
+          initialTab={settingsTab}
+          provider={state.provider}
+          permissionMode={state.permissionMode}
           servers={state.mcpServers}
-          onAdd={(name, config) => void addMcpServer(name, config)}
-          onRemove={(name) => void removeMcpServer(name)}
-          onRestart={(name) => void restartMcpServer(name)}
-          onAuthorize={(name) => void authorizeMcpServer(name)}
-          onClose={() => setShowMcp(false)}
+          onSelectProvider={(provider) => void selectProvider(provider)}
+          onSetPermissionMode={(mode) => void setPermissionMode(mode)}
+          onAddServer={(name, config) => void addMcpServer(name, config)}
+          onRemoveServer={(name) => void removeMcpServer(name)}
+          onRestartServer={(name) => void restartMcpServer(name)}
+          onAuthorizeServer={(name) => void authorizeMcpServer(name)}
+          onKeySaved={(provider) => void handleKeySaved(provider)}
+          onKeyRemoved={handleKeyRemoved}
+          onClose={() => setShowSettings(false)}
         />
       )}
       {state.elicitation && (
@@ -543,8 +528,4 @@ export function App() {
       )}
     </div>
   );
-}
-
-function formatTokens(n: number): string {
-  return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
 }

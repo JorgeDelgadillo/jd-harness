@@ -7,7 +7,9 @@ interface Props {
   onRemove: (name: string) => void;
   onRestart: (name: string) => void;
   onAuthorize: (name: string) => void;
-  onClose: () => void;
+  onClose?: () => void;
+  /** Render inside the settings modal instead of a standalone overlay. */
+  embedded?: boolean;
 }
 
 const STATE_STYLES: Record<McpServerStatus["state"], string> = {
@@ -20,7 +22,15 @@ const STATE_STYLES: Record<McpServerStatus["state"], string> = {
 
 type Mode = "stdio" | "http";
 
-export function McpPanel({ servers, onAdd, onRemove, onRestart, onAuthorize, onClose }: Props) {
+export function McpPanel({
+  servers,
+  onAdd,
+  onRemove,
+  onRestart,
+  onAuthorize,
+  onClose,
+  embedded = false,
+}: Props) {
   const [mode, setMode] = useState<Mode>("stdio");
   const [name, setName] = useState("");
   const [command, setCommand] = useState("");
@@ -84,14 +94,28 @@ export function McpPanel({ servers, onAdd, onRemove, onRestart, onAuthorize, onC
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="flex max-h-[85vh] w-full max-w-xl flex-col rounded-lg border border-neutral-700 bg-neutral-900 shadow-xl">
-        <div className="flex items-center justify-between border-b border-neutral-800 px-5 py-3">
-          <h2 className="text-sm font-semibold text-neutral-100">MCP servers</h2>
-          <button className="text-neutral-500 hover:text-neutral-200" onClick={onClose}>
-            ✕
-          </button>
-        </div>
+    <div
+      className={
+        embedded
+          ? "flex h-full flex-col overflow-hidden"
+          : "fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      }
+    >
+      <div
+        className={
+          embedded
+            ? "flex h-full w-full flex-col overflow-hidden"
+            : "flex max-h-[85vh] w-full max-w-xl flex-col rounded-lg border border-neutral-700 bg-neutral-900 shadow-xl"
+        }
+      >
+        {!embedded && (
+          <div className="flex items-center justify-between border-b border-neutral-800 px-5 py-3">
+            <h2 className="text-sm font-semibold text-neutral-100">MCP servers</h2>
+            <button className="text-neutral-500 hover:text-neutral-200" onClick={onClose}>
+              ✕
+            </button>
+          </div>
+        )}
 
         <div className="flex-1 overflow-y-auto px-5 py-3">
           {servers.length === 0 && (
