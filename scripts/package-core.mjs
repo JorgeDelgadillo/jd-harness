@@ -6,7 +6,15 @@
  * shell spawns `node <resource_dir>/core/main.js` from that tree.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, unlinkSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -83,5 +91,9 @@ if (existsSync(prebuilds)) {
     if (entry !== keep) rmSync(path.join(prebuilds, entry), { force: true });
   }
 }
+
+// Keep the resource directory tracked even after a clean package run;
+// tauri-build validates its existence at compile time.
+writeFileSync(path.join(target, ".gitkeep"), "");
 
 console.log("[package-core] done");
