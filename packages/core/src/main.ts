@@ -8,7 +8,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
-import { CORE_VERSION, isHttpServerConfig, isStdioServerConfig, type McpServerConfig } from "@jd/contracts";
+import {
+  CORE_VERSION,
+  isHttpServerConfig,
+  isStdioServerConfig,
+  type McpServerConfig,
+  type PermissionMode,
+} from "@jd/contracts";
 import {
   AnthropicProvider,
   GoogleProvider,
@@ -41,6 +47,7 @@ const PROVIDER_IDS: ProviderId[] = ["anthropic", "openrouter", "openai", "google
 interface ConfigFile {
   provider?: string;
   model?: string;
+  permissionMode?: string;
   mcpServers?: Record<string, McpServerConfig>;
 }
 
@@ -68,6 +75,7 @@ function loadConfig(file: string): {
   provider: ProviderId;
   model: string;
   secretKey: string;
+  permissionMode: PermissionMode;
   mcpServers: Record<string, McpServerConfig>;
 } {
   let parsed: ConfigFile = {};
@@ -99,6 +107,7 @@ function loadConfig(file: string): {
     provider,
     model: parsed.model ?? DEFAULT_MODELS[provider],
     secretKey: SECRET_KEYS[provider],
+    permissionMode: parsed.permissionMode === "auto" ? "auto" : "ask",
     mcpServers,
   };
 }
@@ -121,6 +130,11 @@ function createProvider(id: ProviderId): LlmProvider {
 /** Merge the chosen model into the config file, preserving other keys. */
 function saveModel(file: string, model: string): void {
   mergeConfig(file, { model });
+}
+
+/** Merge the permission posture into the config file. */
+function savePermissionMode(file: string, permissionMode: PermissionMode): void {
+  mergeConfig(file, { permissionMode });
 }
 
 /** Merge the MCP server set into the config file, preserving other keys. */
@@ -166,7 +180,11 @@ function main(): void {
     provider: createProvider(config.provider),
     tools: createNativeTools(),
     secrets,
-    config: { ...defaultEngineConfig(config.model), secretKey: config.secretKey },
+    config: {
+      ...defaultEngineConfig(config.model),
+      secretKey: config.secretKey,
+      permissionMode: config.permissionMode,
+    },
     mcp,
     setProvider: (requested) => {
       const provider = parseProviderId(requested);
@@ -175,6 +193,14 @@ function main(): void {
       mergeConfig(configFile, { provider, model });
       console.error(`[core] provider set to ${provider} (model: ${model}, persisted)`);
       return { provider: createProvider(provider), model, secretKey };
+    },
+    onPermissionModeChange: (mode) => {
+      try {
+        savePermissionMode(configFile, mode);
+        console.error(`[core] permission mode set to ${mode} (persisted)`);
+      } catch (err) {
+        console.error(`[core] failed to persist permission mode: ${String(err)}`);
+      }
     },
     onModelChange: (model) => {
       try {

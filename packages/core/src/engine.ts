@@ -11,6 +11,7 @@ import {
   type McpElicitationResponse,
   type McpServerConfig,
   type McpServerStatus,
+  type PermissionMode,
   type PermissionRequest,
   type Session,
   type SessionExportFormat,
@@ -40,6 +41,7 @@ import path from "node:path";
 export interface EngineConfig {
   model: string;
   secretKey: string;
+  permissionMode: PermissionMode;
   maxTokens: number;
   maxContextTokens: number;
   maxIterations: number;
@@ -54,6 +56,7 @@ export function defaultEngineConfig(model: string): EngineConfig {
   return {
     model,
     secretKey: "anthropic_api_key",
+    permissionMode: "ask",
     maxTokens: 8192,
     maxContextTokens: 100_000,
     maxIterations: 25,
@@ -71,6 +74,8 @@ export interface EngineDeps {
   config: EngineConfig;
   /** Persistence hook for model changes (main wires it to config.json). */
   onModelChange?: (model: string) => void;
+  /** Persistence hook for the global permission posture. */
+  onPermissionModeChange?: (mode: PermissionMode) => void;
   /** Swap providers (main persists the choice and returns the new wiring). */
   setProvider?: (provider: string) => {
     provider: LlmProvider;
@@ -221,6 +226,7 @@ export class Engine {
     version: string;
     secretKey: string;
     requiresApiKey: boolean;
+    permissionMode: PermissionMode;
   } {
     return {
       provider: this.deps.provider.name,
@@ -228,6 +234,7 @@ export class Engine {
       version: CORE_VERSION,
       secretKey: this.deps.config.secretKey,
       requiresApiKey: this.deps.provider.requiresApiKey !== false,
+      permissionMode: this.deps.config.permissionMode,
     };
   }
 
@@ -276,6 +283,15 @@ export class Engine {
       secretKey: next.secretKey,
       requiresApiKey: next.provider.requiresApiKey !== false,
     };
+  }
+
+  setPermissionMode(params: { mode: PermissionMode }): { ok: true; mode: PermissionMode } {
+    if (params.mode !== "ask" && params.mode !== "auto") {
+      throw new EngineError("invalid_mode", 'Permission mode must be "ask" or "auto"');
+    }
+    this.deps.config.permissionMode = params.mode;
+    this.deps.onPermissionModeChange?.(params.mode);
+    return { ok: true, mode: params.mode };
   }
 
   getUsage(params: { sessionId?: string }): { sessions: UsageBreakdown[] } {
@@ -737,6 +753,9 @@ export class Engine {
       }
 
       let effect = permissions.decide(call.name, input);
+      if (effect === "ask" && config.permissionMode === "auto") {
+        effect = "allow";
+      }
       if (effect === "ask") {
         const decision = await this.requestPermission(sessionId, turn, call);
         effect = decision.effect;
@@ -942,6 +961,8 @@ export async function dispatchCommand(
       return engine.setModel(p as CoreRequestMap["config.setModel"]);
     case "config.setProvider":
       return engine.setProvider(p as CoreRequestMap["config.setProvider"]);
+    case "config.setPermissionMode":
+      return engine.setPermissionMode(p as CoreRequestMap["config.setPermissionMode"]);
     case "models.list":
       return engine.listModels();
     case "usage.get":

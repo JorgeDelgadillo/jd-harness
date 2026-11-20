@@ -438,6 +438,90 @@ describe("engine golden paths", () => {
     expect(() => fixed.setProvider({ provider: "openai" })).toThrow(/not configured/);
   });
 
+  it("auto-approves tools without prompting and still honors deny rules", async () => {
+    const workdir = freshWorkdir();
+    const storage = new Storage(":memory:");
+    const provider = new ScriptedProvider([
+      [toolCall("c1", "bash", { command: "echo auto-approved" }), messageDone(5, 2)],
+      [textDelta("done"), messageDone(1, 1)],
+    ]);
+    const engine = new Engine({
+      storage,
+      provider,
+      tools: createNativeTools(),
+      secrets: new MemorySecrets([["anthropic_api_key", "k"]]),
+      config: {
+        ...defaultEngineConfig("m"),
+        permissionMode: "auto",
+        now: () => "2026-11-17T00:00:00.000Z",
+      },
+    });
+    const events: CoreEvent[] = [];
+    engine.onEvent((event) => events.push(event));
+    const session = engine.createSession({ workdir });
+
+    engine.sendMessage({ sessionId: session.id, content: "run it" });
+    await waitFor(events, (event) => event.event === "turn.completed");
+
+    expect(events.some((event) => event.event === "permission.requested")).toBe(false);
+    const calls = events
+      .filter((event) => event.event === "toolcall.updated")
+      .map((event) => as<{ call: ToolCallInfo }>(event).call);
+    expect(calls.at(-1)?.state).toBe("done");
+    expect(calls.at(-1)?.result).toContain("auto-approved");
+
+    // An explicit deny rule wins over the global auto-approve posture.
+    storage.addRule(
+      {
+        tool: "bash",
+        pattern: "rm -rf",
+        effect: "deny",
+        scope: "project",
+        createdAt: "2026-11-17T00:00:00.000Z",
+      },
+      "2026-11-17T00:00:00.000Z",
+    );
+    const deniedEngine = new Engine({
+      storage,
+      provider: new ScriptedProvider([
+        [toolCall("c2", "bash", { command: "rm -rf /tmp/x" }), messageDone(5, 2)],
+      ]),
+      tools: createNativeTools(),
+      secrets: new MemorySecrets([["anthropic_api_key", "k"]]),
+      config: {
+        ...defaultEngineConfig("m"),
+        permissionMode: "auto",
+        now: () => "2026-11-17T00:00:00.000Z",
+      },
+    });
+    const deniedEvents: CoreEvent[] = [];
+    deniedEngine.onEvent((event) => deniedEvents.push(event));
+    deniedEngine.sendMessage({ sessionId: session.id, content: "delete" });
+    await waitFor(deniedEvents, (event) => event.event === "turn.completed");
+    const deniedCalls = deniedEvents
+      .filter((event) => event.event === "toolcall.updated")
+      .map((event) => as<{ call: ToolCallInfo }>(event).call);
+    expect(deniedCalls.at(-1)?.state).toBe("denied");
+    expect(deniedEvents.some((event) => event.event === "permission.requested")).toBe(false);
+  });
+
+  it("sets and persists the permission mode", () => {
+    const changes: string[] = [];
+    const engine = new Engine({
+      storage: new Storage(":memory:"),
+      provider: new ScriptedProvider([]),
+      tools: createNativeTools(),
+      secrets: new MemorySecrets(),
+      config: defaultEngineConfig("m"),
+      onPermissionModeChange: (mode) => changes.push(mode),
+    });
+
+    expect(engine.setPermissionMode({ mode: "auto" })).toEqual({ ok: true, mode: "auto" });
+    expect(engine.getConfig().permissionMode).toBe("auto");
+    expect(changes).toEqual(["auto"]);
+    expect(() => engine.setPermissionMode({ mode: "nope" as never })).toThrow(/ask.*auto/);
+  });
+
   it("compacts a long history into a stored running summary", async () => {
     const workdir = freshWorkdir();
     const storage = new Storage(":memory:");

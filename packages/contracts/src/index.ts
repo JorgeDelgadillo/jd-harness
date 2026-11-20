@@ -224,6 +224,9 @@ export interface McpElicitationResponse {
 
 export type PermissionEffect = "allow" | "deny" | "ask";
 
+/** Global posture: ask per call, or auto-approve everything not explicitly denied. */
+export type PermissionMode = "ask" | "auto";
+
 export interface PermissionRule {
   /** Exact tool name, or "*" for any tool. */
   tool: string;
@@ -266,6 +269,7 @@ export interface CoreRequestMap {
   "config.get": Record<string, never>;
   "config.setModel": { model: string };
   "config.setProvider": { provider: string };
+  "config.setPermissionMode": { mode: PermissionMode };
   "models.list": Record<string, never>;
   "usage.get": { sessionId?: string };
   "session.search": { query: string };
@@ -295,6 +299,7 @@ export interface CoreResultMap {
     version: string;
     secretKey: string;
     requiresApiKey: boolean;
+    permissionMode: PermissionMode;
   };
   "config.setModel": { ok: true; model: string };
   "config.setProvider": {
@@ -304,6 +309,7 @@ export interface CoreResultMap {
     secretKey: string;
     requiresApiKey: boolean;
   };
+  "config.setPermissionMode": { ok: true; mode: PermissionMode };
   "models.list": { models: ModelInfo[] };
   "usage.get": { sessions: UsageBreakdown[] };
   "session.search": { hits: SessionSearchHit[] };
