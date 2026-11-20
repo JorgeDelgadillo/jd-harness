@@ -44,6 +44,7 @@ the OpenCode agent).
 | `AGENTS.md`                 | Working guide for AI coding agents in this repo |
 | `CONTRIBUTING.md`           | Process: branching, commits, pull requests       |
 | `docs/DEVELOPMENT.md`       | Engineering standards: style, testing, security |
+| `docs/design/`              | Architecture and integration design notes        |
 | `docs/plan/`                | Local-only planning docs — **git-ignored**      |
 | `.opencode/skills/`         | Skills loadable by OpenCode agents (see below)  |
 | `.github/`                  | Issue and pull request templates                 |
@@ -222,6 +223,25 @@ after the user answers. The harness renders the embedded form (string,
 number, boolean, enum, multi-select) or URL prompt in a modal and
 attaches the response to the retried call. Legacy servers that push
 `elicitation/create` use the same UI.
+
+## External agent backends (planned)
+
+The next integration is a T3 Code–style **agent backend** layer: instead of
+jd-harness calling model APIs directly, a session can be delegated to an
+external coding agent that the user already installed and signed in to. The
+first target is **OpenCode**; Claude Code and Codex follow the same pattern.
+
+- jd-harness detects and controls the agent (local OpenCode server/SDK) and
+  streams its text, tool calls, permissions, and usage into the existing chat.
+- Credentials stay with the agent. jd-harness never reads or copies OAuth
+  tokens; this is what keeps subscription usage within provider terms.
+- Direct “Sign in with Claude” or ChatGPT-token reuse is explicitly out of
+  scope. The permitted route is the official Claude Code/Codex CLI.
+- Native sessions (our own loop + provider adapters) remain the default.
+
+The complete architecture, API mapping, event tables, permission bridge,
+storage changes, milestones, and file-level plan are in
+[`docs/design/agent-backends.md`](docs/design/agent-backends.md).
 
 ## Packaging
 

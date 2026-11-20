@@ -20,6 +20,8 @@ issues, pull requests, and documentation. No exceptions.
 - `README.md` — public overview
 - `CONTRIBUTING.md` — process rules (branches, commits, PRs)
 - `docs/DEVELOPMENT.md` — engineering standards
+- `docs/design/` — architecture and integration design notes
+  (`agent-backends.md` covers the OpenCode/Claude/Codex backend plan)
 - `docs/plan/` — local-only plan (git-ignored, personal/company strategy)
 - `.opencode/skills/` — task-specific instructions (load with the skill
   tool)
@@ -34,7 +36,9 @@ issues, pull requests, and documentation. No exceptions.
    contradict an accepted decision; if it needs revisiting, propose a new
    decision entry instead of silently deviating.
 3. Load the matching skill from `.opencode/skills/` before working on a
-   subsystem (agent core, MCP, Tauri, releases).
+   subsystem (agent core, MCP, Tauri, releases). For external agent
+   backends (OpenCode, Claude Code, Codex), read
+   `docs/design/agent-backends.md` first.
 
 ## Hard rules
 
