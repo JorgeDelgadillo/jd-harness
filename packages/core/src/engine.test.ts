@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -366,6 +366,44 @@ describe("engine golden paths", () => {
       "tool_result",
     ]);
     expect(new Set(messages.map((message) => message.id)).size).toBe(3);
+  });
+
+  it("lists and reads files inside the session workdir", () => {
+    const workdir = freshWorkdir();
+    writeFileSync(path.join(workdir, "a.txt"), "hello");
+    writeFileSync(path.join(workdir, "bin.dat"), Buffer.from([0, 1, 2, 0]));
+    mkdirSync(path.join(workdir, "src"));
+    writeFileSync(path.join(workdir, "src", "b.ts"), "export {}");
+    mkdirSync(path.join(workdir, "node_modules"));
+    const { engine } = setup([], workdir);
+    const session = engine.createSession({ workdir });
+
+    const root = engine.listFiles({ sessionId: session.id });
+    expect(root.entries.map((entry) => entry.name)).toEqual(["src", "a.txt", "bin.dat"]);
+    expect(root.entries[0]).toMatchObject({ name: "src", type: "directory", path: "src" });
+    expect(root.entries[1]).toMatchObject({ name: "a.txt", type: "file", path: "a.txt" });
+
+    const nested = engine.listFiles({ sessionId: session.id, path: "src" });
+    expect(nested.entries[0]).toMatchObject({
+      name: "b.ts",
+      type: "file",
+      path: "src/b.ts",
+    });
+
+    expect(engine.readFile({ sessionId: session.id, path: "a.txt" })).toEqual({
+      path: "a.txt",
+      content: "hello",
+      truncated: false,
+      binary: false,
+    });
+    expect(engine.readFile({ sessionId: session.id, path: "bin.dat" })).toMatchObject({
+      binary: true,
+      content: "",
+    });
+    expect(() => engine.readFile({ sessionId: session.id, path: "../outside.txt" })).toThrow(
+      /escapes/,
+    );
+    expect(() => engine.listFiles({ sessionId: session.id, path: "../" })).toThrow(/escapes/);
   });
 
   it("searches sessions and exports them to the workdir", () => {

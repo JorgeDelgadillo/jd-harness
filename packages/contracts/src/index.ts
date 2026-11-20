@@ -122,6 +122,25 @@ export interface SessionSearchHit {
 export type SessionExportFormat = "markdown" | "json";
 
 // ---------------------------------------------------------------------------
+// Filesystem browser (right-hand file/code panel)
+// ---------------------------------------------------------------------------
+
+export interface FileEntry {
+  name: string;
+  /** Path relative to the session workdir, using forward slashes. */
+  path: string;
+  type: "file" | "directory";
+  size: number | null;
+}
+
+export interface FileContent {
+  path: string;
+  content: string;
+  truncated: boolean;
+  binary: boolean;
+}
+
+// ---------------------------------------------------------------------------
 // Tools (native and MCP-bridged tools share this shape)
 // ---------------------------------------------------------------------------
 
@@ -275,6 +294,8 @@ export interface CoreRequestMap {
   "session.search": { query: string };
   "session.branch": { sessionId: string; messageId?: string };
   "session.export": { sessionId: string; format: SessionExportFormat };
+  "files.list": { sessionId: string; path?: string };
+  "files.read": { sessionId: string; path: string };
   "mcp.servers.list": Record<string, never>;
   "mcp.server.add": { name: string; config: McpServerConfig };
   "mcp.server.remove": { name: string };
@@ -315,6 +336,8 @@ export interface CoreResultMap {
   "session.search": { hits: SessionSearchHit[] };
   "session.branch": { session: Session };
   "session.export": { path: string };
+  "files.list": { entries: FileEntry[] };
+  "files.read": FileContent;
   "mcp.servers.list": { servers: McpServerStatus[] };
   "mcp.server.add": { ok: true };
   "mcp.server.remove": { ok: true };

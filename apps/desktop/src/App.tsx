@@ -21,6 +21,7 @@ import { McpElicitationModal } from "./components/McpElicitationModal";
 import { UsagePanel } from "./components/UsagePanel";
 import { BottomBar } from "./components/BottomBar";
 import { SettingsModal, type SettingsTab } from "./components/SettingsModal";
+import { FilePanel } from "./components/FilePanel";
 
 function handleCoreEvent(
   event: CoreEvent,
@@ -114,6 +115,7 @@ export function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [showSettings, setShowSettings] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("connections");
+  const [showFiles, setShowFiles] = useState(true);
   const [showUsage, setShowUsage] = useState(false);
   const [usageBreakdown, setUsageBreakdown] = useState<UsageBreakdown[]>([]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -469,12 +471,22 @@ export function App() {
           onOpenSettings={openSettings}
           onOpenUsage={() => void openUsage()}
           onExport={(format) => void exportSession(format)}
+          filesOpen={showFiles}
+          onToggleFiles={() => setShowFiles((value) => !value)}
           onRestartCore={() => {
             void shell.restartCore();
             window.location.reload();
           }}
         />
       </main>
+
+      {showFiles && (
+        <FilePanel
+          sessionId={state.activeId}
+          workdir={activeSession?.workdir ?? null}
+          onClose={() => setShowFiles(false)}
+        />
+      )}
 
       {state.permission && (
         <PermissionModal

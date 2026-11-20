@@ -5,6 +5,8 @@ import {
   type CoreEventMap,
   type CoreEventName,
   type CoreRequestMap,
+  type FileContent,
+  type FileEntry,
   type Message,
   type ModelInfo,
   type McpElicitationRequest,
@@ -35,7 +37,15 @@ import {
 import { buildRememberRule, PermissionEngine } from "./permissions";
 import { EngineError, type SecretsProvider, type Tool } from "./types";
 import { errorMessage, firstLine, newId, truncate } from "./util";
-import { writeFileSync } from "node:fs";
+import {
+  closeSync,
+  openSync,
+  readdirSync,
+  readSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
 export interface EngineConfig {
@@ -366,6 +376,87 @@ export class Engine {
       throw new EngineError("export_failed", errorMessage(err));
     }
     return { path: target };
+  }
+
+  listFiles(params: { sessionId: string; path?: string }): { entries: FileEntry[] } {
+    const session = this.requireSession(params.sessionId);
+    const root = sessionRoot(session.workdir);
+    const target = resolveWithin(root, params.path ?? "");
+    let stats;
+    try {
+      stats = statSync(target);
+    } catch (err) {
+      throw new EngineError("unknown_path", errorMessage(err));
+    }
+    if (!stats.isDirectory()) {
+      throw new EngineError("not_a_directory", `${params.path ?? "."} is not a directory`);
+    }
+
+    const entries = readdirSync(target, { withFileTypes: true })
+      .filter((entry) => !HIDDEN_ENTRIES.has(entry.name))
+      .map((entry): FileEntry => {
+        const full = path.join(target, entry.name);
+        const relative = path.relative(root, full).split(path.sep).join("/");
+        let isDirectory = entry.isDirectory();
+        if (entry.isSymbolicLink()) {
+          try {
+            isDirectory = statSync(full).isDirectory();
+          } catch {
+            isDirectory = false;
+          }
+        }
+        let size: number | null = null;
+        if (!isDirectory) {
+          try {
+            size = statSync(full).size;
+          } catch {
+            size = null;
+          }
+        }
+        return {
+          name: entry.name,
+          path: relative,
+          type: isDirectory ? "directory" : "file",
+          size,
+        };
+      })
+      .sort((a, b) => {
+        if (a.type !== b.type) return a.type === "directory" ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+
+    return { entries };
+  }
+
+  readFile(params: { sessionId: string; path: string }): FileContent {
+    const session = this.requireSession(params.sessionId);
+    const root = sessionRoot(session.workdir);
+    const target = resolveWithin(root, params.path);
+    let stats;
+    try {
+      stats = statSync(target);
+    } catch (err) {
+      throw new EngineError("unknown_path", errorMessage(err));
+    }
+    if (!stats.isFile()) {
+      throw new EngineError("not_a_file", `${params.path} is not a file`);
+    }
+
+    const length = Math.min(stats.size, MAX_FILE_BYTES);
+    const buffer = Buffer.alloc(length);
+    const fd = openSync(target, "r");
+    try {
+      readSync(fd, buffer, 0, length, 0);
+    } finally {
+      closeSync(fd);
+    }
+    const binary = buffer.includes(0);
+    return {
+      path: path.relative(root, target).split(path.sep).join("/"),
+      content: binary ? "" : buffer.toString("utf8"),
+      truncated: stats.size > MAX_FILE_BYTES,
+      binary,
+    };
   }
 
   mcpList(): { servers: McpServerStatus[] } {
@@ -854,6 +945,32 @@ export class Engine {
   }
 }
 
+const HIDDEN_ENTRIES = new Set([".git", "node_modules"]);
+const MAX_FILE_BYTES = 256_000;
+
+function sessionRoot(workdir: string): string {
+  try {
+    return realpathSync(workdir);
+  } catch (err) {
+    throw new EngineError("unknown_workdir", `Session workdir is not accessible: ${errorMessage(err)}`);
+  }
+}
+
+function resolveWithin(root: string, relative: string): string {
+  const target = path.resolve(root, relative.length > 0 ? relative : ".");
+  let resolved = target;
+  try {
+    resolved = realpathSync(target);
+  } catch {
+    // Nonexistent paths are checked lexically; existing symlinks are checked
+    // after realpath so they cannot escape the workdir.
+  }
+  if (resolved !== root && !resolved.startsWith(`${root}${path.sep}`)) {
+    throw new EngineError("path_outside", "Path escapes the session workdir");
+  }
+  return resolved;
+}
+
 function compactBlocks(content: ContentBlock[]): ContentBlock[] {
   return content.map((block) => {
     if (block.type === "text") return { type: "text", text: truncate(block.text, 8_000) };
@@ -973,6 +1090,10 @@ export async function dispatchCommand(
       return engine.branchSession(p as CoreRequestMap["session.branch"]);
     case "session.export":
       return engine.exportSession(p as CoreRequestMap["session.export"]);
+    case "files.list":
+      return engine.listFiles(p as CoreRequestMap["files.list"]);
+    case "files.read":
+      return engine.readFile(p as CoreRequestMap["files.read"]);
     case "mcp.servers.list":
       return engine.mcpList();
     case "mcp.server.add":

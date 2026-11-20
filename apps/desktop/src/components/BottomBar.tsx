@@ -20,6 +20,8 @@ interface Props {
   onOpenSettings: (tab: SettingsTab) => void;
   onOpenUsage: () => void;
   onExport: (format: SessionExportFormat) => void;
+  filesOpen: boolean;
+  onToggleFiles: () => void;
   onRestartCore: () => void;
 }
 
@@ -39,6 +41,8 @@ export function BottomBar({
   onOpenSettings,
   onOpenUsage,
   onExport,
+  filesOpen,
+  onToggleFiles,
   onRestartCore,
 }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -89,6 +93,18 @@ export function BottomBar({
         title="MCP servers"
       >
         MCP {connected}/{mcpServers.length}
+      </button>
+
+      <button
+        className={`rounded px-1.5 py-0.5 ${
+          filesOpen
+            ? "bg-neutral-800 text-neutral-200"
+            : "hover:bg-neutral-800 hover:text-neutral-200"
+        }`}
+        onClick={onToggleFiles}
+        title="Toggle the file and code panel"
+      >
+        Files
       </button>
 
       {statusMessage && (

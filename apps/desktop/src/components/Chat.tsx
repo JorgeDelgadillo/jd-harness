@@ -1,11 +1,11 @@
 import { useEffect, useRef } from "react";
-import type { Message, ToolCallBlock, ToolCallInfo } from "@jd/contracts";
+import type { Message, ToolCallInfo } from "@jd/contracts";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import type { StreamingState } from "../state";
 import { ToolActivity } from "./ToolActivity";
-import { ToolCallCard } from "./ToolCallCard";
+import { ToolCallGroup } from "./ToolCallGroup";
 
 interface Props {
   messages: Message[];
@@ -14,11 +14,53 @@ interface Props {
   onBranch: (messageId: string) => void;
 }
 
+interface Turn {
+  key: string;
+  messages: Message[];
+  calls: ToolCallInfo[];
+  lastToolIndex: number;
+}
+
+function buildTurns(messages: Message[], calls: ToolCallInfo[]): Turn[] {
+  const visible = messages.filter((message) =>
+    message.content.some((block) => block.type !== "tool_result"),
+  );
+  const turns: Turn[] = [];
+
+  for (const message of visible) {
+    if (message.role === "user") {
+      turns.push({ key: message.id, messages: [message], calls: [], lastToolIndex: -1 });
+      continue;
+    }
+
+    let current = turns[turns.length - 1];
+    if (!current || current.key === message.id || current.messages[0]?.role === "assistant") {
+      current = { key: message.id, messages: [], calls: [], lastToolIndex: -1 };
+      turns.push(current);
+    }
+    current.messages.push(message);
+    for (const block of message.content) {
+      if (block.type !== "tool_call") continue;
+      const call = calls.find((candidate) => candidate.callId === block.callId);
+      if (!call) continue;
+      current.calls.push(call);
+      current.lastToolIndex = current.messages.length - 1;
+    }
+  }
+
+  return turns;
+}
+
+function hasText(message: Message): boolean {
+  return message.content.some((block) => block.type === "text");
+}
+
 export function Chat({ messages, calls, streaming, onBranch }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const activeCalls = calls.filter(
     (call) => call.state === "running" || call.state === "pending",
   );
+  const turns = buildTurns(messages, calls);
 
   useEffect(() => {
     const node = scrollRef.current;
@@ -27,17 +69,30 @@ export function Chat({ messages, calls, streaming, onBranch }: Props) {
 
   return (
     <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-6">
-      <div className="mx-auto flex max-w-3xl flex-col gap-4">
-        {messages
-          .filter((message) => message.content.some((block) => block.type !== "tool_result"))
-          .map((message) => (
-            <MessageView
-              key={message.id}
-              message={message}
-              calls={calls}
-              onBranch={onBranch}
-            />
-          ))}
+      <div className="mx-auto flex max-w-3xl flex-col gap-5">
+        {turns.map((turn) => {
+          const before =
+            turn.lastToolIndex >= 0
+              ? turn.messages.slice(0, turn.lastToolIndex + 1)
+              : turn.messages;
+          const after = turn.lastToolIndex >= 0 ? turn.messages.slice(turn.lastToolIndex + 1) : [];
+
+          return (
+            <div key={turn.key} className="flex flex-col gap-3">
+              {before
+                .filter((message) => hasText(message))
+                .map((message) => (
+                  <MessageView key={message.id} message={message} onBranch={onBranch} />
+                ))}
+              {turn.calls.length > 0 && <ToolCallGroup calls={turn.calls} />}
+              {after
+                .filter((message) => hasText(message))
+                .map((message) => (
+                  <MessageView key={message.id} message={message} onBranch={onBranch} />
+                ))}
+            </div>
+          );
+        })}
 
         {streaming && (
           <div className="flex justify-start">
@@ -65,11 +120,9 @@ function Markdown({ text }: { text: string }) {
 
 function MessageView({
   message,
-  calls,
   onBranch,
 }: {
   message: Message;
-  calls: ToolCallInfo[];
   onBranch: (messageId: string) => void;
 }) {
   const text = message.content
@@ -77,64 +130,29 @@ function MessageView({
     .map((block) => block.text)
     .join("\n");
 
-  const toolCalls = message.content.filter(
-    (block): block is ToolCallBlock => block.type === "tool_call",
-  );
-  const settledCalls = toolCalls
-    .map((block) => calls.find((call) => call.callId === block.callId))
-    .filter(
-      (call): call is ToolCallInfo =>
-        call !== undefined && call.state !== "running" && call.state !== "pending",
-    );
-  const failed = settledCalls.filter((call) => call.isError || call.state === "denied").length;
-  const names = [...new Set(settledCalls.map((call) => call.name))];
+  if (text.length === 0) return null;
 
   return (
     <div className={message.role === "user" ? "flex justify-end" : "flex justify-start"}>
       <div className="group flex max-w-[85%] flex-col gap-2">
-        {text &&
-          (message.role === "user" ? (
-            <div className="rounded-lg bg-neutral-700/70 px-4 py-2 text-sm whitespace-pre-wrap text-neutral-100">
-              {text}
-            </div>
-          ) : (
-            <div className="rounded-lg bg-neutral-800/70 px-4 py-2">
-              <Markdown text={text} />
-            </div>
-          ))}
-        {settledCalls.length > 0 && (
-          <details className="w-full rounded-md border border-neutral-800 bg-neutral-900/30">
-            <summary className="flex cursor-pointer select-none items-center gap-2 px-2.5 py-1.5 text-[11px] text-neutral-500 hover:text-neutral-300">
-              <span>⚙</span>
-              <span>
-                {settledCalls.length} tool call{settledCalls.length === 1 ? "" : "s"}
-              </span>
-              <span className="truncate font-mono text-neutral-600">
-                {names.slice(0, 3).join(", ")}
-                {names.length > 3 ? ` +${names.length - 3}` : ""}
-              </span>
-              {failed > 0 && (
-                <span className="ml-auto shrink-0 text-red-400">{failed} failed</span>
-              )}
-            </summary>
-            <div className="flex flex-col gap-1.5 border-t border-neutral-800/70 p-1.5">
-              {settledCalls.map((call) => (
-                <ToolCallCard key={call.callId} call={call} />
-              ))}
-            </div>
-          </details>
+        {message.role === "user" ? (
+          <div className="rounded-lg bg-neutral-700/70 px-4 py-2 text-sm whitespace-pre-wrap text-neutral-100">
+            {text}
+          </div>
+        ) : (
+          <div className="rounded-lg bg-neutral-800/70 px-4 py-2">
+            <Markdown text={text} />
+          </div>
         )}
-        {text && (
-          <button
-            className={`${
-              message.role === "user" ? "self-end" : "self-start"
-            } text-[10px] text-neutral-600 opacity-0 hover:text-neutral-300 group-hover:opacity-100`}
-            onClick={() => onBranch(message.id)}
-            title="Create a new session from this point"
-          >
-            ⑂ branch
-          </button>
-        )}
+        <button
+          className={`${
+            message.role === "user" ? "self-end" : "self-start"
+          } text-[10px] text-neutral-600 opacity-0 hover:text-neutral-300 group-hover:opacity-100`}
+          onClick={() => onBranch(message.id)}
+          title="Create a new session from this point"
+        >
+          ⑂ branch
+        </button>
       </div>
     </div>
   );

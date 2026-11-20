@@ -113,8 +113,13 @@ zero because inference is local.
   and the summary is extended incrementally rather than recomputed from
   scratch.
 - While a tool runs, a transient strip above the composer shows the
-  current command. Completed calls collapse into a compact “N tool
-  calls” summary; expand it to inspect inputs and results.
+  current command. Completed calls are aggregated into **one** compact
+  “N tool calls” line per turn (not one box per model iteration); expand
+  it to inspect inputs and results.
+- The right-hand **Files** panel browses the active session's workdir and
+  previews code with syntax highlighting. It is confined to the workdir,
+  hides `.git`/`node_modules`, caps previews at 256 KB, and can be toggled
+  from the bottom bar.
 
 ## Permissions
 
