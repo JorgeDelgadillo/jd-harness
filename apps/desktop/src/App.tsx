@@ -9,7 +9,7 @@ import type {
   SessionSearchHit,
   UsageBreakdown,
 } from "@jd/contracts";
-import { PROVIDERS } from "@jd/contracts";
+import { PROVIDERS } from "./providers";
 import { coreCall, onCoreEvent, shell } from "./api";
 import { initialState, reducer, type Action } from "./state";
 import { SessionSidebar } from "./components/SessionSidebar";

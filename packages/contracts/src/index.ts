@@ -88,20 +88,6 @@ export interface ModelInfo {
   outputPricePerMTok: number | null;
 }
 
-export interface ProviderInfo {
-  id: string;
-  name: string;
-  requiresApiKey: boolean;
-}
-
-export const PROVIDERS: ProviderInfo[] = [
-  { id: "anthropic", name: "Anthropic", requiresApiKey: true },
-  { id: "openrouter", name: "OpenRouter", requiresApiKey: true },
-  { id: "openai", name: "OpenAI", requiresApiKey: true },
-  { id: "google", name: "Google", requiresApiKey: true },
-  { id: "ollama", name: "Ollama (local)", requiresApiKey: false },
-];
-
 export interface UsageModelBreakdown {
   provider: string;
   model: string;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { PROVIDERS } from "@jd/contracts";
+import { PROVIDERS } from "../providers";
 import { shell } from "../api";
 
 interface Props {
