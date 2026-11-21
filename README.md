@@ -58,8 +58,11 @@ Requires Node ≥ 22 and pnpm ≥ 12.
 
 ```sh
 pnpm install          # workspace dependencies
-pnpm test             # vitest: engine golden tests, permissions, tools, storage
+pnpm format           # Prettier
+pnpm test             # vitest: engine, permissions, tools, storage, UI state
 pnpm typecheck        # strict tsc across all packages
+pnpm build            # packages + frontend
+pnpm smoke:core       # real core sidecar over JSON Lines (after build)
 pnpm dev              # frontend only (vite, port 1420)
 ```
 
