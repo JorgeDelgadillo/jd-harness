@@ -12,6 +12,7 @@ import {
   CORE_VERSION,
   isHttpServerConfig,
   isStdioServerConfig,
+  type AgentBackend,
   type McpServerConfig,
   type PermissionMode,
 } from "@jd/contracts";
@@ -23,6 +24,7 @@ import {
   OpenRouterProvider,
   type LlmProvider,
 } from "@jd/providers";
+import { OpenCodeHost } from "@jd/opencode";
 import { McpHost } from "@jd/mcp";
 import { Storage } from "@jd/storage";
 import { defaultEngineConfig, Engine } from "./engine";
@@ -48,6 +50,8 @@ interface ConfigFile {
   provider?: string;
   model?: string;
   permissionMode?: string;
+  agentBackend?: string;
+  opencodeModel?: string;
   mcpServers?: Record<string, McpServerConfig>;
 }
 
@@ -76,6 +80,8 @@ function loadConfig(file: string): {
   model: string;
   secretKey: string;
   permissionMode: PermissionMode;
+  agentBackend: AgentBackend;
+  opencodeModel: string;
   mcpServers: Record<string, McpServerConfig>;
 } {
   let parsed: ConfigFile = {};
@@ -108,6 +114,8 @@ function loadConfig(file: string): {
     model: parsed.model ?? DEFAULT_MODELS[provider],
     secretKey: SECRET_KEYS[provider],
     permissionMode: parsed.permissionMode === "auto" ? "auto" : "ask",
+    agentBackend: parsed.agentBackend === "opencode" ? "opencode" : "native",
+    opencodeModel: parsed.opencodeModel ?? "",
     mcpServers,
   };
 }
@@ -137,6 +145,14 @@ function savePermissionMode(file: string, permissionMode: PermissionMode): void 
   mergeConfig(file, { permissionMode });
 }
 
+function saveBackend(file: string, agentBackend: AgentBackend): void {
+  mergeConfig(file, { agentBackend });
+}
+
+function saveOpenCodeModel(file: string, opencodeModel: string): void {
+  mergeConfig(file, { opencodeModel });
+}
+
 /** Merge the MCP server set into the config file, preserving other keys. */
 function saveServers(file: string, mcpServers: Record<string, McpServerConfig>): void {
   mergeConfig(file, { mcpServers });
@@ -164,6 +180,8 @@ function main(): void {
 
   const wire = new Wire((line) => process.stdout.write(`${line}\n`));
   const secrets = new WireSecrets(wire);
+  const defaultWorkdir = process.env["JD_WORKDIR"] ?? process.cwd();
+  const opencode = new OpenCodeHost({ defaultDirectory: defaultWorkdir });
   const mcp = new McpHost({
     servers: config.mcpServers,
     secrets,
@@ -184,9 +202,12 @@ function main(): void {
       ...defaultEngineConfig(config.model),
       secretKey: config.secretKey,
       permissionMode: config.permissionMode,
+      agentBackend: config.agentBackend,
+      opencodeModel: config.opencodeModel,
     },
-    defaultWorkdir: process.env["JD_WORKDIR"] ?? process.cwd(),
+    defaultWorkdir,
     mcp,
+    opencode,
     setProvider: (requested) => {
       const provider = parseProviderId(requested);
       const model = DEFAULT_MODELS[provider];
@@ -203,6 +224,22 @@ function main(): void {
         console.error(`[core] failed to persist permission mode: ${String(err)}`);
       }
     },
+    onBackendChange: (backend) => {
+      try {
+        saveBackend(configFile, backend);
+        console.error(`[core] agent backend set to ${backend} (persisted)`);
+      } catch (err) {
+        console.error(`[core] failed to persist agent backend: ${String(err)}`);
+      }
+    },
+    onOpenCodeModelChange: (model) => {
+      try {
+        saveOpenCodeModel(configFile, model);
+        console.error(`[core] OpenCode model set to ${model} (persisted)`);
+      } catch (err) {
+        console.error(`[core] failed to persist OpenCode model: ${String(err)}`);
+      }
+    },
     onModelChange: (model) => {
       try {
         saveModel(configFile, model);
@@ -216,8 +253,18 @@ function main(): void {
   runStdio(engine, wire, process.stdin);
   wire.write({ kind: "event", event: "core.ready", params: { version: CORE_VERSION } });
   void mcp.start();
+  if (config.agentBackend === "opencode") {
+    void opencode.refresh(defaultWorkdir);
+  }
+  process.on("exit", () => opencode.stopNow());
+  const shutdown = () => {
+    opencode.stopNow();
+    process.exit(0);
+  };
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
   console.error(
-    `[core] ready (provider: ${config.provider}, model: ${config.model}, mcp servers: ${Object.keys(config.mcpServers).length}, default workdir: ${process.env["JD_WORKDIR"] ?? process.cwd()}, data dir: ${dataDir})`,
+    `[core] ready (provider: ${config.provider}, model: ${config.model}, backend: ${config.agentBackend}, mcp servers: ${Object.keys(config.mcpServers).length}, default workdir: ${defaultWorkdir}, data dir: ${dataDir})`,
   );
 }
 

@@ -1,0 +1,16 @@
+{
+  "name": "@jd/opencode",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OpenCode backend host for jd-harness: local server lifecycle, models, sessions, prompts, events.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p .",
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "dependencies": {
+    "@jd/contracts": "workspace:*",
+    "@opencode/client": "^2.3.2"
+  }
+}

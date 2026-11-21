@@ -60,6 +60,20 @@ const MIGRATIONS: string[] = [
     created_at         TEXT NOT NULL
   );
   `,
+  // v4 — external agent backends (OpenCode first).
+  `
+  ALTER TABLE sessions ADD COLUMN backend TEXT NOT NULL DEFAULT 'native';
+  ALTER TABLE sessions ADD COLUMN opencode_session_id TEXT;
+  `,
+  // v5 — last cumulative OpenCode usage per session (for delta accounting).
+  `
+  CREATE TABLE opencode_usage_state (
+    session_id    TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+    input_tokens  INTEGER NOT NULL,
+    output_tokens INTEGER NOT NULL,
+    cost_usd      REAL NOT NULL
+  );
+  `,
 ];
 
 export function openDatabase(path: string): Database.Database {

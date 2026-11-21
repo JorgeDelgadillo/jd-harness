@@ -5,6 +5,7 @@ import {
   type CoreEventMap,
   type CoreEventName,
   type CoreRequestMap,
+  type AgentBackend,
   type FileContent,
   type FileEntry,
   type GitDiff,
@@ -17,6 +18,7 @@ import {
   type McpServerStatus,
   type PermissionMode,
   type PermissionRequest,
+  type OpenCodeStatus,
   type Session,
   type SessionExportFormat,
   type SessionSearchHit,
@@ -27,6 +29,7 @@ import {
   type UsageBreakdown,
 } from "@jd/contracts";
 import type { LlmProvider, ProviderMessage, ProviderRequest } from "@jd/providers";
+import type { OpenCodeEvent, OpenCodeHost } from "@jd/opencode";
 import type { McpHost } from "@jd/mcp";
 import type { Storage } from "@jd/storage";
 import {
@@ -55,6 +58,8 @@ export interface EngineConfig {
   model: string;
   secretKey: string;
   permissionMode: PermissionMode;
+  agentBackend: AgentBackend;
+  opencodeModel: string;
   maxTokens: number;
   maxContextTokens: number;
   maxIterations: number;
@@ -70,6 +75,8 @@ export function defaultEngineConfig(model: string): EngineConfig {
     model,
     secretKey: "anthropic_api_key",
     permissionMode: "ask",
+    agentBackend: "native",
+    opencodeModel: "",
     maxTokens: 8192,
     maxContextTokens: 100_000,
     maxIterations: 25,
@@ -91,6 +98,12 @@ export interface EngineDeps {
   onModelChange?: (model: string) => void;
   /** Persistence hook for the global permission posture. */
   onPermissionModeChange?: (mode: PermissionMode) => void;
+  /** Persistence hook for the default agent backend. */
+  onBackendChange?: (backend: AgentBackend) => void;
+  /** Persistence hook for the default OpenCode model. */
+  onOpenCodeModelChange?: (model: string) => void;
+  /** OpenCode host (Phase 5); sessions with backend=opencode route here. */
+  opencode?: OpenCodeHost;
   /** Swap providers (main persists the choice and returns the new wiring). */
   setProvider?: (provider: string) => {
     provider: LlmProvider;
@@ -117,6 +130,34 @@ interface PendingToolCall {
   input: unknown;
 }
 
+interface OpenCodeCallState {
+  name: string;
+  input: unknown;
+  state: ToolCallInfo["state"];
+  result: string;
+  isError: boolean;
+}
+
+interface OpenCodeTurnState {
+  sessionId: string;
+  openCodeSessionId: string;
+  assistantId: string;
+  turn: TurnState;
+  text: string;
+  calls: Map<string, OpenCodeCallState>;
+  results: ToolResultBlock[];
+  usage: Usage | null;
+  idleTimer: NodeJS.Timeout | null;
+  finished: boolean;
+  finish: (outcome: "succeeded" | "failed" | "interrupted", error?: string) => void;
+}
+
+interface PendingOpenCodePermission {
+  sessionId: string;
+  openCodeSessionId: string;
+  openCodeRequestId: string;
+}
+
 /**
  * The agent engine. Owns sessions, the loop, permissions, and the event
  * stream. Transport-agnostic: the stdio protocol, tests, and (later) a
@@ -125,6 +166,9 @@ interface PendingToolCall {
 export class Engine {
   private readonly listeners = new Set<(event: CoreEvent) => void>();
   private readonly active = new Map<string, TurnState>();
+  private readonly openCodeTurns = new Map<string, OpenCodeTurnState>();
+  private readonly openCodeSessionMap = new Map<string, string>();
+  private readonly openCodePermissions = new Map<string, PendingOpenCodePermission>();
 
   constructor(private readonly deps: EngineDeps) {
     this.deps.mcp?.onStatus((status) => this.emit("mcp.status", { status }));
@@ -134,6 +178,8 @@ export class Engine {
     this.deps.mcp?.onElicitationResolved((requestId) =>
       this.emit("mcp.elicitation.resolved", { requestId }),
     );
+    this.deps.opencode?.onStatus((status) => this.emit("opencode.status", { status }));
+    this.deps.opencode?.onEvent((event) => this.handleOpenCodeEvent(event));
   }
 
   onEvent(listener: (event: CoreEvent) => void): () => void {
@@ -159,6 +205,7 @@ export class Engine {
     const session = this.deps.storage.createSession({
       id: newId(),
       workdir,
+      backend: this.deps.config.agentBackend,
       ...(params.title !== undefined ? { title: params.title } : {}),
       now: this.deps.config.now(),
     });
@@ -200,7 +247,11 @@ export class Engine {
     };
     this.active.set(session.id, turn);
     // Fire-and-forget: the turn's lifecycle is fully reported via events.
-    void this.runTurn(session, params.content, turn);
+    if (session.backend === "opencode") {
+      void this.runOpenCodeTurn(session, params.content, turn);
+    } else {
+      void this.runTurn(session, params.content, turn);
+    }
     return { ok: true };
   }
 
@@ -213,6 +264,21 @@ export class Engine {
       resolve({ effect: "deny", remember: false });
     }
     turn.permissionWaiters.clear();
+
+    const openCodeTurn = this.openCodeTurnForSession(params.sessionId);
+    if (openCodeTurn && this.deps.opencode) {
+      void this.deps.opencode.interrupt(openCodeTurn.openCodeSessionId).catch(() => undefined);
+    }
+    for (const [requestId, pending] of this.openCodePermissions) {
+      if (pending.sessionId !== params.sessionId) continue;
+      this.openCodePermissions.delete(requestId);
+      this.emit("permission.resolved", { requestId, decision: "deny" });
+      if (this.deps.opencode) {
+        void this.deps.opencode
+          .replyPermission(pending.openCodeSessionId, pending.openCodeRequestId, "reject")
+          .catch(() => undefined);
+      }
+    }
     return { ok: true };
   }
 
@@ -232,6 +298,29 @@ export class Engine {
         return { ok: true };
       }
     }
+
+    const pending = this.openCodePermissions.get(params.requestId);
+    if (pending) {
+      this.openCodePermissions.delete(params.requestId);
+      const decision =
+        params.decision === "deny" ? "reject" : params.remember ? "always" : "once";
+      if (this.deps.opencode) {
+        void this.deps.opencode
+          .replyPermission(pending.openCodeSessionId, pending.openCodeRequestId, decision)
+          .catch((err: unknown) => {
+            this.emit("log", {
+              level: "warn",
+              message: `OpenCode permission reply failed: ${errorMessage(err)}`,
+            });
+          });
+      }
+      this.emit("permission.resolved", {
+        requestId: params.requestId,
+        decision: params.decision,
+      });
+      return { ok: true };
+    }
+
     throw new EngineError("unknown_request", `No pending permission request: ${params.requestId}`);
   }
 
@@ -242,6 +331,8 @@ export class Engine {
     secretKey: string;
     requiresApiKey: boolean;
     permissionMode: PermissionMode;
+    agentBackend: AgentBackend;
+    opencodeModel: string;
   } {
     return {
       provider: this.deps.provider.name,
@@ -250,6 +341,8 @@ export class Engine {
       secretKey: this.deps.config.secretKey,
       requiresApiKey: this.deps.provider.requiresApiKey !== false,
       permissionMode: this.deps.config.permissionMode,
+      agentBackend: this.deps.config.agentBackend,
+      opencodeModel: this.deps.config.opencodeModel,
     };
   }
 
@@ -309,6 +402,84 @@ export class Engine {
     return { ok: true, mode: params.mode };
   }
 
+  setBackend(params: { backend: AgentBackend }): { ok: true; backend: AgentBackend } {
+    if (params.backend !== "native" && params.backend !== "opencode") {
+      throw new EngineError("invalid_backend", 'Agent backend must be "native" or "opencode"');
+    }
+    this.deps.config.agentBackend = params.backend;
+    this.deps.onBackendChange?.(params.backend);
+    return { ok: true, backend: params.backend };
+  }
+
+  setOpenCodeModel(params: { model: string }): { ok: true; model: string } {
+    const model = params.model.trim();
+    if (model.length === 0) {
+      throw new EngineError("invalid_model", "OpenCode model id must not be empty");
+    }
+    this.deps.config.opencodeModel = model;
+    this.deps.onOpenCodeModelChange?.(model);
+    return { ok: true, model };
+  }
+
+  async setSessionOpenCodeModel(params: {
+    sessionId: string;
+    model: string;
+  }): Promise<{ ok: true; model: string }> {
+    const session = this.requireSession(params.sessionId);
+    if (session.backend !== "opencode") {
+      throw new EngineError("invalid_backend", "This session does not use OpenCode");
+    }
+    const model = params.model.trim();
+    if (model.length === 0) {
+      throw new EngineError("invalid_model", "OpenCode model id must not be empty");
+    }
+    const openCodeSessionId = this.deps.storage.getOpenCodeSessionId(params.sessionId);
+    if (openCodeSessionId) {
+      await this.requireOpenCode().switchModel(openCodeSessionId, model);
+    }
+    this.deps.config.opencodeModel = model;
+    this.deps.onOpenCodeModelChange?.(model);
+    return { ok: true, model };
+  }
+
+  async openCodeStatus(): Promise<{ status: OpenCodeStatus }> {
+    const host = this.deps.opencode;
+    if (!host) {
+      return {
+        status: {
+          available: false,
+          version: null,
+          binary: null,
+          authenticated: false,
+          running: false,
+          serverUrl: null,
+          error: "OpenCode host is not configured",
+          providers: [],
+          modelCount: 0,
+        },
+      };
+    }
+    if (host.status().version === null) await host.detect();
+    return { status: host.status() };
+  }
+
+  async refreshOpenCode(directory?: string): Promise<{ status: OpenCodeStatus }> {
+    const host = this.requireOpenCode();
+    return { status: await host.refresh(directory) };
+  }
+
+  async listOpenCodeModels(directory?: string): Promise<{ models: ModelInfo[] }> {
+    const host = this.requireOpenCode();
+    return { models: await host.models(directory) };
+  }
+
+  private requireOpenCode(): OpenCodeHost {
+    if (!this.deps.opencode) {
+      throw new EngineError("opencode_unavailable", "OpenCode host is not configured");
+    }
+    return this.deps.opencode;
+  }
+
   getUsage(params: { sessionId?: string }): { sessions: UsageBreakdown[] } {
     if (params.sessionId) this.requireSession(params.sessionId);
     return { sessions: this.deps.storage.getUsageBreakdown(params.sessionId) };
@@ -330,6 +501,12 @@ export class Engine {
 
   branchSession(params: { sessionId: string; messageId?: string }): { session: Session } {
     const source = this.requireSession(params.sessionId);
+    if (source.backend === "opencode") {
+      throw new EngineError(
+        "branch_unsupported",
+        "Branching an OpenCode session is not supported yet; use OpenCode's session fork instead.",
+      );
+    }
     const messages = this.deps.storage.listMessages(source.id);
     let index = messages.length - 1;
     if (params.messageId !== undefined) {
@@ -650,6 +827,358 @@ export class Engine {
         this.emit("turn.completed", { sessionId });
       }
     }
+  }
+
+  private async runOpenCodeTurn(
+    session: Session,
+    userContent: string,
+    turn: TurnState,
+  ): Promise<void> {
+    const { storage, config } = this.deps;
+    const sessionId = session.id;
+    const host = this.deps.opencode;
+    this.emit("turn.started", { sessionId });
+    let state: OpenCodeTurnState | null = null;
+
+    try {
+      if (!host) {
+        throw new EngineError("opencode_unavailable", "OpenCode host is not configured");
+      }
+
+      const userMessage: Message = {
+        id: newId(),
+        sessionId,
+        role: "user",
+        content: [{ type: "text", text: userContent }],
+        createdAt: config.now(),
+        usage: null,
+      };
+      storage.appendMessage(userMessage);
+      this.emit("message.completed", { sessionId, message: userMessage });
+
+      const current = storage.getSession(sessionId);
+      if (current && current.title.length === 0) {
+        const title = firstLine(userContent);
+        storage.setSessionTitle(sessionId, title);
+        this.emit("session.updated", { session: { ...current, title } });
+      }
+
+      let openCodeSessionId = storage.getOpenCodeSessionId(sessionId);
+      if (openCodeSessionId) {
+        const exists = await host.sessionExists(openCodeSessionId).catch(() => false);
+        if (!exists) openCodeSessionId = null;
+      }
+      if (!openCodeSessionId) {
+        openCodeSessionId = await host.createSession({
+          directory: session.workdir,
+          ...(session.title.length > 0
+            ? { title: session.title }
+            : { title: firstLine(userContent) }),
+          ...(config.opencodeModel.length > 0 ? { model: config.opencodeModel } : {}),
+        });
+        storage.setOpenCodeSessionId(sessionId, openCodeSessionId);
+      }
+      this.openCodeSessionMap.set(openCodeSessionId, sessionId);
+
+      const assistantId = newId();
+      let resolveDone!: () => void;
+      const done = new Promise<void>((resolve) => {
+        resolveDone = resolve;
+      });
+      let finishFn: (
+        outcome: "succeeded" | "failed" | "interrupted",
+        error?: string,
+      ) => void = () => undefined;
+
+      state = {
+        sessionId,
+        openCodeSessionId,
+        assistantId,
+        turn,
+        text: "",
+        calls: new Map(),
+        results: [],
+        usage: null,
+        idleTimer: null,
+        finished: false,
+        finish: (outcome, error) => finishFn(outcome, error),
+      };
+
+      finishFn = (outcome, error) => {
+        const currentState = state;
+        if (!currentState || currentState.finished) return;
+        currentState.finished = true;
+        if (currentState.idleTimer) clearTimeout(currentState.idleTimer);
+        this.openCodeTurns.delete(openCodeSessionId);
+
+        for (const [requestId, pending] of this.openCodePermissions) {
+          if (pending.sessionId !== sessionId) continue;
+          this.openCodePermissions.delete(requestId);
+          this.emit("permission.resolved", { requestId, decision: "deny" });
+        }
+
+        if (error) this.emit("log", { level: "error", message: error });
+
+        const blocks: ContentBlock[] = [];
+        if (currentState.text.length > 0) {
+          blocks.push({ type: "text", text: currentState.text });
+        }
+        for (const [callId, call] of currentState.calls) {
+          blocks.push({
+            type: "tool_call",
+            callId,
+            name: call.name,
+            input: call.input,
+          });
+        }
+        if (blocks.length > 0) {
+          const message: Message = {
+            id: assistantId,
+            sessionId,
+            role: "assistant",
+            content: blocks,
+            createdAt: config.now(),
+            usage: currentState.usage,
+          };
+          storage.appendMessage(message);
+          this.emit("message.completed", { sessionId, message });
+        }
+        if (currentState.results.length > 0) {
+          storage.appendMessage({
+            id: newId(),
+            sessionId,
+            role: "user",
+            content: currentState.results,
+            createdAt: config.now(),
+            usage: null,
+          });
+        }
+
+        this.active.delete(sessionId);
+        if (turn.abort.signal.aborted || outcome === "interrupted") {
+          this.emit("turn.aborted", { sessionId });
+        } else {
+          this.emit("turn.completed", { sessionId });
+        }
+        resolveDone();
+      };
+
+      this.openCodeTurns.set(openCodeSessionId, state);
+      turn.abort.signal.addEventListener(
+        "abort",
+        () => {
+          void host.interrupt(openCodeSessionId).catch(() => undefined);
+          setTimeout(() => {
+            if (state && !state.finished) state.finish("interrupted");
+          }, 5_000);
+        },
+        { once: true },
+      );
+
+      await host.prompt(openCodeSessionId, userContent);
+      await done;
+    } catch (err) {
+      if (state && !state.finished) {
+        state.finish("failed", errorMessage(err));
+      } else {
+        this.active.delete(sessionId);
+        if (!turn.abort.signal.aborted) {
+          this.emit("log", { level: "error", message: errorMessage(err) });
+        }
+        this.emit(turn.abort.signal.aborted ? "turn.aborted" : "turn.completed", {
+          sessionId,
+        });
+      }
+    }
+  }
+
+  private handleOpenCodeEvent(event: OpenCodeEvent): void {
+    const state = this.openCodeTurns.get(event.sessionId);
+    if (!state) return;
+
+    switch (event.type) {
+      case "text": {
+        state.text += event.delta;
+        this.emit("message.delta", {
+          sessionId: state.sessionId,
+          messageId: state.assistantId,
+          delta: event.delta,
+        });
+        break;
+      }
+      case "tool-start": {
+        state.calls.set(event.callId, {
+          name: event.name,
+          input: {},
+          state: "running",
+          result: "",
+          isError: false,
+        });
+        this.emitOpenCodeTool(state, event.callId);
+        break;
+      }
+      case "tool-call": {
+        const call = state.calls.get(event.callId) ?? {
+          name: "tool",
+          input: {},
+          state: "running" as const,
+          result: "",
+          isError: false,
+        };
+        call.input = event.input;
+        call.state = "running";
+        state.calls.set(event.callId, call);
+        this.emitOpenCodeTool(state, event.callId);
+        break;
+      }
+      case "tool-result": {
+        const call = state.calls.get(event.callId) ?? {
+          name: "tool",
+          input: {},
+          state: "running" as const,
+          result: "",
+          isError: false,
+        };
+        call.state = event.isError ? "failed" : "done";
+        call.result = event.content;
+        call.isError = event.isError;
+        state.calls.set(event.callId, call);
+        state.results.push({
+          type: "tool_result",
+          callId: event.callId,
+          content: event.content,
+          isError: event.isError,
+        });
+        this.emitOpenCodeTool(state, event.callId);
+        break;
+      }
+      case "permission": {
+        if (this.deps.config.permissionMode === "auto") {
+          void this.deps.opencode
+            ?.replyPermission(state.openCodeSessionId, event.requestId, "once")
+            .catch(() => undefined);
+          break;
+        }
+        const requestId = newId();
+        this.openCodePermissions.set(requestId, {
+          sessionId: state.sessionId,
+          openCodeSessionId: state.openCodeSessionId,
+          openCodeRequestId: event.requestId,
+        });
+        this.emit("permission.requested", {
+          request: {
+            requestId,
+            sessionId: state.sessionId,
+            call: {
+              callId: event.requestId,
+              name: event.action,
+              input: { resources: event.resources, message: event.message },
+            },
+          },
+        });
+        break;
+      }
+      case "usage":
+        this.recordOpenCodeUsage(event.sessionId, event);
+        break;
+      case "done":
+        if (state.idleTimer) {
+          clearTimeout(state.idleTimer);
+          state.idleTimer = null;
+        }
+        state.finish(event.outcome, event.error ?? undefined);
+        break;
+      case "idle":
+        if (!state.idleTimer) {
+          state.idleTimer = setTimeout(() => {
+            state.finish("succeeded");
+          }, 1_500);
+        }
+        break;
+    }
+  }
+
+  private emitOpenCodeTool(state: OpenCodeTurnState, callId: string): void {
+    const call = state.calls.get(callId);
+    if (!call) return;
+    const info: ToolCallInfo = {
+      callId,
+      sessionId: state.sessionId,
+      name: call.name,
+      input: call.input,
+      state: call.state,
+      result: call.result.length > 0 ? call.result : null,
+      isError: call.isError,
+      durationMs: null,
+    };
+    this.emit("toolcall.updated", { call: info });
+  }
+
+  private openCodeTurnForSession(sessionId: string): OpenCodeTurnState | undefined {
+    for (const state of this.openCodeTurns.values()) {
+      if (state.sessionId === sessionId) return state;
+    }
+    return undefined;
+  }
+
+  private recordOpenCodeUsage(
+    openCodeSessionId: string,
+    event: { cost: number; inputTokens: number; outputTokens: number },
+  ): void {
+    const sessionId = this.openCodeSessionMap.get(openCodeSessionId);
+    if (!sessionId) return;
+    const previousState = this.deps.storage.getOpenCodeUsageState(sessionId);
+    const previous = {
+      input: previousState?.inputTokens ?? 0,
+      output: previousState?.outputTokens ?? 0,
+      cost: previousState?.costUsd ?? 0,
+    };
+    const current = {
+      input: event.inputTokens,
+      output: event.outputTokens,
+      cost: event.cost,
+    };
+    const reset =
+      current.input < previous.input ||
+      current.output < previous.output ||
+      current.cost < previous.cost;
+    const delta = reset
+      ? current
+      : {
+          input: current.input - previous.input,
+          output: current.output - previous.output,
+          cost: current.cost - previous.cost,
+        };
+    this.deps.storage.setOpenCodeUsageState(sessionId, {
+      inputTokens: current.input,
+      outputTokens: current.output,
+      costUsd: current.cost,
+    });
+
+    const state = this.openCodeTurns.get(openCodeSessionId);
+    if (state) {
+      state.usage = {
+        inputTokens: (state.usage?.inputTokens ?? 0) + delta.input,
+        outputTokens: (state.usage?.outputTokens ?? 0) + delta.output,
+      };
+    }
+    if (delta.input === 0 && delta.output === 0 && delta.cost === 0) return;
+
+    this.deps.storage.appendUsage(
+      {
+        sessionId,
+        provider: "opencode",
+        model: this.deps.config.opencodeModel || "opencode",
+        usage: { inputTokens: delta.input, outputTokens: delta.output },
+        inputCostUsd: delta.cost,
+        outputCostUsd: 0,
+      },
+      this.deps.config.now(),
+    );
+    this.emit("usage.updated", {
+      sessionId,
+      usage: this.deps.storage.getSessionUsage(sessionId),
+    });
   }
 
   private async runModelStep(
@@ -1160,6 +1689,20 @@ export async function dispatchCommand(
       return engine.setProvider(p as CoreRequestMap["config.setProvider"]);
     case "config.setPermissionMode":
       return engine.setPermissionMode(p as CoreRequestMap["config.setPermissionMode"]);
+    case "config.setBackend":
+      return engine.setBackend(p as CoreRequestMap["config.setBackend"]);
+    case "config.setOpenCodeModel":
+      return engine.setOpenCodeModel(p as CoreRequestMap["config.setOpenCodeModel"]);
+    case "opencode.status":
+      return engine.openCodeStatus();
+    case "opencode.refresh":
+      return engine.refreshOpenCode(
+        typeof p["directory"] === "string" ? p["directory"] : undefined,
+      );
+    case "opencode.models":
+      return engine.listOpenCodeModels(
+        typeof p["directory"] === "string" ? p["directory"] : undefined,
+      );
     case "models.list":
       return engine.listModels();
     case "usage.get":
@@ -1170,6 +1713,10 @@ export async function dispatchCommand(
       return engine.branchSession(p as CoreRequestMap["session.branch"]);
     case "session.export":
       return engine.exportSession(p as CoreRequestMap["session.export"]);
+    case "session.setOpenCodeModel":
+      return engine.setSessionOpenCodeModel(
+        p as unknown as CoreRequestMap["session.setOpenCodeModel"],
+      );
     case "files.list":
       return engine.listFiles(p as CoreRequestMap["files.list"]);
     case "files.read":

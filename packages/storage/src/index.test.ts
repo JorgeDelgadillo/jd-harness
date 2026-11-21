@@ -130,6 +130,36 @@ describe("storage", () => {
     });
   });
 
+  it("stores the agent backend, OpenCode session id, and usage state", () => {
+    const { storage } = makeStorage();
+    const session = storage.createSession({
+      id: "s1",
+      workdir: "/w",
+      backend: "opencode",
+      now: "2026-11-20T00:00:00.000Z",
+    });
+    expect(session.backend).toBe("opencode");
+    expect(storage.getSession("s1")?.backend).toBe("opencode");
+
+    storage.setOpenCodeSessionId("s1", "oc_123");
+    expect(storage.getOpenCodeSessionId("s1")).toBe("oc_123");
+    expect(storage.getOpenCodeUsageState("s1")).toBeNull();
+    storage.setOpenCodeUsageState("s1", {
+      inputTokens: 10,
+      outputTokens: 5,
+      costUsd: 0.02,
+    });
+    expect(storage.getOpenCodeUsageState("s1")).toEqual({
+      inputTokens: 10,
+      outputTokens: 5,
+      costUsd: 0.02,
+    });
+
+    storage.deleteSession("s1");
+    expect(storage.getOpenCodeSessionId("s1")).toBeNull();
+    expect(storage.getOpenCodeUsageState("s1")).toBeNull();
+  });
+
   it("groups priced usage by session and model", () => {
     const { storage } = makeStorage();
     const a = storage.createSession({

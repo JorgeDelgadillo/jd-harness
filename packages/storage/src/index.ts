@@ -1,4 +1,5 @@
 import type {
+  AgentBackend,
   ContentBlock,
   Message,
   PermissionRule,
@@ -15,6 +16,7 @@ interface SessionRow {
   id: string;
   title: string;
   workdir: string;
+  backend: string;
   created_at: string;
   updated_at: string;
 }
@@ -54,17 +56,25 @@ export class Storage {
 
   // ---- Sessions ----
 
-  createSession(input: { id: string; workdir: string; title?: string; now: string }): Session {
+  createSession(input: {
+    id: string;
+    workdir: string;
+    title?: string;
+    backend?: AgentBackend;
+    now: string;
+  }): Session {
     const now = input.now;
+    const backend = input.backend ?? "native";
     this.db
       .prepare(
-        "INSERT INTO sessions (id, title, workdir, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO sessions (id, title, workdir, backend, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
       )
-      .run(input.id, input.title ?? "", input.workdir, now, now);
+      .run(input.id, input.title ?? "", input.workdir, backend, now, now);
     return {
       id: input.id,
       title: input.title ?? "",
       workdir: input.workdir,
+      backend,
       createdAt: now,
       updatedAt: now,
     };
@@ -89,6 +99,49 @@ export class Storage {
 
   setSessionTitle(id: string, title: string): void {
     this.db.prepare("UPDATE sessions SET title = ? WHERE id = ?").run(title, id);
+  }
+
+  getOpenCodeSessionId(id: string): string | null {
+    const row = this.db
+      .prepare("SELECT opencode_session_id FROM sessions WHERE id = ?")
+      .get(id) as { opencode_session_id: string | null } | undefined;
+    return row?.opencode_session_id ?? null;
+  }
+
+  setOpenCodeSessionId(id: string, opencodeSessionId: string): void {
+    this.db
+      .prepare("UPDATE sessions SET opencode_session_id = ? WHERE id = ?")
+      .run(opencodeSessionId, id);
+  }
+
+  getOpenCodeUsageState(
+    id: string,
+  ): { inputTokens: number; outputTokens: number; costUsd: number } | null {
+    const row = this.db
+      .prepare(
+        "SELECT input_tokens, output_tokens, cost_usd FROM opencode_usage_state WHERE session_id = ?",
+      )
+      .get(id) as
+      | { input_tokens: number; output_tokens: number; cost_usd: number }
+      | undefined;
+    return row
+      ? {
+          inputTokens: row.input_tokens,
+          outputTokens: row.output_tokens,
+          costUsd: row.cost_usd,
+        }
+      : null;
+  }
+
+  setOpenCodeUsageState(
+    id: string,
+    state: { inputTokens: number; outputTokens: number; costUsd: number },
+  ): void {
+    this.db
+      .prepare(
+        "INSERT OR REPLACE INTO opencode_usage_state (session_id, input_tokens, output_tokens, cost_usd) VALUES (?, ?, ?, ?)",
+      )
+      .run(id, state.inputTokens, state.outputTokens, state.costUsd);
   }
 
   private touch(id: string, now: string): void {
@@ -345,6 +398,7 @@ function toSession(row: SessionRow): Session {
     id: row.id,
     title: row.title,
     workdir: row.workdir,
+    backend: row.backend === "opencode" ? "opencode" : "native",
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

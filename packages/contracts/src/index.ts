@@ -54,6 +54,7 @@ export interface Session {
   id: string;
   title: string;
   workdir: string;
+  backend: AgentBackend;
   createdAt: string;
   updatedAt: string;
 }
@@ -86,6 +87,26 @@ export interface ModelInfo {
   inputPricePerMTok: number | null;
   /** USD per million output tokens, when known. */
   outputPricePerMTok: number | null;
+}
+
+export type AgentBackend = "native" | "opencode";
+
+export interface OpenCodeProviderStatus {
+  id: string;
+  name: string;
+  authenticated: boolean;
+}
+
+export interface OpenCodeStatus {
+  available: boolean;
+  version: string | null;
+  binary: string | null;
+  authenticated: boolean;
+  running: boolean;
+  serverUrl: string | null;
+  error: string | null;
+  providers: OpenCodeProviderStatus[];
+  modelCount: number;
 }
 
 export interface UsageModelBreakdown {
@@ -315,11 +336,17 @@ export interface CoreRequestMap {
   "config.setModel": { model: string };
   "config.setProvider": { provider: string };
   "config.setPermissionMode": { mode: PermissionMode };
+  "config.setBackend": { backend: AgentBackend };
+  "config.setOpenCodeModel": { model: string };
   "models.list": Record<string, never>;
+  "opencode.status": Record<string, never>;
+  "opencode.refresh": { directory?: string };
+  "opencode.models": { directory?: string };
   "usage.get": { sessionId?: string };
   "session.search": { query: string };
   "session.branch": { sessionId: string; messageId?: string };
   "session.export": { sessionId: string; format: SessionExportFormat };
+  "session.setOpenCodeModel": { sessionId: string; model: string };
   "files.list": { sessionId: string; path?: string };
   "files.read": { sessionId: string; path: string };
   "git.status": { sessionId: string };
@@ -349,6 +376,8 @@ export interface CoreResultMap {
     secretKey: string;
     requiresApiKey: boolean;
     permissionMode: PermissionMode;
+    agentBackend: AgentBackend;
+    opencodeModel: string;
   };
   "config.setModel": { ok: true; model: string };
   "config.setProvider": {
@@ -359,11 +388,17 @@ export interface CoreResultMap {
     requiresApiKey: boolean;
   };
   "config.setPermissionMode": { ok: true; mode: PermissionMode };
+  "config.setBackend": { ok: true; backend: AgentBackend };
+  "config.setOpenCodeModel": { ok: true; model: string };
   "models.list": { models: ModelInfo[] };
+  "opencode.status": { status: OpenCodeStatus };
+  "opencode.refresh": { status: OpenCodeStatus };
+  "opencode.models": { models: ModelInfo[] };
   "usage.get": { sessions: UsageBreakdown[] };
   "session.search": { hits: SessionSearchHit[] };
   "session.branch": { session: Session };
   "session.export": { path: string };
+  "session.setOpenCodeModel": { ok: true; model: string };
   "files.list": { entries: FileEntry[] };
   "files.read": FileContent;
   "git.status": { status: GitStatus };
@@ -397,6 +432,7 @@ export interface CoreEventMap {
   "usage.updated": { sessionId: string; usage: SessionUsage };
   "secrets.missing": { key: string };
   "mcp.status": { status: McpServerStatus };
+  "opencode.status": { status: OpenCodeStatus };
   "mcp.elicitation.requested": { request: McpElicitationRequest };
   "mcp.elicitation.resolved": { requestId: string };
   "log": { level: "info" | "warn" | "error"; message: string };

@@ -9,7 +9,7 @@
   },
   "scripts": {
     "build": "pnpm build:packages && pnpm --filter @jd/desktop build",
-    "build:packages": "tsc -p packages/contracts && tsc -p packages/storage && tsc -p packages/providers && tsc -p packages/mcp && tsc -p packages/core && tsc -p servers/demo",
+    "build:packages": "tsc -p packages/contracts && tsc -p packages/storage && tsc -p packages/providers && tsc -p packages/opencode && tsc -p packages/mcp && tsc -p packages/core && tsc -p servers/demo",
     "typecheck": "pnpm build:packages && pnpm -r --parallel typecheck",
     "test": "vitest run",
     "dev": "pnpm --filter @jd/desktop dev",
