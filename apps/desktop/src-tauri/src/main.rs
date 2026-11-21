@@ -38,6 +38,16 @@ fn core_entry(app: &AppHandle) -> String {
     if let Ok(custom) = std::env::var(CORE_ENTRY_ENV) {
         return custom;
     }
+    // In dev, always use the freshly compiled workspace entry. A previous
+    // package run can leave a stale copy under target/<profile>/core, and
+    // preferring it silently runs old core code.
+    if cfg!(dev) {
+        let from_crate = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../packages/core/dist/main.js");
+        if from_crate.exists() {
+            return from_crate.to_string_lossy().into_owned();
+        }
+    }
     // Packaged layout: the core tree ships as a Tauri resource.
     if let Ok(resource_dir) = app.path().resource_dir() {
         let packaged = resource_dir.join("core").join("dist").join("main.js");
@@ -45,15 +55,12 @@ fn core_entry(app: &AppHandle) -> String {
             return packaged.to_string_lossy().into_owned();
         }
     }
-    // Dev layout: <repo>/packages/core/dist/main.js. Resolve from the
-    // crate directory captured at compile time so the process cwd
-    // (src-tauri under `tauri dev`) does not matter.
+    // Fallbacks for unusual working directories.
     let from_crate = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../packages/core/dist/main.js");
     if from_crate.exists() {
         return from_crate.to_string_lossy().into_owned();
     }
-    // Fallbacks for unusual working directories.
     for candidate in [
         "../../../packages/core/dist/main.js",
         "../packages/core/dist/main.js",
@@ -367,13 +374,26 @@ fn delete_secret(key: String) -> Result<(), String> {
 
 #[tauri::command]
 fn restart_core(app: AppHandle, state: State<'_, Arc<CoreState>>) -> Result<(), String> {
+    stop_children();
+    *state.stdin.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    spawn_core(&app, state.inner())
+}
+
+/// Ask cores to shut down so their OpenCode children can exit, then force
+/// kill anything still around. `Child::kill` alone would SIGKILL the core
+/// and leave the OpenCode server orphaned.
+fn stop_children() {
     if let Ok(mut children) = CHILDREN.lock() {
         for mut child in children.drain(..) {
+            #[cfg(unix)]
+            {
+                let pid = child.id().to_string();
+                let _ = Command::new("kill").args(["-TERM", &pid]).status();
+                std::thread::sleep(Duration::from_millis(150));
+            }
             let _ = child.kill();
         }
     }
-    *state.stdin.lock().unwrap_or_else(|e| e.into_inner()) = None;
-    spawn_core(&app, state.inner())
 }
 
 fn main() {
@@ -392,6 +412,11 @@ fn main() {
             delete_secret,
             restart_core
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running jd-harness");
+        .build(tauri::generate_context!())
+        .expect("error while building jd-harness")
+        .run(|_app, event| {
+            if let tauri::RunEvent::Exit = event {
+                stop_children();
+            }
+        });
 }
