@@ -19,6 +19,8 @@ import {
   type PermissionMode,
   type PermissionRequest,
   type OpenCodeStatus,
+  type OpenCodeLoginAttempt,
+  type OpenCodeLoginState,
   type Session,
   type SessionExportFormat,
   type SessionSearchHit,
@@ -42,7 +44,7 @@ import {
 import { buildRememberRule, PermissionEngine } from "./permissions";
 import { parseGitStatus, runGit } from "./git";
 import { EngineError, type SecretsProvider, type Tool } from "./types";
-import { errorMessage, firstLine, newId, truncate } from "./util";
+import { errorMessage, firstLine, newId, openExternalUrl, truncate } from "./util";
 import {
   closeSync,
   openSync,
@@ -473,6 +475,41 @@ export class Engine {
     return { models: await host.models(directory) };
   }
 
+  async startOpenCodeLogin(directory?: string): Promise<{ attempt: OpenCodeLoginAttempt }> {
+    const host = this.requireOpenCode();
+    const attempt = await host.startLogin(directory);
+    openExternalUrl(attempt.url);
+    return { attempt };
+  }
+
+  async openCodeLoginStatus(params: {
+    attemptId: string;
+    directory?: string;
+  }): Promise<{ state: OpenCodeLoginState }> {
+    const host = this.requireOpenCode();
+    const result = await host.loginStatus(params.attemptId, params.directory);
+    return { state: { status: result.status, message: result.message } };
+  }
+
+  async completeOpenCodeLogin(params: {
+    attemptId: string;
+    code?: string;
+    directory?: string;
+  }): Promise<{ ok: true }> {
+    const host = this.requireOpenCode();
+    await host.completeLogin(params.attemptId, params.code, params.directory);
+    return { ok: true };
+  }
+
+  async cancelOpenCodeLogin(params: {
+    attemptId: string;
+    directory?: string;
+  }): Promise<{ ok: true }> {
+    const host = this.requireOpenCode();
+    await host.cancelLogin(params.attemptId, params.directory);
+    return { ok: true };
+  }
+
   private requireOpenCode(): OpenCodeHost {
     if (!this.deps.opencode) {
       throw new EngineError("opencode_unavailable", "OpenCode host is not configured");
@@ -843,6 +880,16 @@ export class Engine {
     try {
       if (!host) {
         throw new EngineError("opencode_unavailable", "OpenCode host is not configured");
+      }
+      let openCodeStatus = host.status();
+      if (!openCodeStatus.authenticated) {
+        openCodeStatus = await host.refresh(session.workdir);
+      }
+      if (!openCodeStatus.authenticated) {
+        throw new EngineError(
+          "opencode_login_required",
+          "OpenCode is not signed in. Open Settings → Connections → OpenCode → Sign in, or run `opencode auth login` in a terminal and refresh.",
+        );
       }
 
       const userMessage: Message = {
@@ -1702,6 +1749,20 @@ export async function dispatchCommand(
     case "opencode.models":
       return engine.listOpenCodeModels(
         typeof p["directory"] === "string" ? p["directory"] : undefined,
+      );
+    case "opencode.login.start":
+      return engine.startOpenCodeLogin(
+        typeof p["directory"] === "string" ? p["directory"] : undefined,
+      );
+    case "opencode.login.status":
+      return engine.openCodeLoginStatus(p as unknown as CoreRequestMap["opencode.login.status"]);
+    case "opencode.login.complete":
+      return engine.completeOpenCodeLogin(
+        p as unknown as CoreRequestMap["opencode.login.complete"],
+      );
+    case "opencode.login.cancel":
+      return engine.cancelOpenCodeLogin(
+        p as unknown as CoreRequestMap["opencode.login.cancel"],
       );
     case "models.list":
       return engine.listModels();

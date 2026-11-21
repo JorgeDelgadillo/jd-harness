@@ -249,16 +249,18 @@ OpenCode.
 Requirements:
 
 - OpenCode 2.0.18+ (`opencode --version`).
-- Logged in with your own account:
-  ```bash
-  opencode auth login
-  # choose OpenCode Go / Console (or any provider you are entitled to use)
-  ```
+- Signed in with your own account. You can use the in-app flow
+  (**Settings → Connections → OpenCode → Sign in to OpenCode**) or run
+  `opencode auth login` in a terminal and choose OpenCode Go / Console
+  (or any provider you are entitled to use).
 
 Setup:
 
-1. Open **Settings → Connections → OpenCode → Refresh OpenCode**.
-2. Confirm the version, “signed in”, and model count.
+1. Open **Settings → Connections → OpenCode**.
+   - If it says “not signed in”, click **Sign in to OpenCode**: the app
+     opens the OpenCode device-login page and shows the code to enter.
+   - Otherwise click **Refresh OpenCode** and confirm the version,
+     “signed in”, and model count.
 3. In the bottom bar, set **Agent → OpenCode** (this is the default for
    new sessions).
 4. Click **+** to create a session. The model picker lists the models
@@ -266,11 +268,13 @@ Setup:
 5. Send a prompt. Text, tool calls, permissions, and usage stream into
    the same chat UI. The transcript is mirrored into SQLite for search,
    export, and the git/file panels.
-
 Notes:
 
 - Existing sessions keep the backend they were created with; switch by
   creating a new session.
+- If OpenCode is not signed in, the first turn is blocked with a clear
+  message; use **Sign in to OpenCode** in Settings (device OAuth: URL +
+  code) or the CLI, then refresh.
 - OpenCode owns its own tools and permission policy. jd-harness forwards
   allow/deny to OpenCode (`once` / `always` / `reject`); the global
   auto-approve mode replies automatically.

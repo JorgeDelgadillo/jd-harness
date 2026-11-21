@@ -1,4 +1,4 @@
-import type { ModelInfo } from "@jd/contracts";
+import type { ModelInfo, OpenCodeLoginAttempt } from "@jd/contracts";
 
 /** Raw v2 model shape (subset we depend on). */
 export interface OpenCodeModel {
@@ -30,6 +30,21 @@ export interface OpenCodeSession {
   id: string;
   title?: string;
 }
+
+export interface OpenCodeIntegrationMethod {
+  id?: string;
+  type: string;
+  label?: string;
+  form?: Array<{ key: string; default?: unknown; hidden?: boolean }>;
+}
+
+export interface OpenCodeIntegration {
+  id: string;
+  name: string;
+  methods: OpenCodeIntegrationMethod[];
+}
+
+export type { OpenCodeLoginAttempt };
 
 /**
  * Minimal OpenCode client surface the host uses. The real `@opencode/client`
@@ -73,6 +88,46 @@ export interface OpenCodeClientLike {
       requestID: string;
       decision: "once" | "always" | "reject";
     }): Promise<void>;
+  };
+  integration: {
+    list(input: { location: { directory: string } }): Promise<{ data: OpenCodeIntegration[] }>;
+    oauth: {
+      connect(input: {
+        integrationID: string;
+        methodID: string;
+        location: { directory: string };
+        answer?: Record<string, string | number | boolean | string[]>;
+      }): Promise<{
+        data: {
+          attemptID: string;
+          url: string;
+          instructions: string;
+          mode: "auto" | "code";
+          paste?: true;
+        };
+      }>;
+      status(input: {
+        integrationID: string;
+        attemptID: string;
+        location: { directory: string };
+      }): Promise<{
+        data: {
+          status: "pending" | "complete" | "failed" | "expired";
+          message?: string;
+        };
+      }>;
+      complete(input: {
+        integrationID: string;
+        attemptID: string;
+        location: { directory: string };
+        code?: string;
+      }): Promise<void>;
+      cancel(input: {
+        integrationID: string;
+        attemptID: string;
+        location: { directory: string };
+      }): Promise<void>;
+    };
   };
   event: {
     subscribe(): AsyncIterable<OpenCodeRawEvent>;

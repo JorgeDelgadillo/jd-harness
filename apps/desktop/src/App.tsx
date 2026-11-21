@@ -28,6 +28,7 @@ function handleCoreEvent(
   event: CoreEvent,
   activeId: string | null,
   dispatch: React.Dispatch<Action>,
+  onError: (message: string) => void,
 ): void {
   switch (event.event) {
     case "session.created": {
@@ -111,7 +112,10 @@ function handleCoreEvent(
       break;
     case "log": {
       const params = event.params as CoreEventMap["log"];
-      if (params.level === "error") console.error("[core]", params.message);
+      if (params.level === "error") {
+        console.error("[core]", params.message);
+        onError(params.message);
+      }
       break;
     }
   }
@@ -131,10 +135,16 @@ export function App() {
   const [showUsage, setShowUsage] = useState(false);
   const [usageBreakdown, setUsageBreakdown] = useState<UsageBreakdown[]>([]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = state.activeId;
   const activeSession = state.sessions.find((session) => session.id === state.activeId) ?? null;
   const activeBackend = activeSession?.backend ?? state.agentBackend;
+
+  const showError = useCallback((message: string) => {
+    setErrorMessage(message);
+    window.setTimeout(() => setErrorMessage(null), 10_000);
+  }, []);
 
   useEffect(() => {
     localStorage.setItem("jd.sidebarWidth", String(sidebarWidth));
@@ -168,7 +178,7 @@ export function App() {
           dispatch({ type: "core.died" });
           return;
         }
-        handleCoreEvent(event, activeIdRef.current, dispatch);
+        handleCoreEvent(event, activeIdRef.current, dispatch, showError);
       });
       if (disposed) {
         unlisten();
@@ -251,7 +261,7 @@ export function App() {
       disposed = true;
       unlisten?.();
     };
-  }, [activate]);
+  }, [activate, showError]);
 
   const createSession = useCallback(async () => {
     const session = await coreCall("session.create", {});
@@ -593,6 +603,7 @@ export function App() {
           activeId={state.activeId}
           coreDied={state.coreDied}
           statusMessage={statusMessage}
+          errorMessage={errorMessage}
           onSelectProvider={(provider) => void selectProvider(provider)}
           onSelectModel={(model) => void selectModel(model)}
           onSelectBackend={(backend) => void selectBackend(backend)}

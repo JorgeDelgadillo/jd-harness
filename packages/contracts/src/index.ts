@@ -109,6 +109,19 @@ export interface OpenCodeStatus {
   modelCount: number;
 }
 
+export interface OpenCodeLoginAttempt {
+  attemptId: string;
+  url: string;
+  instructions: string;
+  mode: "auto" | "code";
+  paste: boolean;
+}
+
+export interface OpenCodeLoginState {
+  status: "pending" | "complete" | "failed" | "expired";
+  message: string | null;
+}
+
 export interface UsageModelBreakdown {
   provider: string;
   model: string;
@@ -342,6 +355,10 @@ export interface CoreRequestMap {
   "opencode.status": Record<string, never>;
   "opencode.refresh": { directory?: string };
   "opencode.models": { directory?: string };
+  "opencode.login.start": { directory?: string };
+  "opencode.login.status": { attemptId: string; directory?: string };
+  "opencode.login.complete": { attemptId: string; code?: string; directory?: string };
+  "opencode.login.cancel": { attemptId: string; directory?: string };
   "usage.get": { sessionId?: string };
   "session.search": { query: string };
   "session.branch": { sessionId: string; messageId?: string };
@@ -394,6 +411,10 @@ export interface CoreResultMap {
   "opencode.status": { status: OpenCodeStatus };
   "opencode.refresh": { status: OpenCodeStatus };
   "opencode.models": { models: ModelInfo[] };
+  "opencode.login.start": { attempt: OpenCodeLoginAttempt };
+  "opencode.login.status": { state: OpenCodeLoginState };
+  "opencode.login.complete": { ok: true };
+  "opencode.login.cancel": { ok: true };
   "usage.get": { sessions: UsageBreakdown[] };
   "session.search": { hits: SessionSearchHit[] };
   "session.branch": { session: Session };

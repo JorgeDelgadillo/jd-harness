@@ -24,10 +24,15 @@
 >   real server (execution ends with `interrupted`).
 > - Mid-session model switching uses `session.switchModel` and
 >   `session.setOpenCodeModel`.
+> - In-app OpenCode device login is implemented: `integration.oauth.connect`
+>   returns a URL and code, the core opens the browser, the UI polls
+>   `integration.oauth.status`, and completion refreshes auth/models. The CLI
+>   flow remains available.
 > - Cumulative OpenCode usage is persisted in `opencode_usage_state` so
 >   restarting the app does not double-count.
-> - Remaining: external server URL/password, embedded login PTY, Claude
->   Code/Codex backends, and a reconnect soak test.
+> - Remaining: external server URL/password, embedded login PTY (the in-app
+>   device flow is done), Claude Code/Codex backends, and a reconnect soak
+>   test.
 >
 > **Why this document exists:** the owner wants a T3 Code–style integration
 > where jd-harness uses the agents and subscriptions already signed in on the

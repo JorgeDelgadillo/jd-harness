@@ -3,7 +3,11 @@ import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
 import path from "node:path";
-import type { ModelInfo, OpenCodeStatus } from "@jd/contracts";
+import type {
+  ModelInfo,
+  OpenCodeLoginAttempt,
+  OpenCodeStatus,
+} from "@jd/contracts";
 import { mapOpenCodeEvent } from "./events";
 import {
   parseModelId,
@@ -62,6 +66,7 @@ export class OpenCodeHost {
   private readonly statusListeners = new Set<(status: OpenCodeStatus) => void>();
   private readonly modelCache = new Map<string, ModelInfo[]>();
   private readonly inboxBySession = new Map<string, string>();
+  private readonly loginAttempts = new Map<string, string>();
 
   constructor(options: OpenCodeHostOptions = {}) {
     this.options = options;
@@ -225,6 +230,106 @@ export class OpenCodeHost {
       return true;
     } catch {
       return false;
+    }
+  }
+
+  async startLogin(directory = this.defaultDirectory()): Promise<OpenCodeLoginAttempt> {
+    await this.ensureStarted();
+    const client = this.requireClient();
+    const location = { directory };
+    const integrations = await client.integration.list({ location });
+    const integration =
+      integrations.data.find((entry) => entry.id === "opencode") ??
+      integrations.data.find((entry) => /opencode console/i.test(entry.name));
+    if (!integration) {
+      throw new Error("OpenCode Console integration was not found");
+    }
+    const method = integration.methods.find(
+      (entry) => entry.type === "oauth" && typeof entry.id === "string",
+    );
+    if (!method?.id) {
+      throw new Error("OpenCode did not expose an interactive OAuth login method");
+    }
+
+    const answer: Record<string, string | number | boolean | string[]> = {};
+    for (const field of method.form ?? []) {
+      const value = field.default;
+      if (
+        typeof value === "string" ||
+        typeof value === "number" ||
+        typeof value === "boolean"
+      ) {
+        answer[field.key] = value;
+      } else if (Array.isArray(value) && value.every((item) => typeof item === "string")) {
+        answer[field.key] = value;
+      }
+    }
+
+    const result = await client.integration.oauth.connect({
+      integrationID: integration.id,
+      methodID: method.id,
+      location,
+      ...(Object.keys(answer).length > 0 ? { answer } : {}),
+    });
+    this.loginAttempts.set(result.data.attemptID, integration.id);
+    return {
+      attemptId: result.data.attemptID,
+      url: result.data.url,
+      instructions: result.data.instructions,
+      mode: result.data.mode,
+      paste: result.data.paste === true,
+    };
+  }
+
+  async loginStatus(
+    attemptId: string,
+    directory = this.defaultDirectory(),
+  ): Promise<{ status: "pending" | "complete" | "failed" | "expired"; message: string | null }> {
+    const client = this.requireClient();
+    const integrationID = this.loginAttempts.get(attemptId) ?? "opencode";
+    const result = await client.integration.oauth.status({
+      integrationID,
+      attemptID: attemptId,
+      location: { directory },
+    });
+    return {
+      status: result.data.status,
+      message:
+        result.data.status === "failed"
+          ? (result.data.message ?? "OpenCode login failed")
+          : null,
+    };
+  }
+
+  async completeLogin(
+    attemptId: string,
+    code: string | undefined,
+    directory = this.defaultDirectory(),
+  ): Promise<void> {
+    const client = this.requireClient();
+    const integrationID = this.loginAttempts.get(attemptId) ?? "opencode";
+    await client.integration.oauth.complete({
+      integrationID,
+      attemptID: attemptId,
+      location: { directory },
+      ...(code !== undefined && code.length > 0 ? { code } : {}),
+    });
+  }
+
+  async cancelLogin(
+    attemptId: string,
+    directory = this.defaultDirectory(),
+  ): Promise<void> {
+    const client = this.requireClient();
+    const integrationID = this.loginAttempts.get(attemptId) ?? "opencode";
+    try {
+      await client.integration.oauth.cancel({
+        integrationID,
+        attemptID: attemptId,
+        location: { directory },
+      });
+    } finally {
+      this.loginAttempts.delete(attemptId);
     }
   }
 

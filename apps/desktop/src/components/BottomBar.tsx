@@ -26,6 +26,7 @@ interface Props {
   activeId: string | null;
   coreDied: boolean;
   statusMessage: string | null;
+  errorMessage: string | null;
   onSelectProvider: (provider: string) => void;
   onSelectModel: (model: string) => void;
   onSelectBackend: (backend: AgentBackend) => void;
@@ -54,6 +55,7 @@ export function BottomBar({
   activeId,
   coreDied,
   statusMessage,
+  errorMessage,
   onSelectProvider,
   onSelectModel,
   onSelectBackend,
@@ -120,18 +122,26 @@ export function BottomBar({
           />
           <span
             className={`rounded px-1.5 py-0.5 text-[10px] ${
-              opencodeStatus?.running
+              opencodeStatus?.running && opencodeStatus.authenticated
                 ? "bg-emerald-900/50 text-emerald-300"
-                : "bg-neutral-800 text-neutral-500"
+                : opencodeStatus?.running
+                  ? "bg-amber-900/50 text-amber-300"
+                  : "bg-neutral-800 text-neutral-500"
             }`}
             title={
               opencodeStatus?.error ??
               (opencodeStatus?.running
-                ? `OpenCode ${opencodeStatus.version ?? ""}`
+                ? opencodeStatus.authenticated
+                  ? `OpenCode ${opencodeStatus.version ?? ""}`
+                  : "OpenCode is running but not signed in"
                 : "OpenCode server is not running")
             }
           >
-            {opencodeStatus?.running ? "OpenCode" : "OpenCode offline"}
+            {opencodeStatus?.running
+              ? opencodeStatus.authenticated
+                ? "OpenCode"
+                : "OpenCode · login"
+              : "OpenCode offline"}
           </span>
         </>
       )}
@@ -175,6 +185,11 @@ export function BottomBar({
       {statusMessage && (
         <span className="max-w-[24rem] truncate text-emerald-400" title={statusMessage}>
           {statusMessage}
+        </span>
+      )}
+      {errorMessage && (
+        <span className="max-w-[28rem] truncate text-red-400" title={errorMessage}>
+          {errorMessage}
         </span>
       )}
 
