@@ -12,6 +12,9 @@
     "build:packages": "tsc -p packages/contracts && tsc -p packages/storage && tsc -p packages/providers && tsc -p packages/opencode && tsc -p packages/mcp && tsc -p packages/core && tsc -p servers/demo",
     "typecheck": "pnpm build:packages && pnpm -r --parallel typecheck",
     "test": "vitest run",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "version:check": "node scripts/check-versions.mjs",
     "dev": "pnpm --filter @jd/desktop dev",
     "desktop": "pnpm build:packages && pnpm --filter @jd/desktop tauri dev",
     "desktop:no-dmabuf": "WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm desktop",
@@ -21,6 +24,7 @@
   },
   "devDependencies": {
     "@types/node": "26.6.6",
+    "prettier": "3.6.2",
     "typescript": "^5.8.0",
     "vitest": "^5.1.0"
   }
