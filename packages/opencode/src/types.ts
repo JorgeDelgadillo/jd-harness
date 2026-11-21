@@ -144,12 +144,28 @@ export interface OpenCodeRawEvent {
 
 export type OpenCodeEvent =
   | { type: "text"; sessionId: string; messageId: string; delta: string }
+  | { type: "reasoning-start"; sessionId: string; messageId: string }
+  | { type: "reasoning"; sessionId: string; messageId: string; delta: string }
   | {
       type: "tool-start";
       sessionId: string;
       messageId: string;
       callId: string;
       name: string;
+    }
+  | {
+      type: "tool-input";
+      sessionId: string;
+      messageId: string;
+      callId: string;
+      delta: string;
+    }
+  | {
+      type: "tool-input-end";
+      sessionId: string;
+      messageId: string;
+      callId: string;
+      text: string;
     }
   | {
       type: "tool-call";
@@ -180,6 +196,13 @@ export type OpenCodeEvent =
       cost: number;
       inputTokens: number;
       outputTokens: number;
+    }
+  | {
+      type: "status";
+      sessionId: string;
+      status: "thinking" | "busy" | "retry";
+      message: string | null;
+      attempt: number | null;
     }
   | { type: "idle"; sessionId: string }
   | {

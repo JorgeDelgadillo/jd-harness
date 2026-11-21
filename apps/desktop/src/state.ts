@@ -13,12 +13,14 @@ import type {
   ToolCallBlock,
   ToolCallInfo,
   ToolResultBlock,
+  TurnStatusInfo,
 } from "@jd/contracts";
 
 export interface StreamingState {
   sessionId: string;
   messageId: string;
   text: string;
+  reasoning: string;
 }
 
 export interface AppState {
@@ -27,6 +29,7 @@ export interface AppState {
   messages: Message[];
   calls: ToolCallInfo[];
   streaming: StreamingState | null;
+  turnStatus: TurnStatusInfo | null;
   permission: PermissionRequest | null;
   needsApiKey: boolean;
   provider: string;
@@ -52,6 +55,7 @@ export const initialState: AppState = {
   messages: [],
   calls: [],
   streaming: null,
+  turnStatus: null,
   permission: null,
   needsApiKey: false,
   provider: "",
@@ -78,7 +82,9 @@ export type Action =
   | { type: "session.deleted"; sessionId: string }
   | { type: "session.activated"; sessionId: string; messages: Message[]; usage: SessionUsage }
   | { type: "message.delta"; sessionId: string; messageId: string; delta: string }
+  | { type: "message.reasoning.delta"; sessionId: string; messageId: string; delta: string }
   | { type: "message.completed"; sessionId: string; message: Message }
+  | { type: "turn.status"; sessionId: string; status: TurnStatusInfo }
   | { type: "toolcall.updated"; call: ToolCallInfo }
   | { type: "permission.requested"; request: PermissionRequest }
   | { type: "permission.resolved"; requestId: string }
@@ -168,7 +174,14 @@ export function reducer(state: AppState, action: Action): AppState {
         ...state,
         sessions: state.sessions.filter((s) => s.id !== action.sessionId),
         ...(isActive
-          ? { activeId: null, messages: [], calls: [], streaming: null, usage: null }
+          ? {
+              activeId: null,
+              messages: [],
+              calls: [],
+              streaming: null,
+              turnStatus: null,
+              usage: null,
+            }
           : {}),
       };
     }
@@ -180,6 +193,7 @@ export function reducer(state: AppState, action: Action): AppState {
         messages: action.messages,
         calls: rebuildCalls(action.messages),
         streaming: null,
+        turnStatus: null,
         permission: null,
         usage: {
           inputTokens: action.usage.inputTokens,
@@ -190,14 +204,37 @@ export function reducer(state: AppState, action: Action): AppState {
     case "message.delta": {
       if (action.sessionId !== state.activeId) return state;
       const current = state.streaming;
-      const text =
-        current && current.messageId === action.messageId
-          ? current.text + action.delta
-          : action.delta;
+      const sameMessage = current !== null && current.messageId === action.messageId;
+      const text = sameMessage ? current.text + action.delta : action.delta;
       return {
         ...state,
-        streaming: { sessionId: action.sessionId, messageId: action.messageId, text },
+        streaming: {
+          sessionId: action.sessionId,
+          messageId: action.messageId,
+          text,
+          reasoning: sameMessage ? current.reasoning : "",
+        },
       };
+    }
+
+    case "message.reasoning.delta": {
+      if (action.sessionId !== state.activeId) return state;
+      const current = state.streaming;
+      const sameMessage = current !== null && current.messageId === action.messageId;
+      return {
+        ...state,
+        streaming: {
+          sessionId: action.sessionId,
+          messageId: action.messageId,
+          text: sameMessage ? current.text : "",
+          reasoning: sameMessage ? current.reasoning + action.delta : action.delta,
+        },
+      };
+    }
+
+    case "turn.status": {
+      if (action.sessionId !== state.activeId) return state;
+      return { ...state, turnStatus: action.status };
     }
 
     case "message.completed": {
@@ -227,10 +264,10 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, permission: null };
 
     case "turn.started":
-      return { ...state, turnActive: true };
+      return { ...state, turnActive: true, streaming: null, turnStatus: null };
 
     case "turn.ended":
-      return { ...state, turnActive: false, streaming: null };
+      return { ...state, turnActive: false, streaming: null, turnStatus: null };
 
     case "usage.updated":
       return {

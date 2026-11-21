@@ -268,9 +268,13 @@ Setup:
 4. The model picker lists the models reported by OpenCode
    (e.g. `opencode-go/qwen4-max`). Changing it switches the active
    OpenCode session's model.
-5. Send a prompt. Text, tool calls, permissions, and usage stream into
-   the same chat UI. The transcript is mirrored into SQLite for search,
-   export, and the git/file panels.
+5. Send a prompt. Text, **thinking/reasoning**, tool calls with live
+   input previews, permissions, and usage stream into the same chat UI.
+   During a turn the chat shows a live activity panel (Thinking, running
+   tools, retries); completed calls stay visible until the turn is
+   persisted, then collapse into the usual per-turn tool line. The
+   transcript is mirrored into SQLite for search, export, and the
+   git/file panels.
 Notes:
 
 - The bottom-bar agent selector reflects the **active session**. The

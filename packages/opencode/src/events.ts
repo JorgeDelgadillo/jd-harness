@@ -15,6 +15,30 @@ export function mapOpenCodeEvent(event: OpenCodeRawEvent): OpenCodeEvent | null 
         delta: String(data["delta"] ?? ""),
       };
 
+    case "session.reasoning.started":
+      return {
+        type: "reasoning-start",
+        sessionId,
+        messageId: String(data["assistantMessageID"] ?? ""),
+      };
+
+    case "session.reasoning.delta":
+      return {
+        type: "reasoning",
+        sessionId,
+        messageId: String(data["assistantMessageID"] ?? ""),
+        delta: String(data["delta"] ?? ""),
+      };
+
+    case "session.step.started":
+      return {
+        type: "status",
+        sessionId,
+        status: "thinking",
+        message: null,
+        attempt: null,
+      };
+
     case "session.tool.input.started":
       return {
         type: "tool-start",
@@ -22,6 +46,24 @@ export function mapOpenCodeEvent(event: OpenCodeRawEvent): OpenCodeEvent | null 
         messageId: String(data["assistantMessageID"] ?? ""),
         callId: String(data["id"] ?? ""),
         name: String(data["name"] ?? "tool"),
+      };
+
+    case "session.tool.input.delta":
+      return {
+        type: "tool-input",
+        sessionId,
+        messageId: String(data["assistantMessageID"] ?? ""),
+        callId: String(data["id"] ?? ""),
+        delta: String(data["delta"] ?? ""),
+      };
+
+    case "session.tool.input.ended":
+      return {
+        type: "tool-input-end",
+        sessionId,
+        messageId: String(data["assistantMessageID"] ?? ""),
+        callId: String(data["id"] ?? ""),
+        text: String(data["text"] ?? ""),
       };
 
     case "session.tool.called":
@@ -75,6 +117,46 @@ export function mapOpenCodeEvent(event: OpenCodeRawEvent): OpenCodeEvent | null 
         cost: Number(data["cost"] ?? 0),
         inputTokens: Number(data["tokens"]?.input ?? 0),
         outputTokens: Number(data["tokens"]?.output ?? 0),
+      };
+
+    case "session.status": {
+      const status = data["status"];
+      if (!status || typeof status !== "object") return null;
+      const record = status as Record<string, unknown>;
+      if (record["type"] === "retry") {
+        const action = record["action"] as Record<string, unknown> | undefined;
+        return {
+          type: "status",
+          sessionId,
+          status: "retry",
+          message:
+            typeof action?.["message"] === "string"
+              ? action["message"]
+              : typeof record["message"] === "string"
+                ? record["message"]
+                : null,
+          attempt: typeof record["attempt"] === "number" ? record["attempt"] : null,
+        };
+      }
+      if (record["type"] === "busy") {
+        return {
+          type: "status",
+          sessionId,
+          status: "busy",
+          message: null,
+          attempt: null,
+        };
+      }
+      return null;
+    }
+
+    case "session.retry.scheduled":
+      return {
+        type: "status",
+        sessionId,
+        status: "retry",
+        message: errorText(data["error"]) || "Retrying the request",
+        attempt: typeof data["attempt"] === "number" ? data["attempt"] : null,
       };
 
     case "session.idle":

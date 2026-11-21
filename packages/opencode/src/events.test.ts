@@ -130,7 +130,122 @@ describe("mapOpenCodeEvent", () => {
       }),
     ).toMatchObject({ type: "done", error: "boom" });
     expect(
-      mapOpenCodeEvent({ type: "session.reasoning.delta", data: { ...base } }),
+      mapOpenCodeEvent({
+        type: "session.tool.input.delta",
+        data: { ...base, id: "call_1", delta: "{\"comm" },
+      }),
+    ).toEqual({
+      type: "tool-input",
+      sessionId: "ses_1",
+      messageId: "msg_1",
+      callId: "call_1",
+      delta: "{\"comm",
+    });
+
+    expect(
+      mapOpenCodeEvent({
+        type: "session.tool.input.ended",
+        data: { ...base, id: "call_1", text: "{\"command\":\"ls\"}" },
+      }),
+    ).toEqual({
+      type: "tool-input-end",
+      sessionId: "ses_1",
+      messageId: "msg_1",
+      callId: "call_1",
+      text: "{\"command\":\"ls\"}",
+    });
+
+    expect(
+      mapOpenCodeEvent({
+        type: "session.reasoning.started",
+        data: { ...base, ordinal: 0 },
+      }),
+    ).toEqual({
+      type: "reasoning-start",
+      sessionId: "ses_1",
+      messageId: "msg_1",
+    });
+
+    expect(
+      mapOpenCodeEvent({
+        type: "session.reasoning.delta",
+        data: { ...base, delta: "Let me think." },
+      }),
+    ).toEqual({
+      type: "reasoning",
+      sessionId: "ses_1",
+      messageId: "msg_1",
+      delta: "Let me think.",
+    });
+
+    expect(
+      mapOpenCodeEvent({
+        type: "session.step.started",
+        data: { ...base, started: 0 },
+      }),
+    ).toEqual({
+      type: "status",
+      sessionId: "ses_1",
+      status: "thinking",
+      message: null,
+      attempt: null,
+    });
+  });
+
+  it("maps retry and busy status", () => {
+    expect(
+      mapOpenCodeEvent({
+        type: "session.status",
+        data: {
+          sessionID: "ses_1",
+          status: {
+            type: "retry",
+            attempt: 2,
+            message: "rate limited",
+            next: 0,
+            action: { message: "Provider is busy" },
+          },
+        },
+      }),
+    ).toEqual({
+      type: "status",
+      sessionId: "ses_1",
+      status: "retry",
+      message: "Provider is busy",
+      attempt: 2,
+    });
+
+    expect(
+      mapOpenCodeEvent({
+        type: "session.status",
+        data: { sessionID: "ses_1", status: { type: "busy" } },
+      }),
+    ).toEqual({
+      type: "status",
+      sessionId: "ses_1",
+      status: "busy",
+      message: null,
+      attempt: null,
+    });
+
+    expect(
+      mapOpenCodeEvent({
+        type: "session.retry.scheduled",
+        data: { ...base, attempt: 1, at: 0, error: { message: "quota" } },
+      }),
+    ).toEqual({
+      type: "status",
+      sessionId: "ses_1",
+      status: "retry",
+      message: "quota",
+      attempt: 1,
+    });
+
+    expect(
+      mapOpenCodeEvent({
+        type: "session.status",
+        data: { sessionID: "ses_1", status: { type: "idle" } },
+      }),
     ).toBeNull();
   });
 });

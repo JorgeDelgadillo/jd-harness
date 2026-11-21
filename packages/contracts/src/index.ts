@@ -76,6 +76,15 @@ export interface ToolCallInfo {
   result: string | null;
   isError: boolean;
   durationMs: number | null;
+  /** Live one-line preview while the tool input or command is streaming. */
+  detail?: string | null;
+}
+
+/** Live turn phase reported by external agents (OpenCode). */
+export interface TurnStatusInfo {
+  status: "thinking" | "busy" | "retry";
+  message: string | null;
+  attempt: number | null;
 }
 
 /** A model a provider can route to (for the UI picker). */
@@ -461,6 +470,8 @@ export interface CoreEventMap {
   "session.history": { sessionId: string; messages: Message[] };
   "message.completed": { sessionId: string; message: Message };
   "message.delta": { sessionId: string; messageId: string; delta: string };
+  "message.reasoning.delta": { sessionId: string; messageId: string; delta: string };
+  "turn.status": { sessionId: string; status: TurnStatusInfo };
   "toolcall.updated": { call: ToolCallInfo };
   "permission.requested": { request: PermissionRequest };
   "permission.resolved": { requestId: string; decision: PermissionEffect };

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { Message, ToolCallInfo } from "@jd/contracts";
+import type { Message, ToolCallInfo, TurnStatusInfo } from "@jd/contracts";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
@@ -11,6 +11,8 @@ interface Props {
   messages: Message[];
   calls: ToolCallInfo[];
   streaming: StreamingState | null;
+  turnActive: boolean;
+  turnStatus: TurnStatusInfo | null;
   canBranch: boolean;
   onBranch: (messageId: string) => void;
 }
@@ -56,17 +58,29 @@ function hasText(message: Message): boolean {
   return message.content.some((block) => block.type === "text");
 }
 
-export function Chat({ messages, calls, streaming, canBranch, onBranch }: Props) {
+export function Chat({
+  messages,
+  calls,
+  streaming,
+  turnActive,
+  turnStatus,
+  canBranch,
+  onBranch,
+}: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const activeCalls = calls.filter(
-    (call) => call.state === "running" || call.state === "pending",
-  );
   const turns = buildTurns(messages, calls);
+  const persistedCalls = new Set<string>();
+  for (const message of messages) {
+    for (const block of message.content) {
+      if (block.type === "tool_call") persistedCalls.add(block.callId);
+    }
+  }
+  const liveCalls = calls.filter((call) => !persistedCalls.has(call.callId));
 
   useEffect(() => {
     const node = scrollRef.current;
     if (node) node.scrollTop = node.scrollHeight;
-  }, [messages, calls, streaming?.text]);
+  }, [messages, calls, streaming?.text, streaming?.reasoning, turnStatus, turnActive]);
 
   return (
     <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-6">
@@ -105,15 +119,22 @@ export function Chat({ messages, calls, streaming, canBranch, onBranch }: Props)
           );
         })}
 
-        {streaming && (
+        {turnActive && (
+          <ToolActivity
+            calls={liveCalls}
+            reasoning={streaming?.reasoning ?? ""}
+            status={turnStatus}
+            hasText={(streaming?.text.length ?? 0) > 0}
+          />
+        )}
+
+        {streaming && streaming.text.length > 0 && (
           <div className="flex justify-start">
             <div className="max-w-[85%] rounded-lg bg-neutral-800/70 px-4 py-2">
-              <Markdown text={streaming.text || "…"} />
+              <Markdown text={streaming.text} />
             </div>
           </div>
         )}
-
-        {activeCalls.length > 0 && <ToolActivity calls={activeCalls} />}
       </div>
     </div>
   );

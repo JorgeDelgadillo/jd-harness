@@ -16,6 +16,11 @@
 > - Text, tool calls, permissions, usage, abort, and transcript mirroring
 >   work through the real OpenCode 2.2.2 + OpenCode Go API. Verified with
 >   `opencode-go/hy4-flash-free`: text stream, shell tool call, and usage.
+> - Live progress is richer: `session.reasoning.*` streams into a Thinking
+>   block, `session.tool.input.*` feeds a one-line input preview, completed
+>   calls remain in the turn activity list (with duration), and
+>   `session.status`/`session.step.started` drive Thinking/retry states.
+>   Verified with `opencode-go/deepseek-v4.1-flash` (reasoning + shell).
 > - Completion is driven by `session.execution.succeeded/failed/interrupted`
 >   (the server did not emit `session.idle` in headless prompts); `idle` is a
 >   fallback with a short timer.
@@ -432,12 +437,13 @@ Event mapping (v2 event names from `@opencode/client`):
 | --- | --- |
 | `session.text.delta` | Accumulate `data.delta`; emit `message.delta` with our assistant message ID. |
 | `session.text.started` / `session.text.ended` | Optional: track message boundaries; no UI event needed. |
-| `session.reasoning.delta` | Optional: ignore in v1, or show as muted text later. |
-| `session.tool.input.started` | Record `data.id → data.name` for the turn. Emit a pending/running tool call placeholder. |
-| `session.tool.input.delta` / `ended` | Optional: progress/partial input; v1 can ignore. |
-| `session.tool.called` | Use the name map plus `data.input`; emit `toolcall.updated` with state `running`. `data.executed` tells whether OpenCode executed it. |
-| `session.tool.success` | Join `data.content` text blocks; emit `toolcall.updated` with `done` and the result; keep the tool result for the mirrored transcript. |
+| `session.reasoning.started/delta` | Emit `message.reasoning.delta`; the UI shows a live Thinking block (separated per step). |
+| `session.tool.input.started` | Record `data.id → data.name` for the turn. Emit a running tool call placeholder. |
+| `session.tool.input.delta` / `ended` | Accumulate the partial JSON input; emit `toolcall.updated` with a live `detail` preview (command/path/pattern). |
+| `session.tool.called` | Use the name map plus `data.input`; emit `toolcall.updated` with state `running` and the parsed input. `data.executed` tells whether OpenCode executed it. |
+| `session.tool.success` | Join `data.content` text blocks; emit `toolcall.updated` with `done`, the result, and duration; keep the tool result for the mirrored transcript. |
 | `session.tool.failed` | Emit `failed` with `data.error.description` and any content. |
+| `session.tool.progress` | Optional; v2 often only carries a shell ID. The live UI uses input detail instead. |
 | `permission.asked` | Emit `permission.requested`; store the OpenCode permission ID and session ID. |
 | `permission.replied` | Emit `permission.resolved` (for UI consistency). |
 | `session.usage.updated` | Convert `data.cost` and `data.tokens` to usage; see §5.10. |
@@ -445,7 +451,8 @@ Event mapping (v2 event names from `@opencode/client`):
 | `session.execution.failed` | Emit `log` error + `turn.completed` with an error state (or a dedicated error event). |
 | `session.execution.interrupted` | Finalize as `turn.aborted`. |
 | `session.execution.started` / `succeeded` | Optional status; `idle` is the main turn boundary. |
-| `session.status` | Optional status line. |
+| `session.status` | `retry` emits `turn.status` (attempt/message) and renders in the live activity panel; `busy`/`idle` are informational. |
+| `session.step.started` | Emit `turn.status: thinking` so the UI shows a Thinking state between steps. |
 | `session.compaction.*` | Show a log/status; our own compaction does not run for OpenCode sessions. |
 | `filesystem.changed` | Ignore; OpenCode owns file changes. |
 

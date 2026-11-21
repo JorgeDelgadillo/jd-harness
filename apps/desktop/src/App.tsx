@@ -46,6 +46,16 @@ function handleCoreEvent(
       dispatch({ type: "message.delta", ...params });
       break;
     }
+    case "message.reasoning.delta": {
+      const params = event.params as CoreEventMap["message.reasoning.delta"];
+      dispatch({ type: "message.reasoning.delta", ...params });
+      break;
+    }
+    case "turn.status": {
+      const params = event.params as CoreEventMap["turn.status"];
+      dispatch({ type: "turn.status", ...params });
+      break;
+    }
     case "message.completed": {
       const params = event.params as CoreEventMap["message.completed"];
       dispatch({ type: "message.completed", ...params });
@@ -603,6 +613,8 @@ export function App() {
               messages={state.messages}
               calls={state.calls}
               streaming={state.streaming}
+              turnActive={state.turnActive}
+              turnStatus={state.turnStatus}
               canBranch={activeBackend === "native"}
               onBranch={(messageId) => void branchFromMessage(messageId)}
             />

@@ -138,6 +138,10 @@ interface OpenCodeCallState {
   state: ToolCallInfo["state"];
   result: string;
   isError: boolean;
+  detail: string | null;
+  rawInput: string;
+  startedAt: number;
+  durationMs: number | null;
 }
 
 interface OpenCodeTurnState {
@@ -146,6 +150,7 @@ interface OpenCodeTurnState {
   assistantId: string;
   turn: TurnState;
   text: string;
+  reasoning: string;
   calls: Map<string, OpenCodeCallState>;
   results: ToolResultBlock[];
   usage: Usage | null;
@@ -984,6 +989,7 @@ export class Engine {
         assistantId,
         turn,
         text: "",
+        reasoning: "",
         calls: new Map(),
         results: [],
         usage: null,
@@ -1113,42 +1119,68 @@ export class Engine {
         });
         break;
       }
-      case "tool-start": {
-        state.calls.set(event.callId, {
-          name: event.name,
-          input: {},
-          state: "running",
-          result: "",
-          isError: false,
+      case "reasoning-start": {
+        if (state.reasoning.length > 0 && !state.reasoning.endsWith("\n\n")) {
+          state.reasoning += "\n\n";
+          this.emit("message.reasoning.delta", {
+            sessionId: state.sessionId,
+            messageId: state.assistantId,
+            delta: "\n\n",
+          });
+        }
+        break;
+      }
+      case "reasoning": {
+        state.reasoning += event.delta;
+        this.emit("message.reasoning.delta", {
+          sessionId: state.sessionId,
+          messageId: state.assistantId,
+          delta: event.delta,
         });
+        break;
+      }
+      case "tool-start": {
+        const call = this.ensureOpenCodeCall(state, event.callId, event.name);
+        call.name = event.name;
+        call.state = "running";
+        call.startedAt = Date.now();
+        state.calls.set(event.callId, call);
+        this.emitOpenCodeTool(state, event.callId);
+        break;
+      }
+      case "tool-input": {
+        const call = this.ensureOpenCodeCall(state, event.callId);
+        call.rawInput += event.delta;
+        call.detail = partialToolInputDetail(call.rawInput);
+        state.calls.set(event.callId, call);
+        this.emitOpenCodeTool(state, event.callId);
+        break;
+      }
+      case "tool-input-end": {
+        const call = this.ensureOpenCodeCall(state, event.callId);
+        call.rawInput = event.text;
+        const parsed = parseToolInput(event.text);
+        if (parsed !== null) call.input = parsed;
+        call.detail = toolInputDetail(parsed ?? event.text);
+        state.calls.set(event.callId, call);
         this.emitOpenCodeTool(state, event.callId);
         break;
       }
       case "tool-call": {
-        const call = state.calls.get(event.callId) ?? {
-          name: "tool",
-          input: {},
-          state: "running" as const,
-          result: "",
-          isError: false,
-        };
+        const call = this.ensureOpenCodeCall(state, event.callId);
         call.input = event.input;
         call.state = "running";
+        call.detail = toolInputDetail(event.input);
         state.calls.set(event.callId, call);
         this.emitOpenCodeTool(state, event.callId);
         break;
       }
       case "tool-result": {
-        const call = state.calls.get(event.callId) ?? {
-          name: "tool",
-          input: {},
-          state: "running" as const,
-          result: "",
-          isError: false,
-        };
+        const call = this.ensureOpenCodeCall(state, event.callId);
         call.state = event.isError ? "failed" : "done";
         call.result = event.content;
         call.isError = event.isError;
+        call.durationMs = Date.now() - call.startedAt;
         state.calls.set(event.callId, call);
         state.results.push({
           type: "tool_result",
@@ -1157,6 +1189,17 @@ export class Engine {
           isError: event.isError,
         });
         this.emitOpenCodeTool(state, event.callId);
+        break;
+      }
+      case "status": {
+        this.emit("turn.status", {
+          sessionId: state.sessionId,
+          status: {
+            status: event.status,
+            message: event.message,
+            attempt: event.attempt,
+          },
+        });
         break;
       }
       case "permission": {
@@ -1208,6 +1251,28 @@ export class Engine {
     }
   }
 
+  private ensureOpenCodeCall(
+    state: OpenCodeTurnState,
+    callId: string,
+    name = "tool",
+  ): OpenCodeCallState {
+    const existing = state.calls.get(callId);
+    if (existing) return existing;
+    const call: OpenCodeCallState = {
+      name,
+      input: {},
+      state: "running",
+      result: "",
+      isError: false,
+      detail: null,
+      rawInput: "",
+      startedAt: Date.now(),
+      durationMs: null,
+    };
+    state.calls.set(callId, call);
+    return call;
+  }
+
   private emitOpenCodeTool(state: OpenCodeTurnState, callId: string): void {
     const call = state.calls.get(callId);
     if (!call) return;
@@ -1219,7 +1284,8 @@ export class Engine {
       state: call.state,
       result: call.result.length > 0 ? call.result : null,
       isError: call.isError,
-      durationMs: null,
+      durationMs: call.durationMs,
+      detail: call.detail,
     };
     this.emit("toolcall.updated", { call: info });
   }
@@ -1698,6 +1764,88 @@ function compactBlocks(content: ContentBlock[]): ContentBlock[] {
     }
     return block;
   });
+}
+
+const TOOL_INPUT_KEYS = [
+  "command",
+  "path",
+  "file_path",
+  "filePath",
+  "pattern",
+  "url",
+  "query",
+  "description",
+  "prompt",
+];
+
+/** Parse a fully streamed tool-input JSON text, or null when incomplete. */
+function parseToolInput(text: string): unknown | null {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return null;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One-line preview for a live tool call: the command/path/pattern when the
+ * input has a recognizable shape, otherwise a compact JSON snapshot.
+ */
+function toolInputDetail(input: unknown): string | null {
+  if (input == null) return null;
+  if (typeof input === "string") return compactLine(input);
+  if (typeof input !== "object") return compactLine(String(input));
+  if (Array.isArray(input)) {
+    const json = JSON.stringify(input);
+    return json === "[]" ? null : compactLine(json);
+  }
+  const record = input as Record<string, unknown>;
+  for (const key of TOOL_INPUT_KEYS) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim().length > 0) {
+      const text = compactLine(value);
+      return key === "command" ? `$ ${text}` : text;
+    }
+  }
+  try {
+    const json = JSON.stringify(record);
+    return json === "{}" ? null : compactLine(json);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Best-effort preview while the arguments JSON is still streaming. Extracts
+ * the first recognizable string value; hides raw `{"comm...` fragments.
+ */
+function partialToolInputDetail(raw: string): string | null {
+  const parsed = parseToolInput(raw);
+  if (parsed !== null) return toolInputDetail(parsed);
+  const match =
+    /"(command|path|file_path|filePath|pattern|url|query|description|prompt)"\s*:\s*"((?:\\.|[^"\\])*)"/.exec(
+      raw,
+    );
+  if (match) {
+    let value = match[2] ?? "";
+    try {
+      value = JSON.parse(`"${value}"`) as string;
+    } catch {
+      // Keep the raw partial value when the escapes are incomplete.
+    }
+    const text = compactLine(value);
+    return match[1] === "command" ? `$ ${text}` : text;
+  }
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) return null;
+  return trimmed.length > 0 ? compactLine(trimmed) : null;
+}
+
+function compactLine(text: string): string {
+  const oneLine = text.replace(/\s+/g, " ").trim();
+  return oneLine.length > 160 ? `${oneLine.slice(0, 157)}…` : oneLine;
 }
 
 function blocksText(content: ContentBlock[]): string {
