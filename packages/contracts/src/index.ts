@@ -97,6 +97,14 @@ export interface OpenCodeProviderStatus {
   authenticated: boolean;
 }
 
+export interface OpenCodeAccount {
+  id: string;
+  provider: string;
+  label: string;
+  method: string;
+  active: boolean;
+}
+
 export interface OpenCodeStatus {
   available: boolean;
   version: string | null;
@@ -106,6 +114,7 @@ export interface OpenCodeStatus {
   serverUrl: string | null;
   error: string | null;
   providers: OpenCodeProviderStatus[];
+  accounts: OpenCodeAccount[];
   modelCount: number;
 }
 
@@ -354,6 +363,9 @@ export interface CoreRequestMap {
   "models.list": Record<string, never>;
   "opencode.status": Record<string, never>;
   "opencode.refresh": { directory?: string };
+  "opencode.restart": { directory?: string };
+  "opencode.account.activate": { credentialId: string };
+  "opencode.account.remove": { credentialId: string };
   "opencode.models": { directory?: string };
   "opencode.login.start": { directory?: string };
   "opencode.login.status": { attemptId: string; directory?: string };
@@ -411,6 +423,9 @@ export interface CoreResultMap {
   "models.list": { models: ModelInfo[] };
   "opencode.status": { status: OpenCodeStatus };
   "opencode.refresh": { status: OpenCodeStatus };
+  "opencode.restart": { status: OpenCodeStatus };
+  "opencode.account.activate": { ok: true };
+  "opencode.account.remove": { ok: true };
   "opencode.models": { models: ModelInfo[] };
   "opencode.login.start": { attempt: OpenCodeLoginAttempt };
   "opencode.login.status": { state: OpenCodeLoginState };

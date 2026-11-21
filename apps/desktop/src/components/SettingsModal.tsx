@@ -73,6 +73,7 @@ export function SettingsModal({
   const [loginCode, setLoginCode] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [accountBusy, setAccountBusy] = useState<string | null>(null);
   const refreshRef = useRef(onRefreshOpenCode);
   refreshRef.current = onRefreshOpenCode;
 
@@ -155,6 +156,52 @@ export function SettingsModal({
       setMessage("Login URL copied.");
     } catch {
       // Clipboard may be unavailable; the URL is still visible.
+    }
+  };
+
+  const activateAccount = async (credentialId: string, label: string) => {
+    setAccountBusy(credentialId);
+    setError(null);
+    setMessage(null);
+    try {
+      await coreCall("opencode.account.activate", { credentialId });
+      setMessage(`Activated ${label}.`);
+      refreshRef.current();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setAccountBusy(null);
+    }
+  };
+
+  const removeAccount = async (credentialId: string, label: string) => {
+    if (!window.confirm(`Remove the OpenCode account "${label}"?`)) return;
+    setAccountBusy(credentialId);
+    setError(null);
+    setMessage(null);
+    try {
+      await coreCall("opencode.account.remove", { credentialId });
+      setMessage(`Removed ${label}.`);
+      refreshRef.current();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setAccountBusy(null);
+    }
+  };
+
+  const restartOpenCode = async () => {
+    setAccountBusy("restart");
+    setError(null);
+    setMessage(null);
+    try {
+      await coreCall("opencode.restart", {});
+      setMessage("OpenCode restarted; models and accounts reloaded.");
+      refreshRef.current();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setAccountBusy(null);
     }
   };
 
@@ -312,6 +359,54 @@ export function SettingsModal({
                   {opencodeStatus?.error && (
                     <p className="mt-1 text-[11px] text-red-400">{opencodeStatus.error}</p>
                   )}
+                  {opencodeStatus &&
+                    opencodeStatus.accounts.filter((account) =>
+                      account.provider.startsWith("opencode"),
+                    ).length > 0 && (
+                      <div className="mt-2 rounded border border-neutral-800 bg-neutral-950/50 p-2">
+                        <p className="text-[10px] uppercase tracking-wide text-neutral-600">
+                          Accounts
+                        </p>
+                        <div className="mt-1 flex flex-col gap-1">
+                          {opencodeStatus.accounts
+                            .filter((account) => account.provider.startsWith("opencode"))
+                            .map((account) => (
+                              <div key={account.id} className="flex items-center gap-1.5">
+                                <span className="min-w-0 flex-1 truncate text-[11px] text-neutral-300">
+                                  {account.label}
+                                </span>
+                                <span className="shrink-0 rounded bg-neutral-800 px-1.5 py-0.5 text-[9px] uppercase text-neutral-500">
+                                  {account.method === "api" ? "API key" : account.method}
+                                </span>
+                                {account.active ? (
+                                  <span className="shrink-0 rounded bg-emerald-900/60 px-1.5 py-0.5 text-[9px] uppercase text-emerald-300">
+                                    active
+                                  </span>
+                                ) : (
+                                  <button
+                                    disabled={accountBusy === account.id}
+                                    className="shrink-0 rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] text-neutral-300 hover:bg-neutral-700 disabled:opacity-40"
+                                    onClick={() => void activateAccount(account.id, account.label)}
+                                  >
+                                    Use
+                                  </button>
+                                )}
+                                <button
+                                  disabled={accountBusy === account.id}
+                                  className="shrink-0 rounded px-1.5 py-0.5 text-[10px] text-red-400/80 hover:bg-red-900/30 hover:text-red-300 disabled:opacity-40"
+                                  onClick={() => void removeAccount(account.id, account.label)}
+                                >
+                                  Remove
+                                </button>
+                              </div>
+                            ))}
+                        </div>
+                        <p className="mt-1 text-[10px] text-neutral-500">
+                          If a model fails, remove the stale API key, activate the OAuth account,
+                          then restart.
+                        </p>
+                      </div>
+                    )}
                   {opencodeStatus && opencodeStatus.available && !opencodeStatus.authenticated && (
                     <div className="mt-2 rounded border border-amber-900/40 bg-amber-950/20 p-2 text-[11px] text-amber-200/80">
                       <p>Not signed in to OpenCode.</p>
@@ -386,12 +481,22 @@ export function SettingsModal({
                       model: {opencodeModel}
                     </p>
                   )}
-                  <button
-                    className="mt-2 rounded bg-neutral-800 px-2 py-0.5 text-[11px] text-neutral-300 hover:bg-neutral-700"
-                    onClick={onRefreshOpenCode}
-                  >
-                    Refresh OpenCode
-                  </button>
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    <button
+                      className="rounded bg-neutral-800 px-2 py-0.5 text-[11px] text-neutral-300 hover:bg-neutral-700"
+                      onClick={onRefreshOpenCode}
+                    >
+                      Refresh OpenCode
+                    </button>
+                    <button
+                      disabled={accountBusy === "restart"}
+                      className="rounded px-2 py-0.5 text-[11px] text-neutral-500 hover:bg-neutral-800 hover:text-neutral-300 disabled:opacity-40"
+                      onClick={() => void restartOpenCode()}
+                      title="Restart the local server and clear its in-memory caches"
+                    >
+                      {accountBusy === "restart" ? "Restarting…" : "Restart + clear cache"}
+                    </button>
+                  </div>
                 </div>
               </div>
 

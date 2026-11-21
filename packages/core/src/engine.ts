@@ -479,6 +479,7 @@ export class Engine {
           serverUrl: null,
           error: "OpenCode host is not configured",
           providers: [],
+          accounts: [],
           modelCount: 0,
         },
       };
@@ -490,6 +491,21 @@ export class Engine {
   async refreshOpenCode(directory?: string): Promise<{ status: OpenCodeStatus }> {
     const host = this.requireOpenCode();
     return { status: await host.refresh(directory) };
+  }
+
+  async restartOpenCode(directory?: string): Promise<{ status: OpenCodeStatus }> {
+    const host = this.requireOpenCode();
+    return { status: await host.restart(directory) };
+  }
+
+  async activateOpenCodeAccount(credentialId: string): Promise<{ ok: true }> {
+    await this.requireOpenCode().activateCredential(credentialId);
+    return { ok: true };
+  }
+
+  async removeOpenCodeAccount(credentialId: string): Promise<{ ok: true }> {
+    await this.requireOpenCode().removeCredential(credentialId);
+    return { ok: true };
   }
 
   async listOpenCodeModels(directory?: string): Promise<{ models: ModelInfo[] }> {
@@ -1793,6 +1809,14 @@ export async function dispatchCommand(
       return engine.refreshOpenCode(
         typeof p["directory"] === "string" ? p["directory"] : undefined,
       );
+    case "opencode.restart":
+      return engine.restartOpenCode(
+        typeof p["directory"] === "string" ? p["directory"] : undefined,
+      );
+    case "opencode.account.activate":
+      return engine.activateOpenCodeAccount(String(p["credentialId"] ?? ""));
+    case "opencode.account.remove":
+      return engine.removeOpenCodeAccount(String(p["credentialId"] ?? ""));
     case "opencode.models":
       return engine.listOpenCodeModels(
         typeof p["directory"] === "string" ? p["directory"] : undefined,

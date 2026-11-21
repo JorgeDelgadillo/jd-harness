@@ -28,6 +28,10 @@
 >   returns a URL and code, the core opens the browser, the UI polls
 >   `integration.oauth.status`, and completion refreshes auth/models. The CLI
 >   flow remains available.
+> - Account management (activate/remove OpenCode credentials) and a local
+>   server restart (“Restart + clear cache”) are in Settings; this is the
+>   supported way to switch away from a stale API key without deleting
+>   OpenCode's data directory.
 > - Cumulative OpenCode usage is persisted in `opencode_usage_state` so
 >   restarting the app does not double-count.
 > - Remaining: external server URL/password, embedded login PTY (the in-app

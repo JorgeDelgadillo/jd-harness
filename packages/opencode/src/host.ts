@@ -53,6 +53,7 @@ export class OpenCodeHost {
     serverUrl: null,
     error: null,
     providers: [],
+    accounts: [],
     modelCount: 0,
   };
   private client: OpenCodeClientLike | null = null;
@@ -62,6 +63,7 @@ export class OpenCodeHost {
   private startPromise: Promise<void> | null = null;
   private stopped = false;
   private eventTask: Promise<void> | null = null;
+  private eventGeneration = 0;
   private readonly events = new Set<(event: OpenCodeEvent) => void>();
   private readonly statusListeners = new Set<(status: OpenCodeStatus) => void>();
   private readonly modelCache = new Map<string, ModelInfo[]>();
@@ -160,6 +162,13 @@ export class OpenCodeHost {
           id: provider.id,
           name: provider.name,
           authenticated,
+        })),
+        accounts: credentials.map((credential) => ({
+          id: credential.id,
+          provider: credential.integrationID,
+          label: credential.label,
+          method: credential.value?.type ?? "oauth",
+          active: credential.active,
         })),
         error: null,
       });
@@ -333,6 +342,19 @@ export class OpenCodeHost {
     }
   }
 
+  async activateCredential(credentialId: string): Promise<void> {
+    await this.requireClient().credential.activate({ credentialID: credentialId });
+  }
+
+  async removeCredential(credentialId: string): Promise<void> {
+    await this.requireClient().credential.remove({ credentialID: credentialId });
+  }
+
+  async restart(directory = this.defaultDirectory()): Promise<OpenCodeStatus> {
+    await this.stop();
+    return this.refresh(directory);
+  }
+
   async replyPermission(
     sessionID: string,
     requestID: string,
@@ -371,6 +393,8 @@ export class OpenCodeHost {
 
   async stop(): Promise<void> {
     this.stopped = true;
+    this.eventGeneration += 1;
+    this.eventTask = null;
     this.client = null;
     this.baseUrl = null;
     const child = this.child;
@@ -386,12 +410,15 @@ export class OpenCodeHost {
       error: null,
       authenticated: false,
       providers: [],
+      accounts: [],
     });
   }
 
   /** Synchronous best-effort teardown for process exit handlers. */
   stopNow(): void {
     this.stopped = true;
+    this.eventGeneration += 1;
+    this.eventTask = null;
     this.client = null;
     this.baseUrl = null;
     this.child?.kill("SIGTERM");
@@ -531,8 +558,9 @@ export class OpenCodeHost {
 
   private startEvents(): void {
     const client = this.client;
-    if (!client || this.eventTask) return;
-    this.eventTask = (async () => {
+    if (!client) return;
+    const generation = ++this.eventGeneration;
+    const task = (async () => {
       while (!this.stopped && this.client === client) {
         try {
           for await (const raw of client.event.subscribe()) {
@@ -546,8 +574,9 @@ export class OpenCodeHost {
         if (!this.stopped && this.client === client) await delay(1_000);
       }
     })().finally(() => {
-      this.eventTask = null;
+      if (this.eventGeneration === generation) this.eventTask = null;
     });
+    this.eventTask = task;
   }
 
   private requireClient(): OpenCodeClientLike {

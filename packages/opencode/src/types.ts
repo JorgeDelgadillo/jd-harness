@@ -18,6 +18,7 @@ export interface OpenCodeCredential {
   integrationID: string;
   label: string;
   active: boolean;
+  value?: { type?: string };
 }
 
 export interface OpenCodeProvider {
@@ -54,6 +55,8 @@ export type { OpenCodeLoginAttempt };
 export interface OpenCodeClientLike {
   credential: {
     list(): Promise<OpenCodeCredential[]>;
+    activate(input: { credentialID: string }): Promise<void>;
+    remove(input: { credentialID: string }): Promise<void>;
   };
   provider: {
     list(input: { location: { directory: string } }): Promise<{ data: OpenCodeProvider[] }>;

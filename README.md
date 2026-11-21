@@ -282,6 +282,14 @@ Notes:
 - If OpenCode is not signed in, the first turn is blocked with a clear
   message; use **Sign in to OpenCode** in Settings (device OAuth: URL +
   code) or the CLI, then refresh.
+- **Accounts and stale credentials:** Settings lists the OpenCode
+  credentials with their method (`API key` / `oauth`). If an old API key
+  is active and no longer works, click **Use** on the OAuth account,
+  **Remove** the stale key, then **Restart + clear cache**. That restarts
+  the local OpenCode server and reloads models/accounts; you do **not**
+  need to delete OpenCode's data directory or sessions. CLI equivalents:
+  `opencode auth list`, `opencode auth switch opencode <account>`,
+  `opencode auth logout`.
 - OpenCode owns its own tools and permission policy. jd-harness forwards
   allow/deny to OpenCode (`once` / `always` / `reject`); the global
   auto-approve mode replies automatically.
