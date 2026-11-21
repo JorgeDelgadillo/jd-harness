@@ -877,7 +877,7 @@ Gate on `OPENCODE_BIN` or `command -v opencode`:
 - [x] `credential.list` / `provider.list` / `model.list` mapping.
 - [x] Contracts: `OpenCodeStatus`, `OpenCodeModel`, commands.
 - [x] Settings → Connections OpenCode card (status, refresh, models count).
-- [x] Fake-client unit tests.
+- [x] Event/model unit tests; host detection gated on the binary.
 - [x] Integration test gated on the binary.
 
 **Acceptance:** OpenCode 2.x detected, server starts/stops cleanly, auth and
@@ -892,7 +892,8 @@ model catalog visible, no OpenCode credentials read by jd-harness.
 - [x] Abort (`session.interrupt`, verified).
 - [x] Bottom bar agent selector + OpenCode model picker.
 - [x] Session badge.
-- [x] Unit tests for event mapping and session reuse.
+- [x] Event/model tests; OpenCode session reuse verified with a real
+      server restart smoke.
 
 **Acceptance:** a full OpenCode turn streams text and tool calls into the
 jd-harness chat, persists, aborts, and reuses its OpenCode session after a
