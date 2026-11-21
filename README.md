@@ -3,13 +3,14 @@
 A personal AI harness with a desktop GUI for macOS and Linux — built for
 individual use, designed so it can also be deployed internally at a company.
 
-> **Status: Phases 1–3 complete; Phase 2 nearly complete.** Streaming
-> chat with Markdown, permission-gated native tools, persistent sessions,
-> keychain secrets, multi-provider support (Anthropic, OpenRouter,
-> OpenAI, Google, Ollama), usage/cost breakdown, session search/branch/
-> export, MCP over stdio and Streamable HTTP (OAuth + elicitation), and
-> `.deb`/AppImage packaging. See Troubleshooting for the
-> WebKitGTK/Wayland workaround.
+> **Status: Phases 1–3 complete; Phase 2 nearly complete; OpenCode backend
+> implemented.** Streaming chat with Markdown, permission-gated native tools,
+> persistent sessions, keychain secrets, multi-provider support (Anthropic,
+> OpenRouter, OpenAI, Google, Ollama), usage/cost breakdown, session
+> search/branch/export, MCP over stdio and Streamable HTTP (OAuth +
+> elicitation), `.deb`/AppImage packaging, and an OpenCode agent backend
+> (OpenCode Go models, tools, permissions) with Files/Changes side panels.
+> See Troubleshooting for the WebKitGTK/Wayland workaround.
 
 ## What is a harness?
 
@@ -38,6 +39,7 @@ the OpenCode agent).
 | `packages/contracts/`       | Shared domain + protocol types (UI ⇄ core)      |
 | `packages/core/`            | Agent engine: loop, permissions, native tools    |
 | `packages/providers/`       | LLM adapters (Anthropic first) + scripted fake  |
+| `packages/opencode/`        | OpenCode agent backend (server, models, events)  |
 | `packages/storage/`         | SQLite persistence (sessions, usage, rules)    |
 | `apps/desktop/`             | Desktop frontend (React + Tailwind over Tauri 2)|
 | `apps/desktop/src-tauri/`   | Rust shell: sidecar lifecycle + keychain bridge |
@@ -89,6 +91,8 @@ provider dropdown in the header:
 
 Provider/model, permission posture, MCP status, usage, export, and
 settings are in the bottom bar. Use the ⚙ button for connection setup.
+For OpenCode Go, set **Agent → OpenCode** and create a new session; see
+the OpenCode backend section below.
 
 Switching provider updates the model to that provider's default and
 persists both. Model lists come from each provider (static for
@@ -235,24 +239,47 @@ number, boolean, enum, multi-select) or URL prompt in a modal and
 attaches the response to the retried call. Legacy servers that push
 `elicitation/create` use the same UI.
 
-## External agent backends (planned)
+## OpenCode backend
 
-The next integration is a T3 Code–style **agent backend** layer: instead of
-jd-harness calling model APIs directly, a session can be delegated to an
-external coding agent that the user already installed and signed in to. The
-first target is **OpenCode**; Claude Code and Codex follow the same pattern.
+A session can run against **OpenCode** instead of the native jd-harness
+loop. This is the T3 Code–style pattern: jd-harness drives the OpenCode
+server that you installed and signed in to; credentials never leave
+OpenCode.
 
-- jd-harness detects and controls the agent (local OpenCode server/SDK) and
-  streams its text, tool calls, permissions, and usage into the existing chat.
-- Credentials stay with the agent. jd-harness never reads or copies OAuth
-  tokens; this is what keeps subscription usage within provider terms.
-- Direct “Sign in with Claude” or ChatGPT-token reuse is explicitly out of
-  scope. The permitted route is the official Claude Code/Codex CLI.
-- Native sessions (our own loop + provider adapters) remain the default.
+Requirements:
 
-The complete architecture, API mapping, event tables, permission bridge,
-storage changes, milestones, and file-level plan are in
-[`docs/design/agent-backends.md`](docs/design/agent-backends.md).
+- OpenCode 2.0.18+ (`opencode --version`).
+- Logged in with your own account:
+  ```bash
+  opencode auth login
+  # choose OpenCode Go / Console (or any provider you are entitled to use)
+  ```
+
+Setup:
+
+1. Open **Settings → Connections → OpenCode → Refresh OpenCode**.
+2. Confirm the version, “signed in”, and model count.
+3. In the bottom bar, set **Agent → OpenCode** (this is the default for
+   new sessions).
+4. Click **+** to create a session. The model picker lists the models
+   reported by OpenCode (e.g. `opencode-go/qwen4-max`).
+5. Send a prompt. Text, tool calls, permissions, and usage stream into
+   the same chat UI. The transcript is mirrored into SQLite for search,
+   export, and the git/file panels.
+
+Notes:
+
+- Existing sessions keep the backend they were created with; switch by
+  creating a new session.
+- OpenCode owns its own tools and permission policy. jd-harness forwards
+  allow/deny to OpenCode (`once` / `always` / `reject`); the global
+  auto-approve mode replies automatically.
+- OpenCode credentials and model access are managed by OpenCode. Do not
+  put OpenCode tokens in `config.json`.
+- The local server binds to `127.0.0.1` on a random port with a generated
+  password; no external server URL is supported yet.
+- The full architecture, event mapping, and remaining milestones are in
+  [`docs/design/agent-backends.md`](docs/design/agent-backends.md).
 
 ## Packaging
 

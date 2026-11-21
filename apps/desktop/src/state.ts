@@ -1,9 +1,11 @@
 import type {
+  AgentBackend,
   CoreEventMap,
   McpElicitationRequest,
   McpServerStatus,
   Message,
   ModelInfo,
+  OpenCodeStatus,
   PermissionMode,
   PermissionRequest,
   Session,
@@ -33,6 +35,10 @@ export interface AppState {
   secretKey: string;
   requiresApiKey: boolean;
   permissionMode: PermissionMode;
+  agentBackend: AgentBackend;
+  opencodeModel: string;
+  opencodeStatus: OpenCodeStatus | null;
+  opencodeModels: ModelInfo[];
   turnActive: boolean;
   coreDied: boolean;
   mcpServers: McpServerStatus[];
@@ -54,6 +60,10 @@ export const initialState: AppState = {
   secretKey: "",
   requiresApiKey: true,
   permissionMode: "ask",
+  agentBackend: "native",
+  opencodeModel: "",
+  opencodeStatus: null,
+  opencodeModels: [],
   turnActive: false,
   coreDied: false,
   mcpServers: [],
@@ -84,6 +94,8 @@ export type Action =
       secretKey: string;
       requiresApiKey: boolean;
       permissionMode: PermissionMode;
+      agentBackend: AgentBackend;
+      opencodeModel: string;
     }
   | {
       type: "provider.changed";
@@ -99,6 +111,10 @@ export type Action =
   | { type: "mcp.elicitation.requested"; request: McpElicitationRequest }
   | { type: "mcp.elicitation.resolved"; requestId: string }
   | { type: "permission.mode"; mode: PermissionMode }
+  | { type: "backend.set"; backend: AgentBackend }
+  | { type: "opencode.model.set"; model: string }
+  | { type: "opencode.status"; status: OpenCodeStatus }
+  | { type: "opencode.models.loaded"; models: ModelInfo[] }
   | { type: "core.died" };
 
 /** Rebuild tool-call cards from a stored transcript (session resume). */
@@ -236,6 +252,8 @@ export function reducer(state: AppState, action: Action): AppState {
         secretKey: action.secretKey,
         requiresApiKey: action.requiresApiKey,
         permissionMode: action.permissionMode,
+        agentBackend: action.agentBackend,
+        opencodeModel: action.opencodeModel,
       };
 
     case "provider.changed":
@@ -274,6 +292,18 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case "permission.mode":
       return { ...state, permissionMode: action.mode };
+
+    case "backend.set":
+      return { ...state, agentBackend: action.backend };
+
+    case "opencode.model.set":
+      return { ...state, opencodeModel: action.model };
+
+    case "opencode.status":
+      return { ...state, opencodeStatus: action.status };
+
+    case "opencode.models.loaded":
+      return { ...state, opencodeModels: action.models };
 
     case "core.died":
       return { ...state, coreDied: true };

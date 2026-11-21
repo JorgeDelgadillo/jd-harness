@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type {
+  AgentBackend,
   CoreEvent,
   CoreEventMap,
   McpElicitationAction,
@@ -90,6 +91,11 @@ function handleCoreEvent(
       dispatch({ type: "mcp.status", status: params.status });
       break;
     }
+    case "opencode.status": {
+      const params = event.params as CoreEventMap["opencode.status"];
+      dispatch({ type: "opencode.status", status: params.status });
+      break;
+    }
     case "mcp.elicitation.requested": {
       const params = event.params as CoreEventMap["mcp.elicitation.requested"];
       dispatch({ type: "mcp.elicitation.requested", request: params.request });
@@ -127,6 +133,8 @@ export function App() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = state.activeId;
+  const activeSession = state.sessions.find((session) => session.id === state.activeId) ?? null;
+  const activeBackend = activeSession?.backend ?? state.agentBackend;
 
   useEffect(() => {
     localStorage.setItem("jd.sidebarWidth", String(sidebarWidth));
@@ -180,9 +188,13 @@ export function App() {
         secretKey: config.secretKey,
         requiresApiKey: config.requiresApiKey,
         permissionMode: config.permissionMode,
+        agentBackend: config.agentBackend,
+        opencodeModel: config.opencodeModel,
       });
 
-      if (config.requiresApiKey) {
+      if (config.agentBackend === "opencode") {
+        dispatch({ type: "onboarding.dismissed" });
+      } else if (config.requiresApiKey) {
         const exists = await shell.secretExists(config.secretKey).catch((err: unknown) => {
           console.error("[shell] keychain unavailable:", err);
           return false;
@@ -204,6 +216,33 @@ export function App() {
       });
       if (disposed) return;
       dispatch({ type: "mcp.servers.loaded", servers: mcpList.servers });
+
+      const openCodeStatus = await coreCall("opencode.status", {}).catch((err: unknown) => {
+        console.error("[core] OpenCode status failed:", err);
+        return null;
+      });
+      if (!disposed && openCodeStatus) {
+        dispatch({ type: "opencode.status", status: openCodeStatus.status });
+      }
+
+      if (config.agentBackend === "opencode") {
+        const openCodeModels = await coreCall("opencode.models", {}).catch((err: unknown) => {
+          console.error("[core] OpenCode models failed:", err);
+          return { models: [] };
+        });
+        if (!disposed) {
+          dispatch({ type: "opencode.models.loaded", models: openCodeModels.models });
+          if (!config.opencodeModel && openCodeModels.models.length > 0) {
+            const preferred =
+              openCodeModels.models.find((model) => model.id.startsWith("opencode-go/")) ??
+              openCodeModels.models[0];
+            if (preferred) {
+              await coreCall("config.setOpenCodeModel", { model: preferred.id }).catch(() => undefined);
+              if (!disposed) dispatch({ type: "opencode.model.set", model: preferred.id });
+            }
+          }
+        }
+      }
 
       const first = sessions[0];
       if (first) void activate(first);
@@ -288,6 +327,77 @@ export function App() {
       dispatch({ type: "permission.mode", mode: result.mode });
     } catch (err) {
       console.error("[core] failed to set permission mode:", err);
+    }
+  }, []);
+
+  const refreshOpenCode = useCallback(async () => {
+    const directory = activeSession?.workdir;
+    try {
+      const { status } = await coreCall(
+        "opencode.refresh",
+        directory ? { directory } : {},
+      );
+      dispatch({ type: "opencode.status", status });
+      const { models } = await coreCall(
+        "opencode.models",
+        directory ? { directory } : {},
+      ).catch(() => ({ models: [] }));
+      dispatch({ type: "opencode.models.loaded", models });
+      if (!state.opencodeModel && models.length > 0) {
+        const preferred =
+          models.find((model) => model.id.startsWith("opencode-go/")) ?? models[0];
+        if (preferred) {
+          await coreCall("config.setOpenCodeModel", { model: preferred.id });
+          dispatch({ type: "opencode.model.set", model: preferred.id });
+        }
+      }
+    } catch (err) {
+      console.error("[core] failed to refresh OpenCode:", err);
+    }
+  }, [activeSession?.workdir, state.opencodeModel]);
+
+  const selectBackend = useCallback(
+    async (backend: AgentBackend) => {
+      try {
+        const result = await coreCall("config.setBackend", { backend });
+        dispatch({ type: "backend.set", backend: result.backend });
+        if (activeSession && activeSession.backend !== backend) {
+          setStatusMessage(
+            `New sessions will use ${backend}; this session stays ${activeSession.backend}.`,
+          );
+          window.setTimeout(() => setStatusMessage(null), 6000);
+        }
+        if (backend === "opencode") {
+          dispatch({ type: "onboarding.dismissed" });
+          await refreshOpenCode();
+        } else if (state.requiresApiKey) {
+          const exists = await shell.secretExists(state.secretKey).catch(() => false);
+          if (!exists) dispatch({ type: "secrets.missing", key: state.secretKey });
+        }
+      } catch (err) {
+        console.error("[core] failed to set agent backend:", err);
+      }
+    },
+    [
+      activeSession,
+      refreshOpenCode,
+      state.requiresApiKey,
+      state.secretKey,
+    ],
+  );
+
+  const selectOpenCodeModel = useCallback(async (model: string) => {
+    const sessionId = activeIdRef.current;
+    try {
+      if (sessionId) {
+        const result = await coreCall("session.setOpenCodeModel", { sessionId, model });
+        dispatch({ type: "opencode.model.set", model: result.model });
+      } else {
+        const result = await coreCall("config.setOpenCodeModel", { model });
+        dispatch({ type: "opencode.model.set", model: result.model });
+      }
+    } catch (err) {
+      console.error("[core] failed to set OpenCode model:", err);
     }
   }, []);
 
@@ -424,8 +534,6 @@ export function App() {
     [],
   );
 
-  const activeSession = state.sessions.find((s) => s.id === state.activeId) ?? null;
-
   return (
     <div className="flex h-screen overflow-hidden bg-neutral-950 text-neutral-200">
       <SessionSidebar
@@ -459,6 +567,7 @@ export function App() {
               messages={state.messages}
               calls={state.calls}
               streaming={state.streaming}
+              canBranch={activeBackend === "native"}
               onBranch={(messageId) => void branchFromMessage(messageId)}
             />
             <Composer turnActive={state.turnActive} onSend={(c) => void send(c)} onAbort={() => void abort()} />
@@ -473,6 +582,11 @@ export function App() {
           provider={state.provider}
           model={state.model}
           models={state.models}
+          agentBackend={state.agentBackend}
+          activeBackend={activeBackend}
+          opencodeModel={state.opencodeModel}
+          opencodeModels={state.opencodeModels}
+          opencodeStatus={state.opencodeStatus}
           permissionMode={state.permissionMode}
           mcpServers={state.mcpServers}
           usage={state.usage}
@@ -481,6 +595,8 @@ export function App() {
           statusMessage={statusMessage}
           onSelectProvider={(provider) => void selectProvider(provider)}
           onSelectModel={(model) => void selectModel(model)}
+          onSelectBackend={(backend) => void selectBackend(backend)}
+          onSelectOpenCodeModel={(model) => void selectOpenCodeModel(model)}
           onTogglePermission={() =>
             void setPermissionMode(state.permissionMode === "auto" ? "ask" : "auto")
           }
@@ -529,9 +645,14 @@ export function App() {
           initialTab={settingsTab}
           provider={state.provider}
           permissionMode={state.permissionMode}
+          agentBackend={state.agentBackend}
+          opencodeModel={state.opencodeModel}
+          opencodeStatus={state.opencodeStatus}
           servers={state.mcpServers}
           onSelectProvider={(provider) => void selectProvider(provider)}
           onSetPermissionMode={(mode) => void setPermissionMode(mode)}
+          onSelectBackend={(backend) => void selectBackend(backend)}
+          onRefreshOpenCode={() => void refreshOpenCode()}
           onAddServer={(name, config) => void addMcpServer(name, config)}
           onRemoveServer={(name) => void removeMcpServer(name)}
           onRestartServer={(name) => void restartMcpServer(name)}

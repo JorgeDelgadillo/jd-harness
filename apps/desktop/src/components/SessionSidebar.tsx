@@ -127,6 +127,11 @@ export function SessionSidebar({
                   onClick={() => onSelect(session)}
                   title={session.workdir}
                 >
+                  {session.backend === "opencode" && (
+                    <span className="mr-1 rounded bg-sky-900/50 px-1 py-0.5 text-[9px] font-medium uppercase text-sky-300">
+                      OC
+                    </span>
+                  )}
                   {session.title || "Untitled"}
                 </button>
                 <button

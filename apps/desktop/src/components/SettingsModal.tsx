@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import type {
+  AgentBackend,
   McpServerConfig,
   McpServerStatus,
+  OpenCodeStatus,
   PermissionMode,
 } from "@jd/contracts";
 import { shell } from "../api";
@@ -14,9 +16,14 @@ interface Props {
   initialTab: SettingsTab;
   provider: string;
   permissionMode: PermissionMode;
+  agentBackend: AgentBackend;
+  opencodeModel: string;
+  opencodeStatus: OpenCodeStatus | null;
   servers: McpServerStatus[];
   onSelectProvider: (provider: string) => void;
   onSetPermissionMode: (mode: PermissionMode) => void;
+  onSelectBackend: (backend: AgentBackend) => void;
+  onRefreshOpenCode: () => void;
   onAddServer: (name: string, config: McpServerConfig) => void;
   onRemoveServer: (name: string) => void;
   onRestartServer: (name: string) => void;
@@ -36,9 +43,14 @@ export function SettingsModal({
   initialTab,
   provider,
   permissionMode,
+  agentBackend,
+  opencodeModel,
+  opencodeStatus,
   servers,
   onSelectProvider,
   onSetPermissionMode,
+  onSelectBackend,
+  onRefreshOpenCode,
   onAddServer,
   onRemoveServer,
   onRestartServer,
@@ -147,7 +159,88 @@ export function SettingsModal({
         <div className="min-h-0 flex-1 overflow-hidden">
           {tab === "connections" && (
             <div className="h-full overflow-y-auto px-5 py-4">
-              <p className="text-xs text-neutral-500">
+              <p className="text-[10px] uppercase tracking-wide text-neutral-600">Agent</p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                <button
+                  className={`rounded-lg border px-3 py-2 text-left ${
+                    agentBackend === "native"
+                      ? "border-emerald-800/70 bg-emerald-950/10"
+                      : "border-neutral-800 bg-neutral-950/40 hover:border-neutral-700"
+                  }`}
+                  onClick={() => onSelectBackend("native")}
+                >
+                  <span className="flex items-center gap-2">
+                    <span className="text-sm text-neutral-200">Native</span>
+                    {agentBackend === "native" && (
+                      <span className="rounded bg-emerald-900/60 px-1.5 py-0.5 text-[10px] uppercase text-emerald-300">
+                        default
+                      </span>
+                    )}
+                  </span>
+                  <p className="mt-0.5 text-[11px] text-neutral-500">
+                    jd-harness owns the loop, native tools, MCP, and provider keys.
+                  </p>
+                </button>
+
+                <div
+                  className={`rounded-lg border px-3 py-2 ${
+                    agentBackend === "opencode"
+                      ? "border-emerald-800/70 bg-emerald-950/10"
+                      : "border-neutral-800 bg-neutral-950/40"
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm text-neutral-200">OpenCode</span>
+                    {agentBackend === "opencode" && (
+                      <span className="rounded bg-emerald-900/60 px-1.5 py-0.5 text-[10px] uppercase text-emerald-300">
+                        default
+                      </span>
+                    )}
+                    <button
+                      className="ml-auto rounded bg-neutral-800 px-2 py-0.5 text-[11px] text-neutral-300 hover:bg-neutral-700"
+                      onClick={() => onSelectBackend("opencode")}
+                    >
+                      Use
+                    </button>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-neutral-500">
+                    Drives the installed OpenCode server and its own login/models.
+                    Credentials stay in OpenCode.
+                  </p>
+                  <p className="mt-1 text-[11px] text-neutral-400">
+                    {opencodeStatus
+                      ? !opencodeStatus.available
+                        ? "Not installed"
+                        : `v${opencodeStatus.version ?? "?"} · ${
+                            opencodeStatus.running ? "running" : "stopped"
+                          } · ${opencodeStatus.authenticated ? "signed in" : "no login"} · ${
+                            opencodeStatus.modelCount
+                          } models`
+                      : "Status not checked"}
+                  </p>
+                  {opencodeStatus?.error && (
+                    <p className="mt-1 text-[11px] text-red-400">{opencodeStatus.error}</p>
+                  )}
+                  {opencodeStatus && opencodeStatus.available && !opencodeStatus.authenticated && (
+                    <p className="mt-1 text-[11px] text-amber-300/80">
+                      Run <span className="font-mono">opencode auth login</span> in a terminal.
+                    </p>
+                  )}
+                  {opencodeModel && (
+                    <p className="mt-1 truncate font-mono text-[10px] text-neutral-500">
+                      model: {opencodeModel}
+                    </p>
+                  )}
+                  <button
+                    className="mt-2 rounded bg-neutral-800 px-2 py-0.5 text-[11px] text-neutral-300 hover:bg-neutral-700"
+                    onClick={onRefreshOpenCode}
+                  >
+                    Refresh OpenCode
+                  </button>
+                </div>
+              </div>
+
+              <p className="mt-4 text-xs text-neutral-500">
                 API keys live in the OS keychain — never in config.json or the database. The
                 selected provider receives all new turns; existing transcripts are untouched.
               </p>

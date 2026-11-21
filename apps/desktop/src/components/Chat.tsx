@@ -11,6 +11,7 @@ interface Props {
   messages: Message[];
   calls: ToolCallInfo[];
   streaming: StreamingState | null;
+  canBranch: boolean;
   onBranch: (messageId: string) => void;
 }
 
@@ -55,7 +56,7 @@ function hasText(message: Message): boolean {
   return message.content.some((block) => block.type === "text");
 }
 
-export function Chat({ messages, calls, streaming, onBranch }: Props) {
+export function Chat({ messages, calls, streaming, canBranch, onBranch }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const activeCalls = calls.filter(
     (call) => call.state === "running" || call.state === "pending",
@@ -82,13 +83,23 @@ export function Chat({ messages, calls, streaming, onBranch }: Props) {
               {before
                 .filter((message) => hasText(message))
                 .map((message) => (
-                  <MessageView key={message.id} message={message} onBranch={onBranch} />
+                  <MessageView
+                    key={message.id}
+                    message={message}
+                    canBranch={canBranch}
+                    onBranch={onBranch}
+                  />
                 ))}
               {turn.calls.length > 0 && <ToolCallGroup calls={turn.calls} />}
               {after
                 .filter((message) => hasText(message))
                 .map((message) => (
-                  <MessageView key={message.id} message={message} onBranch={onBranch} />
+                  <MessageView
+                    key={message.id}
+                    message={message}
+                    canBranch={canBranch}
+                    onBranch={onBranch}
+                  />
                 ))}
             </div>
           );
@@ -120,9 +131,11 @@ function Markdown({ text }: { text: string }) {
 
 function MessageView({
   message,
+  canBranch,
   onBranch,
 }: {
   message: Message;
+  canBranch: boolean;
   onBranch: (messageId: string) => void;
 }) {
   const text = message.content
@@ -144,15 +157,17 @@ function MessageView({
             <Markdown text={text} />
           </div>
         )}
-        <button
-          className={`${
-            message.role === "user" ? "self-end" : "self-start"
-          } text-[10px] text-neutral-600 opacity-0 hover:text-neutral-300 group-hover:opacity-100`}
-          onClick={() => onBranch(message.id)}
-          title="Create a new session from this point"
-        >
-          ⑂ branch
-        </button>
+        {canBranch && (
+          <button
+            className={`${
+              message.role === "user" ? "self-end" : "self-start"
+            } text-[10px] text-neutral-600 opacity-0 hover:text-neutral-300 group-hover:opacity-100`}
+            onClick={() => onBranch(message.id)}
+            title="Create a new session from this point"
+          >
+            ⑂ branch
+          </button>
+        )}
       </div>
     </div>
   );

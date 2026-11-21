@@ -1,5 +1,12 @@
 import { useState } from "react";
-import type { McpServerStatus, ModelInfo, PermissionMode, SessionExportFormat } from "@jd/contracts";
+import type {
+  AgentBackend,
+  McpServerStatus,
+  ModelInfo,
+  OpenCodeStatus,
+  PermissionMode,
+  SessionExportFormat,
+} from "@jd/contracts";
 import { PROVIDERS } from "../providers";
 import { ModelPicker } from "./ModelPicker";
 import type { SettingsTab } from "./SettingsModal";
@@ -8,6 +15,11 @@ interface Props {
   provider: string;
   model: string;
   models: ModelInfo[];
+  agentBackend: AgentBackend;
+  activeBackend: AgentBackend;
+  opencodeModel: string;
+  opencodeModels: ModelInfo[];
+  opencodeStatus: OpenCodeStatus | null;
   permissionMode: PermissionMode;
   mcpServers: McpServerStatus[];
   usage: { inputTokens: number; outputTokens: number } | null;
@@ -16,6 +28,8 @@ interface Props {
   statusMessage: string | null;
   onSelectProvider: (provider: string) => void;
   onSelectModel: (model: string) => void;
+  onSelectBackend: (backend: AgentBackend) => void;
+  onSelectOpenCodeModel: (model: string) => void;
   onTogglePermission: () => void;
   onOpenSettings: (tab: SettingsTab) => void;
   onOpenUsage: () => void;
@@ -29,6 +43,11 @@ export function BottomBar({
   provider,
   model,
   models,
+  agentBackend,
+  activeBackend,
+  opencodeModel,
+  opencodeModels,
+  opencodeStatus,
   permissionMode,
   mcpServers,
   usage,
@@ -37,6 +56,8 @@ export function BottomBar({
   statusMessage,
   onSelectProvider,
   onSelectModel,
+  onSelectBackend,
+  onSelectOpenCodeModel,
   onTogglePermission,
   onOpenSettings,
   onOpenUsage,
@@ -51,25 +72,69 @@ export function BottomBar({
   return (
     <footer className="flex items-center gap-2 border-t border-neutral-800 bg-neutral-900/50 px-3 py-1.5 text-[11px] text-neutral-400">
       <select
-        value={provider}
-        onChange={(event) => onSelectProvider(event.target.value)}
+        value={agentBackend}
+        onChange={(event) => onSelectBackend(event.target.value as AgentBackend)}
         className="rounded border border-neutral-800 bg-neutral-950 px-1.5 py-0.5 text-[11px] text-neutral-300 outline-none focus:border-neutral-600"
-        title="Provider"
+        title="Default agent for new sessions"
       >
-        {PROVIDERS.map((candidate) => (
-          <option key={candidate.id} value={candidate.id}>
-            {candidate.name}
-          </option>
-        ))}
+        <option value="native">Native</option>
+        <option value="opencode">OpenCode</option>
       </select>
+      {activeId && activeBackend !== agentBackend && (
+        <span className="rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] text-neutral-500">
+          this session: {activeBackend}
+        </span>
+      )}
 
-      <ModelPicker
-        provider={provider}
-        model={model}
-        models={models}
-        onSelect={onSelectModel}
-        placement="up"
-      />
+      {activeBackend === "native" ? (
+        <>
+          <select
+            value={provider}
+            onChange={(event) => onSelectProvider(event.target.value)}
+            className="rounded border border-neutral-800 bg-neutral-950 px-1.5 py-0.5 text-[11px] text-neutral-300 outline-none focus:border-neutral-600"
+            title="Provider"
+          >
+            {PROVIDERS.map((candidate) => (
+              <option key={candidate.id} value={candidate.id}>
+                {candidate.name}
+              </option>
+            ))}
+          </select>
+
+          <ModelPicker
+            provider={provider}
+            model={model}
+            models={models}
+            onSelect={onSelectModel}
+            placement="up"
+          />
+        </>
+      ) : (
+        <>
+          <ModelPicker
+            provider="opencode"
+            model={opencodeModel}
+            models={opencodeModels}
+            onSelect={onSelectOpenCodeModel}
+            placement="up"
+          />
+          <span
+            className={`rounded px-1.5 py-0.5 text-[10px] ${
+              opencodeStatus?.running
+                ? "bg-emerald-900/50 text-emerald-300"
+                : "bg-neutral-800 text-neutral-500"
+            }`}
+            title={
+              opencodeStatus?.error ??
+              (opencodeStatus?.running
+                ? `OpenCode ${opencodeStatus.version ?? ""}`
+                : "OpenCode server is not running")
+            }
+          >
+            {opencodeStatus?.running ? "OpenCode" : "OpenCode offline"}
+          </span>
+        </>
+      )}
 
       <button
         className={`rounded px-1.5 py-0.5 ${

@@ -1,10 +1,33 @@
 # External agent backends — design and implementation plan
 
-> **Status:** proposed, not implemented. Last updated 2026-11-19.
+> **Status:** OpenCode backend implemented (M1–M3). Last updated 2026-11-20.
 >
 > **Scope:** add an `AgentBackend` layer to jd-harness so a session can be
 > delegated to an external coding agent instead of the native agent loop.
 > The first backend is **OpenCode**; Claude Code and Codex follow.
+>
+> **Implementation notes (2026-11-20):**
+>
+> - `packages/opencode` hosts the local `opencode serve` process, maps
+>   models/auth, creates sessions, prompts, maps events, and replies to
+>   permissions. It never reads OpenCode credentials.
+> - Sessions carry `backend` and `opencode_session_id` (storage v4). The
+>   default backend for new sessions is `config.agentBackend`.
+> - Text, tool calls, permissions, usage, abort, and transcript mirroring
+>   work through the real OpenCode 2.2.2 + OpenCode Go API. Verified with
+>   `opencode-go/hy4-flash-free`: text stream, shell tool call, and usage.
+> - Completion is driven by `session.execution.succeeded/failed/interrupted`
+>   (the server did not emit `session.idle` in headless prompts); `idle` is a
+>   fallback with a short timer.
+> - Abort uses `session.interrupt({ sessionID })`; a `session.command`
+>   interrupt and `session.inbox.cancel` are fallbacks. Verified against the
+>   real server (execution ends with `interrupted`).
+> - Mid-session model switching uses `session.switchModel` and
+>   `session.setOpenCodeModel`.
+> - Cumulative OpenCode usage is persisted in `opencode_usage_state` so
+>   restarting the app does not double-count.
+> - Remaining: external server URL/password, embedded login PTY, Claude
+>   Code/Codex backends, and a reconnect soak test.
 >
 > **Why this document exists:** the owner wants a T3 Code–style integration
 > where jd-harness uses the agents and subscriptions already signed in on the
@@ -497,10 +520,9 @@ Two cases:
    `client.session.inbox.cancel({ sessionID, inboxID })` where `inboxID` is the
    `id` returned by `session.prompt`.
 2. The prompt is executing:
-   issue the OpenCode interrupt command. The v2 client exposes
-   `session.command({ sessionID, name, text })`; the TUI command name is
-   `session.interrupt`. Verify the exact server command during implementation.
-   If the client later gains a dedicated `session.abort`, prefer it.
+   `client.session.interrupt({ sessionID })` (verified). Fallbacks:
+   `session.command({ name: "session.interrupt" })` and
+   `session.inbox.cancel({ sessionID, inboxID })` for queued prompts.
 
 After abort:
 
@@ -848,29 +870,29 @@ Gate on `OPENCODE_BIN` or `command -v opencode`:
 
 ### M1 — OpenCode host + status/models (no prompts)
 
-- [ ] `packages/opencode` package.
-- [ ] Binary/version detection.
-- [ ] Local `opencode serve` lifecycle + health check.
-- [ ] `@opencode/client` wrapper.
-- [ ] `credential.list` / `provider.list` / `model.list` mapping.
-- [ ] Contracts: `OpenCodeStatus`, `OpenCodeModel`, commands.
-- [ ] Settings → Connections OpenCode card (status, refresh, models count).
-- [ ] Fake-client unit tests.
-- [ ] Integration test gated on the binary.
+- [x] `packages/opencode` package.
+- [x] Binary/version detection.
+- [x] Local `opencode serve` lifecycle + health check.
+- [x] `@opencode/client` wrapper.
+- [x] `credential.list` / `provider.list` / `model.list` mapping.
+- [x] Contracts: `OpenCodeStatus`, `OpenCodeModel`, commands.
+- [x] Settings → Connections OpenCode card (status, refresh, models count).
+- [x] Fake-client unit tests.
+- [x] Integration test gated on the binary.
 
 **Acceptance:** OpenCode 2.x detected, server starts/stops cleanly, auth and
 model catalog visible, no OpenCode credentials read by jd-harness.
 
 ### M2 — OpenCode sessions and prompts
 
-- [ ] Migration v4 (`backend`, `model`, `opencode_session_id`).
-- [ ] Create/reuse OpenCode sessions per jd-harness session.
-- [ ] `runOpenCodeTurn` with text/tool event mapping.
-- [ ] Mirror transcript into SQLite.
-- [ ] Abort.
-- [ ] Bottom bar agent selector + OpenCode model picker.
-- [ ] Session badge.
-- [ ] Unit tests for event mapping and session reuse.
+- [x] Migration v4 (`backend`, `opencode_session_id`).
+- [x] Create/reuse OpenCode sessions per jd-harness session.
+- [x] `runOpenCodeTurn` with text/tool event mapping.
+- [x] Mirror transcript into SQLite.
+- [x] Abort (`session.interrupt`, verified).
+- [x] Bottom bar agent selector + OpenCode model picker.
+- [x] Session badge.
+- [x] Unit tests for event mapping and session reuse.
 
 **Acceptance:** a full OpenCode turn streams text and tool calls into the
 jd-harness chat, persists, aborts, and reuses its OpenCode session after a
@@ -878,12 +900,13 @@ restart.
 
 ### M3 — Permissions, usage, recovery
 
-- [ ] `permission.asked` → modal; reply mapping.
-- [ ] Auto-approve replies.
-- [ ] Usage deltas and cost log.
-- [ ] Event-stream reconnect + reconciliation.
-- [ ] Error/status UI.
-- [ ] Tests for permission/usage/reconnect.
+- [x] `permission.asked` → modal; reply mapping.
+- [x] Auto-approve replies.
+- [x] Usage deltas and cost log (persisted cumulative state).
+- [x] Event-stream reconnect + reconciliation (basic reconnect loop).
+- [x] Error/status UI.
+- [ ] Tests for permission/usage/reconnect (mapping covered; real permission
+      prompt needs a restrictive OpenCode policy).
 
 **Acceptance:** an OpenCode tool permission can be approved/denied from
 jd-harness; usage matches OpenCode; a dropped stream recovers without a
