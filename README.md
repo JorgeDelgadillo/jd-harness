@@ -3,8 +3,9 @@
 A personal AI harness with a desktop GUI for macOS and Linux — built for
 individual use, designed so it can also be deployed internally at a company.
 
-> **Status: Phases 1–3 complete; Phase 2 nearly complete; OpenCode backend
-> implemented.** Streaming chat with Markdown, permission-gated native tools,
+> **Status: active development. Phases 1–3 are implemented and the
+> OpenCode backend is working.** Streaming chat with Markdown,
+> permission-gated native tools,
 > persistent sessions, keychain secrets, multi-provider support (Anthropic,
 > OpenRouter, OpenAI, Google, Ollama), usage/cost breakdown, session
 > search/branch/export, MCP over stdio and Streamable HTTP (OAuth +
