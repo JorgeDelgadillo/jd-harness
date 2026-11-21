@@ -147,6 +147,9 @@ The bottom bar toggles between **Ask permissions** (default) and
 - `web_fetch` refuses loopback, private, link-local, and multicast
   addresses (SSRF protection), caps the response body, and validates every
   redirect.
+- `bash` receives a filtered environment: secret-looking variables
+  (`*_API_KEY`, `*_TOKEN`, `*PASSWORD`, etc.) and shell/library startup
+  hooks (`BASH_ENV`, `LD_PRELOAD`, ...) are removed.
 
 The choice persists as `"permissionMode": "ask" | "auto"` in
 `config.json`. Per-call “Always allow” decisions still create scoped
@@ -206,8 +209,9 @@ Manage servers from the **MCP** button in the header, or in
 - **stdio** servers (`command`) and **Streamable HTTP** servers (`url`)
   share the same host. HTTP is stateless-first: no session IDs, with
   protocol metadata in `_meta`.
-- Server tools surface as `<server>_<tool>` and pass the same permission
+- Server tools surface as `<server>__<tool>` and pass the same permission
   gate as native tools (`ask` by default — side effects are unknown).
+  If two server/tool pairs would collide, the second gets a `__2` suffix.
 - A bundled demo server lives in `servers/demo` (built by
   `pnpm build:packages`): `echo`, `now`, `confirm` (elicitation), and
   `counter`. Run it over stdio (default) or HTTP:

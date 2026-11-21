@@ -5,6 +5,32 @@ import { asString, errorMessage, positiveInt } from "../util";
 const MAX_OUTPUT_CHARS = 60_000;
 const DEFAULT_TIMEOUT_MS = 120_000;
 
+/** Environment names that look like credentials are not passed to bash. */
+const SECRET_ENV_NAME =
+  /(?:^|_)(?:API_?KEY|ACCESS_?KEY|SECRET|TOKEN|PASSWORD|PASSWD|CREDENTIAL|PRIVATE_?KEY|AUTH_?TOKEN|SESSION_?KEY|CLIENT_?SECRET|PAT)(?:_|$)|PASSWORD|PASSWD/i;
+/** Shell/library startup hooks that could silently execute code. */
+const UNSAFE_ENV_NAMES = new Set([
+  "BASH_ENV",
+  "ENV",
+  "CDPATH",
+  "GLOBIGNORE",
+  "PROMPT_COMMAND",
+  "LD_PRELOAD",
+  "LD_LIBRARY_PATH",
+  "DYLD_INSERT_LIBRARIES",
+  "DYLD_LIBRARY_PATH",
+]);
+
+function bashEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value === undefined) continue;
+    if (UNSAFE_ENV_NAMES.has(key) || SECRET_ENV_NAME.test(key)) continue;
+    env[key] = value;
+  }
+  return env;
+}
+
 export const bashTool: Tool = {
   name: "bash",
   description:
@@ -32,6 +58,7 @@ export const bashTool: Tool = {
       try {
         child = spawn("bash", ["-c", command], {
           cwd: ctx.workdir,
+          env: bashEnv(),
           // A process group lets timeout/abort stop grandchildren too.
           detached: process.platform !== "win32",
         });

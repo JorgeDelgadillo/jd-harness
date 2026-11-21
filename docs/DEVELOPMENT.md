@@ -38,6 +38,8 @@ entry in the local `docs/plan/06-decisions.md` when that directory exists:
   deny rule always wins.
 - File tools are confined to the session workdir, including symlinks and
   not-yet-existing paths. `web_fetch` rejects private/loopback targets.
+- `bash` runs with a filtered environment: secret-looking variables and
+  shell/library startup hooks are removed.
 - Tool output is truncated before entering the model context and captured
   in bounded buffers.
 - Logs redact API keys, tokens, and authorization headers by default.
@@ -53,6 +55,8 @@ entry in the local `docs/plan/06-decisions.md` when that directory exists:
   in CI, no accidental spend.
 - The MCP client is tested against a locally spawned reference server
   (stdio) — including the `input_required` (MRTR) retry path.
+- Desktop reducer/state tests cover streaming, reasoning, turn status, and
+  tool-call upserts without a browser.
 - The agent loop gets golden/trace tests: given a scripted provider
   response sequence, assert the observable event stream.
 

@@ -177,6 +177,23 @@ describe("bash", () => {
     expect(result.content).toContain("[output truncated at 60000 chars]");
     expect(result.content.length).toBeLessThan(60_200);
   }, 10_000);
+
+  it("does not pass secret-looking environment variables to commands", async () => {
+    process.env["JD_TEST_API_KEY"] = "secret-value";
+    process.env["JD_TEST_VISIBLE"] = "visible-value";
+    try {
+      const result = await bashTool.execute(
+        {
+          command: 'printf "%s|%s" "${JD_TEST_API_KEY:-missing}" "${JD_TEST_VISIBLE:-missing}"',
+        },
+        ctx,
+      );
+      expect(result.content).toBe("missing|visible-value");
+    } finally {
+      delete process.env["JD_TEST_API_KEY"];
+      delete process.env["JD_TEST_VISIBLE"];
+    }
+  });
 });
 
 describe("grep and glob", () => {
