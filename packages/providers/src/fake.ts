@@ -1,9 +1,15 @@
 import type { LlmProvider, ModelPrice, ProviderEvent, ProviderRequest } from "./types";
 
-export type ScriptedEvents = Array<ProviderEvent | { type: "sleep"; ms: number }>;
+export type ScriptedEvents = Array<
+  ProviderEvent | { type: "sleep"; ms: number } | { type: "error"; error: unknown }
+>;
 
 export function sleepEvent(ms: number): { type: "sleep"; ms: number } {
   return { type: "sleep", ms };
+}
+
+export function errorEvent(error: unknown): { type: "error"; error: unknown } {
+  return { type: "error", error };
 }
 
 export function textDelta(text: string): ProviderEvent {
@@ -71,6 +77,7 @@ export class ScriptedProvider implements LlmProvider {
         await abortableSleep(event.ms, signal);
         continue;
       }
+      if (event.type === "error") throw event.error;
       yield event;
     }
   }

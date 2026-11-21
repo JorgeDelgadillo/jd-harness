@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type {
   CoreEvent,
+  CoreEventMap,
   Message,
   ModelInfo,
   PermissionRequest,
@@ -13,6 +14,7 @@ import type {
 } from "@jd/contracts";
 import {
   ScriptedProvider,
+  errorEvent,
   messageDone,
   sleepEvent,
   textDelta,
@@ -215,6 +217,48 @@ describe("engine golden paths", () => {
     engine.sendMessage({ sessionId: session.id, content: "try again" });
     await waitFor(events, (e) => e.event === "turn.completed");
     expect(events.filter((e) => e.event === "message.delta")).toHaveLength(1);
+  });
+
+  it("retries retryable provider errors before the first token", async () => {
+    const rateLimited = Object.assign(new Error("rate limited"), { status: 429 });
+    const { engine, events, storage, provider } = setup([
+      [errorEvent(rateLimited)],
+      [textDelta("recovered"), messageDone(1, 1)],
+    ]);
+
+    const session = engine.createSession({ workdir: freshWorkdir() });
+    engine.sendMessage({ sessionId: session.id, content: "hello" });
+    await waitFor(events, (e) => e.event === "turn.completed");
+
+    expect(provider.requests).toHaveLength(2);
+    expect(
+      events.some(
+        (event) =>
+          event.event === "log" &&
+          as<CoreEventMap["log"]>(event).message.includes("retrying in 500ms"),
+      ),
+    ).toBe(true);
+    const assistant = storage
+      .listMessages(session.id)
+      .find((message) => message.role === "assistant");
+    expect(assistant?.content[0]).toEqual({ type: "text", text: "recovered" });
+  });
+
+  it("does not retry non-retryable provider errors", async () => {
+    const unauthorized = Object.assign(new Error("invalid api key"), { status: 401 });
+    const { engine, events, provider } = setup([[errorEvent(unauthorized)]]);
+
+    const session = engine.createSession({ workdir: freshWorkdir() });
+    engine.sendMessage({ sessionId: session.id, content: "hello" });
+    await waitFor(events, (e) => e.event === "turn.completed");
+
+    expect(provider.requests).toHaveLength(1);
+    expect(
+      events.some(
+        (event) =>
+          event.event === "log" && as<CoreEventMap["log"]>(event).message === "invalid api key",
+      ),
+    ).toBe(true);
   });
 
   it("reports a missing secret instead of failing silently", async () => {

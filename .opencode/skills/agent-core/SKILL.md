@@ -27,9 +27,9 @@ Invariants:
   session state (persist partial turns atomically).
 - Tool results enter the context **truncated** (configurable cap) — the
   model never receives unbounded output.
-- Provider errors map to typed failures. Retry with backoff for
-  rate-limit/network errors is a target; until implemented, surface the
-  error to the UI.
+- Provider errors map to typed failures. Retry with exponential backoff
+  for rate-limit/network errors before the first token; surface every
+  other failure to the UI.
 
 ## Permissions
 

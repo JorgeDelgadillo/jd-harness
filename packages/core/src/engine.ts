@@ -1389,20 +1389,41 @@ export class Engine {
     let usage: Usage | null = null;
     let aborted = false;
 
-    try {
-      for await (const event of provider.stream(request, apiKey, turn.abort.signal)) {
-        if (event.type === "text_delta") {
-          text += event.text;
-          this.emit("message.delta", { sessionId, messageId: assistantId, delta: event.text });
-        } else if (event.type === "tool_call") {
-          calls.push({ callId: event.callId, name: event.name, input: event.input });
-        } else if (event.type === "message_done") {
-          usage = event.usage;
+    let emitted = false;
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        for await (const event of provider.stream(request, apiKey, turn.abort.signal)) {
+          emitted = true;
+          if (event.type === "text_delta") {
+            text += event.text;
+            this.emit("message.delta", { sessionId, messageId: assistantId, delta: event.text });
+          } else if (event.type === "tool_call") {
+            calls.push({ callId: event.callId, name: event.name, input: event.input });
+          } else if (event.type === "message_done") {
+            usage = event.usage;
+          }
         }
+        break;
+      } catch (err) {
+        if (turn.abort.signal.aborted) {
+          aborted = true;
+          break;
+        }
+        if (attempt < MAX_PROVIDER_RETRIES && !emitted && isRetryableProviderError(err)) {
+          const delayMs = PROVIDER_RETRY_BASE_MS * 2 ** attempt;
+          this.emit("log", {
+            level: "warn",
+            message: `Provider error; retrying in ${delayMs}ms (attempt ${attempt + 2}/${MAX_PROVIDER_RETRIES + 1}): ${errorMessage(err)}`,
+          });
+          await abortableDelay(delayMs, turn.abort.signal);
+          if (turn.abort.signal.aborted) {
+            aborted = true;
+            break;
+          }
+          continue;
+        }
+        throw err;
       }
-    } catch (err) {
-      if (turn.abort.signal.aborted) aborted = true;
-      else throw err;
     }
 
     const blocks: ContentBlock[] = [];
@@ -1737,6 +1758,61 @@ export class Engine {
 const HIDDEN_ENTRIES = new Set([".git", "node_modules"]);
 const MAX_FILE_BYTES = 256_000;
 const MAX_DIFF_BYTES = 1_000_000;
+const MAX_PROVIDER_RETRIES = 2;
+const PROVIDER_RETRY_BASE_MS = 500;
+const RETRYABLE_ERROR_CODES = new Set([
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "ECONNREFUSED",
+  "EAI_AGAIN",
+  "ENETUNREACH",
+  "UND_ERR_SOCKET",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
+const RETRYABLE_ERROR_TEXT = [
+  "rate limit",
+  "too many requests",
+  "overloaded",
+  "temporarily unavailable",
+  "timeout",
+  "timed out",
+  "econnreset",
+  "econnrefused",
+  "enotfound",
+  "eai_again",
+  "network error",
+  "fetch failed",
+  "socket hang up",
+];
+
+function isRetryableProviderError(err: unknown): boolean {
+  const record =
+    err !== null && typeof err === "object" ? (err as Record<string, unknown>) : undefined;
+  const status = Number(record?.["status"] ?? record?.["statusCode"] ?? 0);
+  if (status === 429 || (status >= 500 && status <= 599)) return true;
+  const code = String(record?.["code"] ?? "").toUpperCase();
+  if (RETRYABLE_ERROR_CODES.has(code)) return true;
+  const message = errorMessage(err).toLowerCase();
+  return RETRYABLE_ERROR_TEXT.some((needle) => message.includes(needle));
+}
+
+function abortableDelay(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
 
 function compactBlocks(content: ContentBlock[]): ContentBlock[] {
   return content.map((block) => {
