@@ -444,6 +444,28 @@ export class Engine {
     return { ok: true, model };
   }
 
+  setSessionBackend(params: {
+    sessionId: string;
+    backend: AgentBackend;
+  }): { session: Session } {
+    const session = this.requireSession(params.sessionId);
+    if (params.backend !== "native" && params.backend !== "opencode") {
+      throw new EngineError("invalid_backend", 'Agent backend must be "native" or "opencode"');
+    }
+    if (this.deps.storage.listMessages(session.id).length > 0) {
+      throw new EngineError(
+        "session_not_empty",
+        "The agent backend can only change before the first message; create a new session instead.",
+      );
+    }
+    if (session.backend !== params.backend) {
+      this.deps.storage.setSessionBackend(session.id, params.backend);
+    }
+    const updated = this.requireSession(session.id);
+    this.emit("session.updated", { session: updated });
+    return { session: updated };
+  }
+
   async openCodeStatus(): Promise<{ status: OpenCodeStatus }> {
     const host = this.deps.opencode;
     if (!host) {
@@ -1778,6 +1800,8 @@ export async function dispatchCommand(
       return engine.setSessionOpenCodeModel(
         p as unknown as CoreRequestMap["session.setOpenCodeModel"],
       );
+    case "session.setBackend":
+      return engine.setSessionBackend(p as unknown as CoreRequestMap["session.setBackend"]);
     case "files.list":
       return engine.listFiles(p as CoreRequestMap["files.list"]);
     case "files.read":

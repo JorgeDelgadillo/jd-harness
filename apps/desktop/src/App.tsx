@@ -371,29 +371,55 @@ export function App() {
       try {
         const result = await coreCall("config.setBackend", { backend });
         dispatch({ type: "backend.set", backend: result.backend });
-        if (activeSession && activeSession.backend !== backend) {
-          setStatusMessage(
-            `New sessions will use ${backend}; this session stays ${activeSession.backend}.`,
-          );
+
+        const active = state.activeId
+          ? state.sessions.find((session) => session.id === state.activeId) ?? null
+          : null;
+        if (active && active.backend !== backend) {
+          if (state.messages.length === 0) {
+            const { session } = await coreCall("session.setBackend", {
+              sessionId: active.id,
+              backend,
+            });
+            dispatch({ type: "session.updated", session });
+            setStatusMessage(`This session now uses ${backend}.`);
+          } else {
+            const session = await coreCall("session.create", {});
+            dispatch({ type: "session.created", session });
+            await activate(session);
+            setStatusMessage(
+              `Started a new ${backend} session; the previous one is in the sidebar.`,
+            );
+          }
           window.setTimeout(() => setStatusMessage(null), 6000);
         }
+
         if (backend === "opencode") {
           dispatch({ type: "onboarding.dismissed" });
           await refreshOpenCode();
-        } else if (state.requiresApiKey) {
-          const exists = await shell.secretExists(state.secretKey).catch(() => false);
-          if (!exists) dispatch({ type: "secrets.missing", key: state.secretKey });
         }
       } catch (err) {
         console.error("[core] failed to set agent backend:", err);
+        showError(String(err));
       }
     },
     [
-      activeSession,
+      activate,
+      activeBackend,
       refreshOpenCode,
-      state.requiresApiKey,
-      state.secretKey,
+      showError,
+      state.activeId,
+      state.messages.length,
+      state.sessions,
     ],
+  );
+
+  const useProvider = useCallback(
+    async (provider: string) => {
+      await selectProvider(provider);
+      await selectBackend("native");
+    },
+    [selectBackend, selectProvider],
   );
 
   const selectOpenCodeModel = useCallback(async (model: string) => {
@@ -592,7 +618,6 @@ export function App() {
           provider={state.provider}
           model={state.model}
           models={state.models}
-          agentBackend={state.agentBackend}
           activeBackend={activeBackend}
           opencodeModel={state.opencodeModel}
           opencodeModels={state.opencodeModels}
@@ -660,7 +685,7 @@ export function App() {
           opencodeModel={state.opencodeModel}
           opencodeStatus={state.opencodeStatus}
           servers={state.mcpServers}
-          onSelectProvider={(provider) => void selectProvider(provider)}
+          onSelectProvider={(provider) => void useProvider(provider)}
           onSetPermissionMode={(mode) => void setPermissionMode(mode)}
           onSelectBackend={(backend) => void selectBackend(backend)}
           onRefreshOpenCode={() => void refreshOpenCode()}

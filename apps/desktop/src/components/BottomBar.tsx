@@ -15,7 +15,6 @@ interface Props {
   provider: string;
   model: string;
   models: ModelInfo[];
-  agentBackend: AgentBackend;
   activeBackend: AgentBackend;
   opencodeModel: string;
   opencodeModels: ModelInfo[];
@@ -44,7 +43,6 @@ export function BottomBar({
   provider,
   model,
   models,
-  agentBackend,
   activeBackend,
   opencodeModel,
   opencodeModels,
@@ -74,19 +72,14 @@ export function BottomBar({
   return (
     <footer className="flex items-center gap-2 border-t border-neutral-800 bg-neutral-900/50 px-3 py-1.5 text-[11px] text-neutral-400">
       <select
-        value={agentBackend}
+        value={activeBackend}
         onChange={(event) => onSelectBackend(event.target.value as AgentBackend)}
         className="rounded border border-neutral-800 bg-neutral-950 px-1.5 py-0.5 text-[11px] text-neutral-300 outline-none focus:border-neutral-600"
-        title="Default agent for new sessions"
+        title="Agent for the active session (new sessions use the default from Settings)"
       >
         <option value="native">Native</option>
         <option value="opencode">OpenCode</option>
       </select>
-      {activeId && activeBackend !== agentBackend && (
-        <span className="rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] text-neutral-500">
-          this session: {activeBackend}
-        </span>
-      )}
 
       {activeBackend === "native" ? (
         <>

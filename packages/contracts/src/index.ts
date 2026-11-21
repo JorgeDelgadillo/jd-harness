@@ -364,6 +364,7 @@ export interface CoreRequestMap {
   "session.branch": { sessionId: string; messageId?: string };
   "session.export": { sessionId: string; format: SessionExportFormat };
   "session.setOpenCodeModel": { sessionId: string; model: string };
+  "session.setBackend": { sessionId: string; backend: AgentBackend };
   "files.list": { sessionId: string; path?: string };
   "files.read": { sessionId: string; path: string };
   "git.status": { sessionId: string };
@@ -420,6 +421,7 @@ export interface CoreResultMap {
   "session.branch": { session: Session };
   "session.export": { path: string };
   "session.setOpenCodeModel": { ok: true; model: string };
+  "session.setBackend": { session: Session };
   "files.list": { entries: FileEntry[] };
   "files.read": FileContent;
   "git.status": { status: GitStatus };

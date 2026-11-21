@@ -475,6 +475,29 @@ describe("engine golden paths", () => {
     expect(status.isRepo).toBe(false);
   });
 
+  it("switches the backend of an empty session and rejects a non-empty one", () => {
+    const { engine, storage } = setup([]);
+    const workdir = freshWorkdir();
+    const session = engine.createSession({ workdir });
+    expect(session.backend).toBe("native");
+
+    const switched = engine.setSessionBackend({ sessionId: session.id, backend: "opencode" });
+    expect(switched.session.backend).toBe("opencode");
+    expect(storage.getSession(session.id)?.backend).toBe("opencode");
+
+    storage.appendMessage({
+      id: "m1",
+      sessionId: session.id,
+      role: "user",
+      content: [{ type: "text", text: "hello" }],
+      createdAt: "2026-11-20T00:00:00.000Z",
+      usage: null,
+    });
+    expect(() =>
+      engine.setSessionBackend({ sessionId: session.id, backend: "native" }),
+    ).toThrow(/before the first message/);
+  });
+
   it("searches sessions and exports them to the workdir", () => {
     const { engine, storage } = setup([]);
     const workdir = freshWorkdir();

@@ -261,17 +261,24 @@ Setup:
      opens the OpenCode device-login page and shows the code to enter.
    - Otherwise click **Refresh OpenCode** and confirm the version,
      “signed in”, and model count.
-3. In the bottom bar, set **Agent → OpenCode** (this is the default for
-   new sessions).
-4. Click **+** to create a session. The model picker lists the models
-   reported by OpenCode (e.g. `opencode-go/qwen4-max`).
+3. In the bottom bar, set **Agent → OpenCode**.
+   - If the current session is empty, it switches in place.
+   - If it already has messages, jd-harness starts a new OpenCode session
+     (the old one stays in the sidebar) so the two backends never mix.
+4. The model picker lists the models reported by OpenCode
+   (e.g. `opencode-go/qwen4-max`). Changing it switches the active
+   OpenCode session's model.
 5. Send a prompt. Text, tool calls, permissions, and usage stream into
    the same chat UI. The transcript is mirrored into SQLite for search,
    export, and the git/file panels.
 Notes:
 
-- Existing sessions keep the backend they were created with; switch by
-  creating a new session.
+- The bottom-bar agent selector reflects the **active session**. The
+  Settings agent card and the bottom bar both switch an empty session or
+  start a new session when the current one has messages; the Settings
+  card also sets the default for new sessions.
+- The **Native providers** section in Settings is only used by Native
+  sessions; its **Use** button switches the agent to Native as well.
 - If OpenCode is not signed in, the first turn is blocked with a clear
   message; use **Sign in to OpenCode** in Settings (device OAuth: URL +
   code) or the CLI, then refresh.

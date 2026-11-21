@@ -101,6 +101,10 @@ export class Storage {
     this.db.prepare("UPDATE sessions SET title = ? WHERE id = ?").run(title, id);
   }
 
+  setSessionBackend(id: string, backend: AgentBackend): void {
+    this.db.prepare("UPDATE sessions SET backend = ? WHERE id = ?").run(backend, id);
+  }
+
   getOpenCodeSessionId(id: string): string | null {
     const row = this.db
       .prepare("SELECT opencode_session_id FROM sessions WHERE id = ?")

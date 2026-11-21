@@ -264,7 +264,7 @@ export function SettingsModal({
                     <span className="text-sm text-neutral-200">Native</span>
                     {agentBackend === "native" && (
                       <span className="rounded bg-emerald-900/60 px-1.5 py-0.5 text-[10px] uppercase text-emerald-300">
-                        default
+                        new sessions default
                       </span>
                     )}
                   </span>
@@ -284,7 +284,7 @@ export function SettingsModal({
                     <span className="text-sm text-neutral-200">OpenCode</span>
                     {agentBackend === "opencode" && (
                       <span className="rounded bg-emerald-900/60 px-1.5 py-0.5 text-[10px] uppercase text-emerald-300">
-                        default
+                        new sessions default
                       </span>
                     )}
                     <button
@@ -395,9 +395,12 @@ export function SettingsModal({
                 </div>
               </div>
 
-              <p className="mt-4 text-xs text-neutral-500">
-                API keys live in the OS keychain — never in config.json or the database. The
-                selected provider receives all new turns; existing transcripts are untouched.
+              <p className="mt-5 text-[10px] uppercase tracking-wide text-neutral-600">
+                Native providers
+              </p>
+              <p className="mt-1 text-xs text-neutral-500">
+                Only used when the active agent is Native. API keys live in the OS keychain —
+                never in config.json or the database.
               </p>
 
               {message && <p className="mt-2 text-[11px] text-emerald-400">{message}</p>}
@@ -406,6 +409,7 @@ export function SettingsModal({
               <div className="mt-3 flex flex-col gap-2">
                 {PROVIDERS.map((candidate) => {
                   const active = candidate.id === provider;
+                  const activeNative = active && agentBackend === "native";
                   const exists = keyExists[candidate.id];
                   const status = !candidate.secretKey
                     ? "no key needed"
@@ -418,16 +422,16 @@ export function SettingsModal({
                     <div
                       key={candidate.id}
                       className={`rounded-lg border px-3 py-2.5 ${
-                        active
+                        activeNative
                           ? "border-emerald-800/70 bg-emerald-950/10"
                           : "border-neutral-800 bg-neutral-950/40"
                       }`}
                     >
                       <div className="flex items-center gap-2">
                         <span className="text-sm text-neutral-200">{candidate.name}</span>
-                        {active && (
+                        {activeNative && (
                           <span className="rounded bg-emerald-900/60 px-1.5 py-0.5 text-[10px] uppercase text-emerald-300">
-                            active
+                            native selected
                           </span>
                         )}
                         <span
@@ -440,12 +444,12 @@ export function SettingsModal({
                       </div>
 
                       <div className="mt-2 flex flex-wrap items-center gap-2">
-                        {!active && (
+                        {!activeNative && (
                           <button
                             className="rounded bg-neutral-800 px-2 py-0.5 text-[11px] text-neutral-300 hover:bg-neutral-700"
                             onClick={() => onSelectProvider(candidate.id)}
                           >
-                            Use
+                            {active ? "Use Native" : "Use"}
                           </button>
                         )}
 
@@ -496,7 +500,7 @@ export function SettingsModal({
                         )}
                       </div>
 
-                      {active && (
+                      {activeNative && (
                         <p className="mt-1 text-[11px] text-neutral-500">
                           Model selection is in the bottom bar.
                         </p>
