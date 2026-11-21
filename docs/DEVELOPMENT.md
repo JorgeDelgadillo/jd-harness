@@ -59,6 +59,11 @@ entry in the local `docs/plan/06-decisions.md` when that directory exists:
   tool-call upserts without a browser.
 - The agent loop gets golden/trace tests: given a scripted provider
   response sequence, assert the observable event stream.
+- Rust unit tests cover shell-side validation; a real core sidecar smoke
+  exercises the JSON Lines protocol end to end.
+- **Pending:** full Tauri WebDriver e2e (`tauri-driver` + WebKitWebDriver)
+  is not implemented yet. Current coverage is component/state tests, the
+  core stdio smoke, engine integration tests, and Rust unit tests.
 
 ## Documentation
 

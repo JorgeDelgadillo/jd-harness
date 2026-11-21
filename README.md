@@ -74,6 +74,10 @@ Running the desktop app additionally needs the
 pnpm desktop          # builds the core sidecar, then runs the Tauri shell
 ```
 
+**Testing note:** full Tauri WebDriver e2e is still pending. CI currently
+covers component/state tests, a real core stdio smoke, engine integration
+tests, Rust unit tests, `cargo check`, and `rustfmt`.
+
 On first run the app asks for your provider API key and stores it in
 the OS keychain (macOS Keychain / libsecret on Linux).
 
