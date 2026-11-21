@@ -109,14 +109,26 @@ describe("mapOpenCodeEvent", () => {
     expect(
       mapOpenCodeEvent({
         type: "session.execution.failed",
-        data: { sessionID: "ses_1", error: { description: "bad" } },
+        data: { sessionID: "ses_1", error: { message: "quota exceeded" } },
       }),
     ).toEqual({
       type: "done",
       sessionId: "ses_1",
       outcome: "failed",
-      error: "bad",
+      error: "quota exceeded",
     });
+    expect(
+      mapOpenCodeEvent({
+        type: "session.execution.failed",
+        data: { sessionID: "ses_1", error: { data: { message: "no access" } } },
+      }),
+    ).toMatchObject({ type: "done", error: "no access" });
+    expect(
+      mapOpenCodeEvent({
+        type: "session.execution.failed",
+        data: { sessionID: "ses_1", error: "boom" },
+      }),
+    ).toMatchObject({ type: "done", error: "boom" });
     expect(
       mapOpenCodeEvent({ type: "session.reasoning.delta", data: { ...base } }),
     ).toBeNull();

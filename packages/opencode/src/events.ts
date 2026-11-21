@@ -116,7 +116,24 @@ function textOfContent(content: unknown): string {
 }
 
 function errorText(error: unknown): string {
-  if (!error || typeof error !== "object") return "";
+  if (typeof error === "string") return error.trim();
+  if (!error || typeof error !== "object") return String(error ?? "");
   const record = error as Record<string, unknown>;
-  return typeof record["description"] === "string" ? record["description"] : "";
+  for (const key of ["description", "message", "detail", "reason", "error", "type", "code"]) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim().length > 0) return value.trim();
+  }
+  for (const key of ["data", "cause", "metadata"]) {
+    const nested = record[key];
+    if (nested && typeof nested === "object") {
+      const text = errorText(nested);
+      if (text.length > 0) return text;
+    }
+  }
+  try {
+    const json = JSON.stringify(error);
+    return json.length > 2 ? json.slice(0, 1_500) : "";
+  } catch {
+    return "";
+  }
 }
