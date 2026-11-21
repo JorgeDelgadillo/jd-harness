@@ -367,10 +367,7 @@ fn delete_secret(key: String) -> Result<(), String> {
     Ok(())
 }
 
-/// Open a validated http(s) URL in the user's browser. The webview never
-/// navigates to remote origins; links are handed to the OS instead.
-#[tauri::command]
-fn open_external(url: String) -> Result<(), String> {
+fn validate_external_url(url: &str) -> Result<(), String> {
     let lower = url.to_ascii_lowercase();
     if !(lower.starts_with("http://") || lower.starts_with("https://")) {
         return Err("only http(s) URLs can be opened".into());
@@ -378,6 +375,14 @@ fn open_external(url: String) -> Result<(), String> {
     if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return Err("invalid URL".into());
     }
+    Ok(())
+}
+
+/// Open a validated http(s) URL in the user's browser. The webview never
+/// navigates to remote origins; links are handed to the OS instead.
+#[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+    validate_external_url(&url)?;
 
     #[cfg(target_os = "macos")]
     let mut command = {
@@ -427,6 +432,24 @@ fn stop_children() {
             }
             let _ = child.kill();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_external_url;
+
+    #[test]
+    fn accepts_http_and_https() {
+        assert!(validate_external_url("https://example.com/a").is_ok());
+        assert!(validate_external_url("http://localhost:1420").is_ok());
+    }
+
+    #[test]
+    fn rejects_non_http_and_control_characters() {
+        assert!(validate_external_url("file:///etc/passwd").is_err());
+        assert!(validate_external_url("https://example.com/\nevil").is_err());
+        assert!(validate_external_url("javascript:alert(1)").is_err());
     }
 }
 
