@@ -147,10 +147,7 @@ fn spawn_core(app: &AppHandle, state: &Arc<CoreState>) -> Result<(), String> {
         .stdout
         .take()
         .ok_or_else(|| "core has no stdout".to_string())?;
-    *state
-        .stdin
-        .lock()
-        .unwrap_or_else(|e| e.into_inner()) = Some(stdin);
+    *state.stdin.lock().unwrap_or_else(|e| e.into_inner()) = Some(stdin);
 
     let app = app.clone();
     let state = state.clone();
@@ -201,7 +198,10 @@ fn handle_core_request(app: &AppHandle, state: &Arc<CoreState>, message: &Value)
     let Some(id) = message.get("id").and_then(Value::as_str) else {
         return;
     };
-    let method = message.get("method").and_then(Value::as_str).unwrap_or_default();
+    let method = message
+        .get("method")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
 
     let response = match method {
         "secrets.get" => {
@@ -209,25 +209,24 @@ fn handle_core_request(app: &AppHandle, state: &Arc<CoreState>, message: &Value)
                 .pointer("/params/key")
                 .and_then(Value::as_str)
                 .unwrap_or_default();
-            let value = match keyring::Entry::new(SERVICE, key)
-                .and_then(|entry| entry.get_password())
-            {
-                Ok(secret) => Some(secret),
-                Err(keyring::Error::NoEntry) => None,
-                Err(err) => {
-                    let text = format!("keychain read failed for '{key}': {err}");
-                    eprintln!("[shell] {text}");
-                    let _ = app.emit(
-                        "core-event",
-                        json!({
-                            "kind": "event",
-                            "event": "log",
-                            "params": { "level": "error", "message": text }
-                        }),
-                    );
-                    None
-                }
-            };
+            let value =
+                match keyring::Entry::new(SERVICE, key).and_then(|entry| entry.get_password()) {
+                    Ok(secret) => Some(secret),
+                    Err(keyring::Error::NoEntry) => None,
+                    Err(err) => {
+                        let text = format!("keychain read failed for '{key}': {err}");
+                        eprintln!("[shell] {text}");
+                        let _ = app.emit(
+                            "core-event",
+                            json!({
+                                "kind": "event",
+                                "event": "log",
+                                "params": { "level": "error", "message": text }
+                            }),
+                        );
+                        None
+                    }
+                };
             json!({"kind": "response", "id": id, "result": value})
         }
         "secrets.set" => {
@@ -239,9 +238,7 @@ fn handle_core_request(app: &AppHandle, state: &Arc<CoreState>, message: &Value)
                 .pointer("/params/value")
                 .and_then(Value::as_str)
                 .unwrap_or_default();
-            match keyring::Entry::new(SERVICE, key)
-                .and_then(|entry| entry.set_password(value))
-            {
+            match keyring::Entry::new(SERVICE, key).and_then(|entry| entry.set_password(value)) {
                 Ok(()) => json!({"kind": "response", "id": id, "result": null}),
                 Err(err) => {
                     let text = format!("keychain write failed for '{key}': {err}");
@@ -364,12 +361,49 @@ fn secret_exists(key: String) -> Result<bool, String> {
 fn delete_secret(key: String) -> Result<(), String> {
     if let Ok(entry) = keyring::Entry::new(SERVICE, &key) {
         if entry.get_password().is_ok() {
-            entry
-                .delete_credential()
-                .map_err(|e| e.to_string())?;
+            entry.delete_credential().map_err(|e| e.to_string())?;
         }
     }
     Ok(())
+}
+
+/// Open a validated http(s) URL in the user's browser. The webview never
+/// navigates to remote origins; links are handed to the OS instead.
+#[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+    let lower = url.to_ascii_lowercase();
+    if !(lower.starts_with("http://") || lower.starts_with("https://")) {
+        return Err("only http(s) URLs can be opened".into());
+    }
+    if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("invalid URL".into());
+    }
+
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut command = Command::new("open");
+        command.arg(&url);
+        command
+    };
+    #[cfg(target_os = "linux")]
+    let mut command = {
+        let mut command = Command::new("xdg-open");
+        command.arg(&url);
+        command
+    };
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut command = Command::new("rundll32");
+        command.args(["url.dll,FileProtocolHandler", &url]);
+        command
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    return Err("opening external URLs is not supported on this platform".into());
+
+    command
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("failed to open browser: {e}"))
 }
 
 #[tauri::command]
@@ -410,6 +444,7 @@ fn main() {
             set_secret,
             secret_exists,
             delete_secret,
+            open_external,
             restart_core
         ])
         .build(tauri::generate_context!())

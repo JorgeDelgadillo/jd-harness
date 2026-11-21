@@ -42,18 +42,11 @@ import {
   toToolSchemas,
 } from "./context";
 import { buildRememberRule, PermissionEngine } from "./permissions";
+import { resolveWithin, sessionRoot } from "./paths";
 import { parseGitStatus, runGit } from "./git";
 import { EngineError, type SecretsProvider, type Tool } from "./types";
 import { errorMessage, firstLine, newId, openExternalUrl, truncate } from "./util";
-import {
-  closeSync,
-  openSync,
-  readdirSync,
-  readSync,
-  realpathSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { closeSync, openSync, readdirSync, readSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 export interface EngineConfig {
@@ -246,7 +239,10 @@ export class Engine {
   sendMessage(params: { sessionId: string; content: string }): { ok: true } {
     const session = this.requireSession(params.sessionId);
     if (this.active.has(session.id)) {
-      throw new EngineError("turn_in_progress", "A turn is already running in this session. Abort it first.");
+      throw new EngineError(
+        "turn_in_progress",
+        "A turn is already running in this session. Abort it first.",
+      );
     }
     const turn: TurnState = {
       abort: new AbortController(),
@@ -289,11 +285,9 @@ export class Engine {
     return { ok: true };
   }
 
-  respondPermission(params: {
-    requestId: string;
-    decision: "allow" | "deny";
-    remember: boolean;
-  }): { ok: true } {
+  respondPermission(params: { requestId: string; decision: "allow" | "deny"; remember: boolean }): {
+    ok: true;
+  } {
     for (const turn of this.active.values()) {
       const resolve = turn.permissionWaiters.get(params.requestId);
       if (resolve) {
@@ -309,8 +303,7 @@ export class Engine {
     const pending = this.openCodePermissions.get(params.requestId);
     if (pending) {
       this.openCodePermissions.delete(params.requestId);
-      const decision =
-        params.decision === "deny" ? "reject" : params.remember ? "always" : "once";
+      const decision = params.decision === "deny" ? "reject" : params.remember ? "always" : "once";
       if (this.deps.opencode) {
         void this.deps.opencode
           .replyPermission(pending.openCodeSessionId, pending.openCodeRequestId, decision)
@@ -449,10 +442,7 @@ export class Engine {
     return { ok: true, model };
   }
 
-  setSessionBackend(params: {
-    sessionId: string;
-    backend: AgentBackend;
-  }): { session: Session } {
+  setSessionBackend(params: { sessionId: string; backend: AgentBackend }): { session: Session } {
     const session = this.requireSession(params.sessionId);
     if (params.backend !== "native" && params.backend !== "opencode") {
       throw new EngineError("invalid_backend", 'Agent backend must be "native" or "opencode"');
@@ -1011,6 +1001,14 @@ export class Engine {
           this.emit("permission.resolved", { requestId, decision: "deny" });
         }
 
+        // The session may have been deleted while the turn was running.
+        // Never write a late assistant message into a deleted session.
+        if (!this.deps.storage.getSession(sessionId)) {
+          this.active.delete(sessionId);
+          resolveDone();
+          return;
+        }
+
         if (error) {
           this.emit("log", { level: "error", message: error });
           if (currentState.text.length > 0) {
@@ -1389,6 +1387,7 @@ export class Engine {
     let text = "";
     const calls: PendingToolCall[] = [];
     let usage: Usage | null = null;
+    let aborted = false;
 
     try {
       for await (const event of provider.stream(request, apiKey, turn.abort.signal)) {
@@ -1402,14 +1401,24 @@ export class Engine {
         }
       }
     } catch (err) {
-      if (turn.abort.signal.aborted) return null;
-      throw err;
+      if (turn.abort.signal.aborted) aborted = true;
+      else throw err;
     }
 
     const blocks: ContentBlock[] = [];
     if (text.length > 0) blocks.push({ type: "text", text });
-    for (const call of calls) {
-      blocks.push({ type: "tool_call", callId: call.callId, name: call.name, input: call.input });
+    // An aborted step never executed its tool calls, so only persist the
+    // partial text; an unanswered tool_call would corrupt the next turn's
+    // provider history.
+    if (!aborted) {
+      for (const call of calls) {
+        blocks.push({
+          type: "tool_call",
+          callId: call.callId,
+          name: call.name,
+          input: call.input,
+        });
+      }
     }
     if (blocks.length > 0) {
       const message: Message = {
@@ -1428,7 +1437,7 @@ export class Engine {
       this.recordUsage(sessionId, usage);
     }
 
-    return { calls };
+    return aborted ? null : { calls };
   }
 
   /**
@@ -1474,11 +1483,7 @@ export class Engine {
     }
   }
 
-  private async extendSummary(
-    session: Session,
-    head: Message[],
-    apiKey: string,
-  ): Promise<string> {
+  private async extendSummary(session: Session, head: Message[], apiKey: string): Promise<string> {
     const { storage, config } = this.deps;
     const existing = storage.getSummary(session.id);
     const existingIndex = existing
@@ -1733,29 +1738,6 @@ const HIDDEN_ENTRIES = new Set([".git", "node_modules"]);
 const MAX_FILE_BYTES = 256_000;
 const MAX_DIFF_BYTES = 1_000_000;
 
-function sessionRoot(workdir: string): string {
-  try {
-    return realpathSync(workdir);
-  } catch (err) {
-    throw new EngineError("unknown_workdir", `Session workdir is not accessible: ${errorMessage(err)}`);
-  }
-}
-
-function resolveWithin(root: string, relative: string): string {
-  const target = path.resolve(root, relative.length > 0 ? relative : ".");
-  let resolved = target;
-  try {
-    resolved = realpathSync(target);
-  } catch {
-    // Nonexistent paths are checked lexically; existing symlinks are checked
-    // after realpath so they cannot escape the workdir.
-  }
-  if (resolved !== root && !resolved.startsWith(`${root}${path.sep}`)) {
-    throw new EngineError("path_outside", "Path escapes the session workdir");
-  }
-  return resolved;
-}
-
 function compactBlocks(content: ContentBlock[]): ContentBlock[] {
   return content.map((block) => {
     if (block.type === "text") return { type: "text", text: truncate(block.text, 8_000) };
@@ -1860,7 +1842,11 @@ function blocksText(content: ContentBlock[]): string {
 
 function snippetAround(text: string, query: string, radius = 90): string {
   const index = text.toLowerCase().indexOf(query.toLowerCase());
-  if (index === -1) return text.replace(/\s+/g, " ").trim().slice(0, radius * 2);
+  if (index === -1)
+    return text
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, radius * 2);
   const start = Math.max(0, index - radius);
   const end = Math.min(text.length, index + query.length + radius);
   const snippet = text.slice(start, end).replace(/\s+/g, " ").trim();
@@ -1980,9 +1966,7 @@ export async function dispatchCommand(
         p as unknown as CoreRequestMap["opencode.login.complete"],
       );
     case "opencode.login.cancel":
-      return engine.cancelOpenCodeLogin(
-        p as unknown as CoreRequestMap["opencode.login.cancel"],
-      );
+      return engine.cancelOpenCodeLogin(p as unknown as CoreRequestMap["opencode.login.cancel"]);
     case "models.list":
       return engine.listModels();
     case "usage.get":

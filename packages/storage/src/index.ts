@@ -81,8 +81,9 @@ export class Storage {
   }
 
   listSessions(): Session[] {
-    const rows = this.db.prepare("SELECT * FROM sessions ORDER BY updated_at DESC").all() as
-      SessionRow[];
+    const rows = this.db
+      .prepare("SELECT * FROM sessions ORDER BY updated_at DESC")
+      .all() as SessionRow[];
     return rows.map(toSession);
   }
 
@@ -106,9 +107,9 @@ export class Storage {
   }
 
   getOpenCodeSessionId(id: string): string | null {
-    const row = this.db
-      .prepare("SELECT opencode_session_id FROM sessions WHERE id = ?")
-      .get(id) as { opencode_session_id: string | null } | undefined;
+    const row = this.db.prepare("SELECT opencode_session_id FROM sessions WHERE id = ?").get(id) as
+      | { opencode_session_id: string | null }
+      | undefined;
     return row?.opencode_session_id ?? null;
   }
 
@@ -125,9 +126,7 @@ export class Storage {
       .prepare(
         "SELECT input_tokens, output_tokens, cost_usd FROM opencode_usage_state WHERE session_id = ?",
       )
-      .get(id) as
-      | { input_tokens: number; output_tokens: number; cost_usd: number }
-      | undefined;
+      .get(id) as { input_tokens: number; output_tokens: number; cost_usd: number } | undefined;
     return row
       ? {
           inputTokens: row.input_tokens,
@@ -198,8 +197,9 @@ export class Storage {
   }
 
   listRules(): PermissionRule[] {
-    const rows = this.db.prepare("SELECT * FROM permission_rules ORDER BY id ASC").all() as
-      RuleRow[];
+    const rows = this.db
+      .prepare("SELECT * FROM permission_rules ORDER BY id ASC")
+      .all() as RuleRow[];
     return rows.map((row) => ({
       tool: row.tool,
       pattern: row.pattern,
@@ -232,12 +232,7 @@ export class Storage {
       : null;
   }
 
-  setSummary(
-    sessionId: string,
-    throughMessageId: string,
-    summary: string,
-    now: string,
-  ): void {
+  setSummary(sessionId: string, throughMessageId: string, summary: string, now: string): void {
     this.db
       .prepare(
         "INSERT OR REPLACE INTO session_summaries (session_id, through_message_id, summary, created_at) VALUES (?, ?, ?, ?)",
@@ -374,11 +369,11 @@ export class Storage {
                 m.content AS content, m.created_at AS created_at
          FROM messages m
          JOIN sessions s ON s.id = m.session_id
-         WHERE m.content LIKE ? COLLATE NOCASE
+         WHERE m.content LIKE ? ESCAPE '\\' COLLATE NOCASE
          ORDER BY m.created_at DESC
          LIMIT ?`,
       )
-      .all(`%${query}%`, limit) as Array<{
+      .all(`%${escapeLike(query)}%`, limit) as Array<{
       id: string;
       session_id: string;
       title: string;
@@ -395,6 +390,11 @@ export class Storage {
       createdAt: row.created_at,
     }));
   }
+}
+
+/** Escape LIKE wildcards so a search for `%` or `_` is literal. */
+function escapeLike(value: string): string {
+  return value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
 }
 
 function toSession(row: SessionRow): Session {

@@ -329,7 +329,7 @@ export interface PermissionRule {
   tool: string;
   /**
    * Argument prefix that scopes the rule (bash command prefix, file path
-   * prefix, URL prefix). Null means the rule applies to the whole tool.
+   * prefix, URL origin). Null means the rule applies to the whole tool.
    */
   pattern: string | null;
   effect: PermissionEffect;
@@ -484,7 +484,7 @@ export interface CoreEventMap {
   "opencode.status": { status: OpenCodeStatus };
   "mcp.elicitation.requested": { request: McpElicitationRequest };
   "mcp.elicitation.resolved": { requestId: string };
-  "log": { level: "info" | "warn" | "error"; message: string };
+  log: { level: "info" | "warn" | "error"; message: string };
 }
 
 export type CoreEventName = keyof CoreEventMap & string;

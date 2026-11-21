@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import type { Tool, ToolResult } from "../types";
-import { asString, errorMessage, positiveInt, truncate } from "../util";
+import { asString, errorMessage, positiveInt } from "../util";
 
 const MAX_OUTPUT_CHARS = 60_000;
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -13,7 +13,10 @@ export const bashTool: Tool = {
     type: "object",
     properties: {
       command: { type: "string", description: "The bash command to run." },
-      timeoutMs: { type: "number", description: `Kill the command after this many ms (default ${DEFAULT_TIMEOUT_MS}).` },
+      timeoutMs: {
+        type: "number",
+        description: `Kill the command after this many ms (default ${DEFAULT_TIMEOUT_MS}).`,
+      },
     },
     required: ["command"],
   },
@@ -27,44 +30,69 @@ export const bashTool: Tool = {
     return new Promise<ToolResult>((resolve) => {
       let child;
       try {
-        child = spawn("bash", ["-c", command], { cwd: ctx.workdir });
+        child = spawn("bash", ["-c", command], {
+          cwd: ctx.workdir,
+          // A process group lets timeout/abort stop grandchildren too.
+          detached: process.platform !== "win32",
+        });
       } catch (err) {
         resolve({ content: `bash failed to start: ${errorMessage(err)}`, isError: true });
         return;
       }
 
       let out = "";
+      let truncated = false;
       let timedOut = false;
+      const append = (chunk: Buffer) => {
+        if (truncated) return;
+        const text = chunk.toString("utf8");
+        const remaining = MAX_OUTPUT_CHARS - out.length;
+        if (text.length <= remaining) {
+          out += text;
+          return;
+        }
+        out += text.slice(0, remaining);
+        truncated = true;
+      };
+      const stop = () => {
+        if (process.platform === "win32" || child.pid === undefined) {
+          child.kill("SIGTERM");
+          return;
+        }
+        try {
+          process.kill(-child.pid, "SIGTERM");
+        } catch {
+          child.kill("SIGTERM");
+        }
+      };
       const timer = setTimeout(() => {
         timedOut = true;
-        child.kill("SIGTERM");
+        stop();
       }, timeoutMs);
 
-      child.stdout.on("data", (chunk: Buffer) => {
-        out += chunk.toString("utf8");
-      });
-      child.stderr.on("data", (chunk: Buffer) => {
-        out += chunk.toString("utf8");
-      });
+      child.stdout.on("data", append);
+      child.stderr.on("data", append);
+      const onAbort = () => stop();
+      if (ctx.signal.aborted) onAbort();
+      else ctx.signal.addEventListener("abort", onAbort, { once: true });
       child.on("error", (err) => {
         clearTimeout(timer);
         resolve({ content: `bash failed: ${errorMessage(err)}`, isError: true });
       });
       child.on("close", (code) => {
         clearTimeout(timer);
+        ctx.signal.removeEventListener("abort", onAbort);
+        const marker = truncated ? `\n…[output truncated at ${MAX_OUTPUT_CHARS} chars]` : "";
         if (timedOut) {
           resolve({
-            content: `Command timed out after ${timeoutMs}ms and was terminated.\n${truncate(out, MAX_OUTPUT_CHARS)}`,
+            content: `Command timed out after ${timeoutMs}ms and was terminated.\n${out}${marker}`,
             isError: true,
           });
           return;
         }
         const suffix = code === 0 ? "" : `\n[exit code: ${code ?? "signal"}]`;
-        resolve({ content: truncate(out + suffix, MAX_OUTPUT_CHARS), isError: code !== 0 });
+        resolve({ content: `${out}${marker}${suffix}`, isError: code !== 0 });
       });
-      ctx.signal.addEventListener("abort", () => {
-        child.kill("SIGTERM");
-      }, { once: true });
     });
   },
 };

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -9,9 +9,11 @@ import { globTool, grepTool } from "./search";
 
 let ctx: ToolContext;
 let dir: string;
+let outside: string;
 
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), "jd-tools-"));
+  outside = mkdtempSync(path.join(tmpdir(), "jd-tools-outside-"));
   ctx = { workdir: dir, signal: new AbortController().signal };
 });
 
@@ -32,6 +34,13 @@ describe("read_file", () => {
     const result = await readFileTool.execute({ path: "nope.txt" }, ctx);
     expect(result.isError).toBe(true);
     expect(result.content).toContain("read_file failed");
+  });
+
+  it("rejects oversized files before reading them into memory", async () => {
+    writeFileSync(path.join(dir, "big.txt"), "x".repeat(5_000_001));
+    const result = await readFileTool.execute({ path: "big.txt" }, ctx);
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain("too large");
   });
 });
 
@@ -92,6 +101,56 @@ describe("edit_file", () => {
   });
 });
 
+describe("workdir confinement", () => {
+  it("rejects reads outside the workdir", async () => {
+    const secret = path.join(outside, "secret.txt");
+    writeFileSync(secret, "secret");
+    const absolute = await readFileTool.execute({ path: secret }, ctx);
+    expect(absolute.isError).toBe(true);
+    expect(absolute.content).toContain("escapes the session workdir");
+
+    const traversal = await readFileTool.execute(
+      { path: `../${path.basename(outside)}/secret.txt` },
+      ctx,
+    );
+    expect(traversal.isError).toBe(true);
+    expect(traversal.content).toContain("escapes the session workdir");
+  });
+
+  it("rejects writes and edits outside the workdir", async () => {
+    const write = await writeFileTool.execute(
+      { path: path.join(outside, "written.txt"), content: "x" },
+      ctx,
+    );
+    expect(write.isError).toBe(true);
+    expect(write.content).toContain("escapes the session workdir");
+
+    const edit = await editFileTool.execute(
+      { path: path.join(outside, "secret.txt"), oldString: "a", newString: "b" },
+      ctx,
+    );
+    expect(edit.isError).toBe(true);
+    expect(edit.content).toContain("escapes the session workdir");
+  });
+
+  it("rejects writes through symlinks that point outside", async () => {
+    symlinkSync(outside, path.join(dir, "link"));
+    const result = await writeFileTool.execute({ path: "link/created.txt", content: "x" }, ctx);
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain("escapes the session workdir");
+  });
+
+  it("rejects grep and glob roots outside the workdir", async () => {
+    const grep = await grepTool.execute({ pattern: "secret", path: outside }, ctx);
+    expect(grep.isError).toBe(true);
+    expect(grep.content).toContain("escapes the session workdir");
+
+    const glob = await globTool.execute({ pattern: "*", path: outside }, ctx);
+    expect(glob.isError).toBe(true);
+    expect(glob.content).toContain("escapes the session workdir");
+  });
+});
+
 describe("bash", () => {
   it("runs a command in the workdir and returns its output", async () => {
     const result = await bashTool.execute({ command: "echo hi && pwd" }, ctx);
@@ -110,6 +169,13 @@ describe("bash", () => {
     const result = await bashTool.execute({ command: "sleep 1", timeoutMs: 80 }, ctx);
     expect(result.isError).toBe(true);
     expect(result.content).toContain("timed out");
+  }, 10_000);
+
+  it("caps captured output instead of buffering it all", async () => {
+    const result = await bashTool.execute({ command: "yes x | head -c 100000" }, ctx);
+    expect(result.isError).toBe(false);
+    expect(result.content).toContain("[output truncated at 60000 chars]");
+    expect(result.content.length).toBeLessThan(60_200);
   }, 10_000);
 });
 

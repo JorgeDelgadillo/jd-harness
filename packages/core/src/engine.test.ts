@@ -112,7 +112,9 @@ describe("engine golden paths", () => {
 
     // Usage accumulates per session and is reported to the UI.
     const usageEvents = events.filter((e) => e.event === "usage.updated");
-    const lastUsage = as<{ usage: SessionUsage }>(usageEvents[usageEvents.length - 1] as CoreEvent).usage;
+    const lastUsage = as<{ usage: SessionUsage }>(
+      usageEvents[usageEvents.length - 1] as CoreEvent,
+    ).usage;
     expect(lastUsage).toEqual({ inputTokens: 15, outputTokens: 12, turns: 2 });
 
     // The session got a title from the first user message.
@@ -144,7 +146,9 @@ describe("engine golden paths", () => {
 
     // "Remember" persisted a project rule.
     const rules = storage.listRules();
-    expect(rules.some((r) => r.tool === "bash" && r.pattern === "echo hi" && r.effect === "allow")).toBe(true);
+    expect(
+      rules.some((r) => r.tool === "bash" && r.pattern === "echo hi" && r.effect === "allow"),
+    ).toBe(true);
 
     // Second turn with the same command: no permission prompt this time.
     events.length = 0;
@@ -187,8 +191,8 @@ describe("engine golden paths", () => {
     expect(finalText?.type === "text" && finalText.text).toBe("understood");
   });
 
-  it("aborts a streaming turn and keeps the engine usable", async () => {
-    const { engine, events } = setup([
+  it("aborts a streaming turn and persists the partial text", async () => {
+    const { engine, events, storage } = setup([
       [textDelta("star"), sleepEvent(30_000), messageDone(1, 1)],
       [textDelta("after restart"), messageDone(1, 1)],
     ]);
@@ -201,6 +205,11 @@ describe("engine golden paths", () => {
     await waitFor(events, (e) => e.event === "turn.aborted");
     expect(events.some((e) => e.event === "turn.completed")).toBe(false);
 
+    const partial = storage
+      .listMessages(session.id)
+      .find((message) => message.role === "assistant");
+    expect(partial?.content[0]).toEqual({ type: "text", text: "star" });
+
     // The turn slot was released: a new send works immediately.
     events.length = 0;
     engine.sendMessage({ sessionId: session.id, content: "try again" });
@@ -208,7 +217,8 @@ describe("engine golden paths", () => {
     expect(events.filter((e) => e.event === "message.delta")).toHaveLength(1);
   });
 
-  it("reports a missing secret instead of failing silently", async () => {    const storage = new Storage(":memory:");
+  it("reports a missing secret instead of failing silently", async () => {
+    const storage = new Storage(":memory:");
     const provider = new ScriptedProvider([[textDelta("never"), messageDone(1, 1)]]);
     const engine = new Engine({
       storage,
@@ -225,7 +235,9 @@ describe("engine golden paths", () => {
     await waitFor(events, (e) => e.event === "turn.completed");
 
     expect(events.some((e) => e.event === "secrets.missing")).toBe(true);
-    expect(events.some((e) => e.event === "log" && as<{ level: string }>(e).level === "error")).toBe(true);
+    expect(
+      events.some((e) => e.event === "log" && as<{ level: string }>(e).level === "error"),
+    ).toBe(true);
     // The failed turn did not leave a stuck slot.
     expect(() => engine.sendMessage({ sessionId: session.id, content: "retry" })).not.toThrow();
   });
@@ -493,9 +505,9 @@ describe("engine golden paths", () => {
       createdAt: "2026-11-20T00:00:00.000Z",
       usage: null,
     });
-    expect(() =>
-      engine.setSessionBackend({ sessionId: session.id, backend: "native" }),
-    ).toThrow(/before the first message/);
+    expect(() => engine.setSessionBackend({ sessionId: session.id, backend: "native" })).toThrow(
+      /before the first message/,
+    );
   });
 
   it("searches sessions and exports them to the workdir", () => {

@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, type Dirent } from "node:fs";
 import path from "node:path";
+import { resolveWithin, sessionRoot } from "../paths";
 import type { Tool } from "../types";
 import { asString, errorMessage, positiveInt, truncate } from "../util";
 
@@ -40,15 +41,26 @@ export const grepTool: Tool = {
   inputSchema: {
     type: "object",
     properties: {
-      pattern: { type: "string", description: "Regex (or literal when literal: true) to search for." },
+      pattern: {
+        type: "string",
+        description: "Regex (or literal when literal: true) to search for.",
+      },
       path: { type: "string", description: "Directory or file to search (default: workdir)." },
       caseSensitive: { type: "boolean", description: "Default false." },
-      literal: { type: "boolean", description: "Treat pattern as a literal string (default false)." },
+      literal: {
+        type: "boolean",
+        description: "Treat pattern as a literal string (default false).",
+      },
     },
     required: ["pattern"],
   },
   async execute(input, ctx) {
-    const root = path.resolve(ctx.workdir, asString(input["path"]) || ".");
+    let root: string;
+    try {
+      root = resolveWithin(sessionRoot(ctx.workdir), asString(input["path"]) || ".");
+    } catch (err) {
+      return { content: `grep failed: ${errorMessage(err)}`, isError: true };
+    }
     const pattern = asString(input["pattern"]);
     const caseSensitive = input["caseSensitive"] === true;
     const literal = input["literal"] === true;
@@ -90,7 +102,10 @@ export const grepTool: Tool = {
     }
 
     if (matches.length === 0) {
-      return { content: `No matches for ${literal ? JSON.stringify(pattern) : `/${pattern}/`} under ${root} (${scanned} files scanned)`, isError: false };
+      return {
+        content: `No matches for ${literal ? JSON.stringify(pattern) : `/${pattern}/`} under ${root} (${scanned} files scanned)`,
+        isError: false,
+      };
     }
     return { content: truncate(matches.join("\n"), 30_000), isError: false };
   },
@@ -109,7 +124,12 @@ export const globTool: Tool = {
     required: ["pattern"],
   },
   async execute(input, ctx) {
-    const root = path.resolve(ctx.workdir, asString(input["path"]) || ".");
+    let root: string;
+    try {
+      root = resolveWithin(sessionRoot(ctx.workdir), asString(input["path"]) || ".");
+    } catch (err) {
+      return { content: `glob failed: ${errorMessage(err)}`, isError: true };
+    }
     const pattern = asString(input["pattern"]);
     let matcher: RegExp;
     try {

@@ -32,7 +32,8 @@ function fakeClient(
     },
     async callTool(params) {
       calls.push(params);
-      if (params.name === "boom") return { content: [{ type: "text", text: "bad" }], isError: true };
+      if (params.name === "boom")
+        return { content: [{ type: "text", text: "bad" }], isError: true };
       return { content: [{ type: "text", text: `called ${params.name}` }] };
     },
     async close() {
@@ -49,7 +50,9 @@ describe("validateServerConfig", () => {
   it("accepts HTTP URLs and rejects invalid ones", () => {
     expect(() => validateServerConfig("remote", { url: "https://example.com/mcp" })).not.toThrow();
     expect(() => validateServerConfig("remote", { url: "not a url" })).toThrow(/not a valid URL/);
-    expect(() => validateServerConfig("remote", { url: "file:///etc/passwd" })).toThrow(/http or https/);
+    expect(() => validateServerConfig("remote", { url: "file:///etc/passwd" })).toThrow(
+      /http or https/,
+    );
     expect(() =>
       validateServerConfig("remote", { url: "https://example.com/mcp", auth: "oauth" }),
     ).not.toThrow();
@@ -62,8 +65,12 @@ describe("validateServerConfig", () => {
   });
 
   it("rejects bad names and empty commands", () => {
-    expect(() => validateServerConfig("Bad Name", { command: "node" })).toThrow(/invalid server name/);
-    expect(() => validateServerConfig("demo", { command: "  " })).toThrow(/command must not be empty/);
+    expect(() => validateServerConfig("Bad Name", { command: "node" })).toThrow(
+      /invalid server name/,
+    );
+    expect(() => validateServerConfig("demo", { command: "  " })).toThrow(
+      /command must not be empty/,
+    );
   });
 });
 
@@ -84,7 +91,10 @@ describe("McpHost", () => {
     expect(tool).toBeDefined();
     expect(tool?.description).toBe("echoes");
 
-    const result = await tool!.execute({ text: "hi" }, { workdir: "/w", signal: new AbortController().signal });
+    const result = await tool!.execute(
+      { text: "hi" },
+      { workdir: "/w", signal: new AbortController().signal },
+    );
     expect(result).toEqual({ content: "called echo", isError: false });
     expect(calls).toEqual([{ name: "echo", arguments: { text: "hi" } }]);
 
@@ -104,6 +114,46 @@ describe("McpHost", () => {
     expect(result.content).toBe("bad");
   });
 
+  it("does not start an MCP call after the turn is aborted", async () => {
+    const calls: Array<{ name: string; arguments?: Record<string, unknown> }> = [];
+    const host = new McpHost({
+      servers: { demo: { command: "node" } },
+      factory: async () => fakeClient([{ name: "echo" }], calls),
+    });
+    await host.start();
+    const tool = host.tools().get("demo_echo");
+    const controller = new AbortController();
+    controller.abort();
+    const result = await tool!.execute(
+      { text: "hi" },
+      { workdir: "/w", signal: controller.signal },
+    );
+    expect(result).toEqual({ content: "MCP call cancelled", isError: true });
+    expect(calls).toEqual([]);
+  });
+
+  it("closes a client when listing its tools fails", async () => {
+    const closed = vi.fn();
+    const host = new McpHost({
+      servers: { broken: { command: "node" } },
+      factory: async () => ({
+        async listTools() {
+          throw new Error("list failed");
+        },
+        async callTool() {
+          return { content: [] };
+        },
+        async close() {
+          closed();
+        },
+      }),
+    });
+    await host.start();
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(host.list()[0]?.state).toBe("failed");
+    expect(host.list()[0]?.error).toBe("list failed");
+  });
+
   it("marks failed connections with the error and no tools", async () => {
     const host = new McpHost({
       servers: { broken: { command: "node" } },
@@ -112,9 +162,7 @@ describe("McpHost", () => {
       },
     });
     await host.start();
-    expect(host.list()).toEqual([
-      { ...status("broken", "failed", 0), error: "spawn ENOENT" },
-    ]);
+    expect(host.list()).toEqual([{ ...status("broken", "failed", 0), error: "spawn ENOENT" }]);
     expect(host.tools().size).toBe(0);
   });
 
@@ -219,7 +267,9 @@ describe("McpHost", () => {
               return { content: [{ type: "text", text: "declined" }], isError: true };
             }
             return {
-              content: [{ type: "text", text: `${params.name}:${String(result.content?.confirm)}` }],
+              content: [
+                { type: "text", text: `${params.name}:${String(result.content?.confirm)}` },
+              ],
             };
           },
           async close() {},

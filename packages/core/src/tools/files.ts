@@ -1,13 +1,19 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { resolveWithin } from "../paths";
 import type { Tool } from "../types";
 import { asString, errorMessage, positiveInt, truncate } from "../util";
 
 const MAX_READ_CHARS = 100_000;
 const MAX_LINES = 2_000;
+const MAX_FILE_BYTES = 5_000_000;
 
 function resolvePath(input: string, workdir: string): string {
-  return path.resolve(workdir, input);
+  return resolveWithin(workdir, input);
+}
+
+function tooLarge(size: number): string {
+  return `file is too large to read (${size} bytes; limit ${MAX_FILE_BYTES})`;
 }
 
 export const readFileTool: Tool = {
@@ -17,16 +23,28 @@ export const readFileTool: Tool = {
   inputSchema: {
     type: "object",
     properties: {
-      path: { type: "string", description: "File path, absolute or relative to the workdir." },
+      path: {
+        type: "string",
+        description: "File path relative to the workdir (or an absolute path inside it).",
+      },
       offset: { type: "number", description: "1-based line to start from (default 1)." },
       limit: { type: "number", description: "Maximum number of lines to return." },
     },
     required: ["path"],
   },
   async execute(input, ctx) {
-    const filePath = resolvePath(asString(input["path"]), ctx.workdir);
+    let filePath: string;
+    try {
+      filePath = resolvePath(asString(input["path"]), ctx.workdir);
+    } catch (err) {
+      return { content: `read_file failed: ${errorMessage(err)}`, isError: true };
+    }
     let raw: string;
     try {
+      const size = statSync(filePath).size;
+      if (size > MAX_FILE_BYTES) {
+        return { content: `read_file failed: ${tooLarge(size)}`, isError: true };
+      }
       raw = readFileSync(filePath, "utf8");
     } catch (err) {
       return { content: `read_file failed: ${errorMessage(err)}`, isError: true };
@@ -50,13 +68,21 @@ export const writeFileTool: Tool = {
   inputSchema: {
     type: "object",
     properties: {
-      path: { type: "string", description: "File path, absolute or relative to the workdir." },
+      path: {
+        type: "string",
+        description: "File path relative to the workdir (or an absolute path inside it).",
+      },
       content: { type: "string", description: "Full file content to write." },
     },
     required: ["path", "content"],
   },
   async execute(input, ctx) {
-    const filePath = resolvePath(asString(input["path"]), ctx.workdir);
+    let filePath: string;
+    try {
+      filePath = resolvePath(asString(input["path"]), ctx.workdir);
+    } catch (err) {
+      return { content: `write_file failed: ${errorMessage(err)}`, isError: true };
+    }
     const content = asString(input["content"]);
     try {
       mkdirSync(path.dirname(filePath), { recursive: true });
@@ -75,7 +101,10 @@ export const editFileTool: Tool = {
   inputSchema: {
     type: "object",
     properties: {
-      path: { type: "string", description: "File path, absolute or relative to the workdir." },
+      path: {
+        type: "string",
+        description: "File path relative to the workdir (or an absolute path inside it).",
+      },
       oldString: { type: "string", description: "Exact text to replace." },
       newString: { type: "string", description: "Replacement text." },
       replaceAll: { type: "boolean", description: "Replace every occurrence (default false)." },
@@ -83,7 +112,12 @@ export const editFileTool: Tool = {
     required: ["path", "oldString", "newString"],
   },
   async execute(input, ctx) {
-    const filePath = resolvePath(asString(input["path"]), ctx.workdir);
+    let filePath: string;
+    try {
+      filePath = resolvePath(asString(input["path"]), ctx.workdir);
+    } catch (err) {
+      return { content: `edit_file failed: ${errorMessage(err)}`, isError: true };
+    }
     const oldString = asString(input["oldString"]);
     const newString = asString(input["newString"]);
     if (oldString.length === 0) {

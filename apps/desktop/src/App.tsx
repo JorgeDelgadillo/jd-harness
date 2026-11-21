@@ -257,7 +257,9 @@ export function App() {
               openCodeModels.models.find((model) => model.id.startsWith("opencode-go/")) ??
               openCodeModels.models[0];
             if (preferred) {
-              await coreCall("config.setOpenCodeModel", { model: preferred.id }).catch(() => undefined);
+              await coreCall("config.setOpenCodeModel", { model: preferred.id }).catch(
+                () => undefined,
+              );
               if (!disposed) dispatch({ type: "opencode.model.set", model: preferred.id });
             }
           }
@@ -279,25 +281,26 @@ export function App() {
     await activate(session);
   }, [activate]);
 
-  const deleteSession = useCallback(
-    async (session: Session) => {
-      await coreCall("session.delete", { sessionId: session.id });
-      dispatch({ type: "session.deleted", sessionId: session.id });
-    },
-    [],
-  );
-
-  const send = useCallback(async (content: string) => {
-    const sessionId = activeIdRef.current;
-    if (!sessionId) return;
-    dispatch({ type: "turn.started" });
-    try {
-      await coreCall("message.send", { sessionId, content });
-    } catch (err) {
-      dispatch({ type: "turn.ended" });
-      console.error("send failed", err);
-    }
+  const deleteSession = useCallback(async (session: Session) => {
+    await coreCall("session.delete", { sessionId: session.id });
+    dispatch({ type: "session.deleted", sessionId: session.id });
   }, []);
+
+  const send = useCallback(
+    async (content: string) => {
+      const sessionId = activeIdRef.current;
+      if (!sessionId) return;
+      dispatch({ type: "turn.started" });
+      try {
+        await coreCall("message.send", { sessionId, content });
+      } catch (err) {
+        dispatch({ type: "turn.ended" });
+        console.error("send failed", err);
+        showError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [showError],
+  );
 
   const abort = useCallback(async () => {
     const sessionId = activeIdRef.current;
@@ -353,19 +356,14 @@ export function App() {
   const refreshOpenCode = useCallback(async () => {
     const directory = activeSession?.workdir;
     try {
-      const { status } = await coreCall(
-        "opencode.refresh",
-        directory ? { directory } : {},
-      );
+      const { status } = await coreCall("opencode.refresh", directory ? { directory } : {});
       dispatch({ type: "opencode.status", status });
-      const { models } = await coreCall(
-        "opencode.models",
-        directory ? { directory } : {},
-      ).catch(() => ({ models: [] }));
+      const { models } = await coreCall("opencode.models", directory ? { directory } : {}).catch(
+        () => ({ models: [] }),
+      );
       dispatch({ type: "opencode.models.loaded", models });
       if (!state.opencodeModel && models.length > 0) {
-        const preferred =
-          models.find((model) => model.id.startsWith("opencode-go/")) ?? models[0];
+        const preferred = models.find((model) => model.id.startsWith("opencode-go/")) ?? models[0];
         if (preferred) {
           await coreCall("config.setOpenCodeModel", { model: preferred.id });
           dispatch({ type: "opencode.model.set", model: preferred.id });
@@ -383,7 +381,7 @@ export function App() {
         dispatch({ type: "backend.set", backend: result.backend });
 
         const active = state.activeId
-          ? state.sessions.find((session) => session.id === state.activeId) ?? null
+          ? (state.sessions.find((session) => session.id === state.activeId) ?? null)
           : null;
         if (active && active.backend !== backend) {
           if (state.messages.length === 0) {
@@ -542,23 +540,16 @@ export function App() {
     [refreshMcp],
   );
 
-  const authorizeMcpServer = useCallback(
-    async (name: string) => {
-      try {
-        await coreCall("mcp.server.authorize", { name });
-      } catch (err) {
-        console.error("[core] failed to authorize MCP server:", err);
-      }
-    },
-    [],
-  );
+  const authorizeMcpServer = useCallback(async (name: string) => {
+    try {
+      await coreCall("mcp.server.authorize", { name });
+    } catch (err) {
+      console.error("[core] failed to authorize MCP server:", err);
+    }
+  }, []);
 
   const respondElicitation = useCallback(
-    async (
-      requestId: string,
-      action: McpElicitationAction,
-      content?: Record<string, unknown>,
-    ) => {
+    async (requestId: string, action: McpElicitationAction, content?: Record<string, unknown>) => {
       dispatch({ type: "mcp.elicitation.resolved", requestId });
       try {
         await coreCall("mcp.elicitation.respond", {
@@ -602,7 +593,10 @@ export function App() {
           <span className="truncate text-xs font-medium text-neutral-300">
             {activeSession?.title || "jd-harness"}
           </span>
-          <span className="max-w-[50%] truncate text-[10px] text-neutral-600" title={activeSession?.workdir}>
+          <span
+            className="max-w-[50%] truncate text-[10px] text-neutral-600"
+            title={activeSession?.workdir}
+          >
             {activeSession?.workdir ?? ""}
           </span>
         </header>
@@ -618,7 +612,11 @@ export function App() {
               canBranch={activeBackend === "native"}
               onBranch={(messageId) => void branchFromMessage(messageId)}
             />
-            <Composer turnActive={state.turnActive} onSend={(c) => void send(c)} onAbort={() => void abort()} />
+            <Composer
+              turnActive={state.turnActive}
+              onSend={(c) => void send(c)}
+              onAbort={() => void abort()}
+            />
           </>
         ) : (
           <div className="flex flex-1 items-center justify-center text-neutral-600">
@@ -673,6 +671,9 @@ export function App() {
       {state.permission && (
         <PermissionModal
           request={state.permission}
+          session={
+            state.sessions.find((session) => session.id === state.permission?.sessionId) ?? null
+          }
           onRespond={(requestId, decision, remember) => {
             dispatch({ type: "permission.resolved", requestId });
             void respondPermission(requestId, decision, remember);
@@ -719,12 +720,7 @@ export function App() {
           }
         />
       )}
-      {showUsage && (
-        <UsagePanel
-          sessions={usageBreakdown}
-          onClose={() => setShowUsage(false)}
-        />
-      )}
+      {showUsage && <UsagePanel sessions={usageBreakdown} onClose={() => setShowUsage(false)} />}
     </div>
   );
 }

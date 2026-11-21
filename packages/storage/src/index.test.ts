@@ -37,7 +37,11 @@ describe("storage", () => {
 
   it("round-trips messages with all block types, in order", () => {
     const { storage } = makeStorage();
-    const session = storage.createSession({ id: "s1", workdir: "/w", now: "2026-11-17T00:00:00.000Z" });
+    const session = storage.createSession({
+      id: "s1",
+      workdir: "/w",
+      now: "2026-11-17T00:00:00.000Z",
+    });
 
     const messages: Message[] = [
       {
@@ -63,9 +67,7 @@ describe("storage", () => {
         id: "m3",
         sessionId: session.id,
         role: "user",
-        content: [
-          { type: "tool_result", callId: "c1", content: "file body", isError: false },
-        ],
+        content: [{ type: "tool_result", callId: "c1", content: "file body", isError: false }],
         createdAt: "2026-11-17T00:00:03.000Z",
         usage: null,
       },
@@ -78,7 +80,11 @@ describe("storage", () => {
 
   it("accumulates usage per session", () => {
     const { storage } = makeStorage();
-    const session = storage.createSession({ id: "s1", workdir: "/w", now: "2026-11-17T00:00:00.000Z" });
+    const session = storage.createSession({
+      id: "s1",
+      workdir: "/w",
+      now: "2026-11-17T00:00:00.000Z",
+    });
     const usage = { inputTokens: 100, outputTokens: 40 };
     storage.appendUsage({ sessionId: session.id, provider: "anthropic", model: "m", usage }, "t1");
     storage.appendUsage({ sessionId: session.id, provider: "anthropic", model: "m", usage }, "t2");
@@ -105,7 +111,11 @@ describe("storage", () => {
 
   it("deleting a session cascades to messages and usage", () => {
     const { storage } = makeStorage();
-    const session = storage.createSession({ id: "s1", workdir: "/w", now: "2026-11-17T00:00:00.000Z" });
+    const session = storage.createSession({
+      id: "s1",
+      workdir: "/w",
+      now: "2026-11-17T00:00:00.000Z",
+    });
     storage.appendMessage({
       id: "m1",
       sessionId: session.id,
@@ -115,7 +125,12 @@ describe("storage", () => {
       usage: null,
     });
     storage.appendUsage(
-      { sessionId: session.id, provider: "p", model: "m", usage: { inputTokens: 1, outputTokens: 1 } },
+      {
+        sessionId: session.id,
+        provider: "p",
+        model: "m",
+        usage: { inputTokens: 1, outputTokens: 1 },
+      },
       "2026-11-17T00:00:02.000Z",
     );
 
@@ -265,6 +280,14 @@ describe("storage", () => {
       createdAt: "2026-11-17T00:00:02.000Z",
       usage: null,
     });
+    storage.appendMessage({
+      id: "m3",
+      sessionId: a.id,
+      role: "user",
+      content: [{ type: "text", text: "progress is 100% and _literal_" }],
+      createdAt: "2026-11-17T00:00:03.000Z",
+      usage: null,
+    });
 
     const hits = storage.searchMessages("PARSER");
     expect(hits).toHaveLength(1);
@@ -274,11 +297,11 @@ describe("storage", () => {
       sessionTitle: "Parser work",
       role: "user",
     });
-    expect(hits[0]?.content).toEqual([
-      { type: "text", text: "Fix the parser bug in lexer.ts" },
-    ]);
+    expect(hits[0]?.content).toEqual([{ type: "text", text: "Fix the parser bug in lexer.ts" }]);
     expect(storage.searchMessages("parser", 1)).toHaveLength(1);
     expect(storage.searchMessages("nothing-matches")).toEqual([]);
+    expect(storage.searchMessages("100%").map((hit) => hit.messageId)).toEqual(["m3"]);
+    expect(storage.searchMessages("_literal_").map((hit) => hit.messageId)).toEqual(["m3"]);
   });
 
   it("stores rolling context summaries and deletes them with the session", () => {

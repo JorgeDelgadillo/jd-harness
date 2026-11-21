@@ -32,10 +32,10 @@ import {
 /** Minimal client surface the host needs (test seam). */
 export interface McpClientLike {
   listTools(): Promise<{ tools: McpToolDescriptor[] }>;
-  callTool(params: {
-    name: string;
-    arguments?: Record<string, unknown>;
-  }): Promise<McpCallResult>;
+  callTool(
+    params: { name: string; arguments?: Record<string, unknown> },
+    options?: { signal?: AbortSignal },
+  ): Promise<McpCallResult>;
   close(): Promise<void>;
 }
 
@@ -73,7 +73,10 @@ export interface PendingAuthorization {
 
 export interface ClientHooks {
   onToolsChanged: (tools: McpToolDescriptor[]) => void;
-  onElicitation: (prompt: McpElicitationPrompt, signal: AbortSignal) => Promise<ElicitationResultLike>;
+  onElicitation: (
+    prompt: McpElicitationPrompt,
+    signal: AbortSignal,
+  ) => Promise<ElicitationResultLike>;
   onAuthorizationRequired: (authorization: PendingAuthorization) => void;
 }
 
@@ -492,24 +495,37 @@ export class McpHost {
     if (!entry) return;
     this.setStatus(name, { state: "starting", error: null, authUrl: null });
     entry.pendingAuth = null;
+    let client: McpClientLike | null = null;
 
     try {
-      const redirectUrl = isHttpServerConfig(entry.config) && entry.config.auth === "oauth"
-        ? (await this.ensureOAuthServer()).callbackUrl
-        : null;
+      const redirectUrl =
+        isHttpServerConfig(entry.config) && entry.config.auth === "oauth"
+          ? (await this.ensureOAuthServer()).callbackUrl
+          : null;
       if (isHttpServerConfig(entry.config) && entry.config.auth === "oauth" && !redirectUrl) {
         throw new Error("OAuth callback server did not start");
       }
 
       const factory = this.options.factory ?? defaultClientFactory;
-      const client = await factory(name, entry.config, {
-        onToolsChanged: (tools) => this.applyTools(name, client, tools),
-        onElicitation: (prompt, signal) => this.requestElicitation(name, prompt, signal),
-        onAuthorizationRequired: (authorization) => {
-          entry.pendingAuth = authorization;
-          this.setStatus(name, { state: "auth_required", authUrl: authorization.url, error: null });
+      client = await factory(
+        name,
+        entry.config,
+        {
+          onToolsChanged: (tools) => {
+            if (client) this.applyTools(name, client, tools);
+          },
+          onElicitation: (prompt, signal) => this.requestElicitation(name, prompt, signal),
+          onAuthorizationRequired: (authorization) => {
+            entry.pendingAuth = authorization;
+            this.setStatus(name, {
+              state: "auth_required",
+              authUrl: authorization.url,
+              error: null,
+            });
+          },
         },
-      }, { secrets: this.secrets, oauthRedirectUrl: redirectUrl });
+        { secrets: this.secrets, oauthRedirectUrl: redirectUrl },
+      );
 
       const { tools } = await client.listTools();
       entry.client = client;
@@ -517,6 +533,9 @@ export class McpHost {
       this.setStatus(name, { state: "connected", error: null, authUrl: null });
       this.applyTools(name, client, tools);
     } catch (err) {
+      if (client) {
+        await client.close().catch(() => undefined);
+      }
       entry.client = null;
       entry.tools = new Map();
       const pending = entry.pendingAuth as PendingAuthorization | null;
@@ -565,9 +584,15 @@ export class McpHost {
       description:
         descriptor.description ?? `MCP tool "${descriptor.name}" from server "${server}"`,
       inputSchema: descriptor.inputSchema ?? { type: "object" },
-      execute: async (input): Promise<ToolResult> => {
+      execute: async (input, ctx): Promise<ToolResult> => {
+        if (ctx.signal.aborted) {
+          return { content: "MCP call cancelled", isError: true };
+        }
         try {
-          const result = await client.callTool({ name: descriptor.name, arguments: input });
+          const result = await client.callTool(
+            { name: descriptor.name, arguments: input },
+            { signal: ctx.signal },
+          );
           const text = (result.content ?? [])
             .map((block) =>
               block.type === "text" ? (block.text ?? "") : `[${block.type} content omitted]`,
@@ -578,6 +603,9 @@ export class McpHost {
             isError: result.isError === true,
           };
         } catch (err) {
+          if (ctx.signal.aborted) {
+            return { content: "MCP call cancelled", isError: true };
+          }
           return { content: `MCP call failed: ${errorMessage(err)}`, isError: true };
         }
       },
