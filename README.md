@@ -406,6 +406,6 @@ will not have this directory; that is expected. Start at
 
 ## License
 
-TBD — no license has been chosen yet; do not assume permission to
-redistribute. The decision is tracked in the local decision log when that
-directory is present (`docs/plan/06-decisions.md`).
+Proprietary / internal-only. See [`LICENSE`](LICENSE). No permission is
+granted to use, copy, modify, or redistribute the software outside the
+copyright holder's organization without prior written permission.

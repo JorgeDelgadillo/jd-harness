@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "description": "A personal AI harness with a desktop GUI for macOS and Linux.",
+  "license": "SEE LICENSE IN LICENSE",
   "packageManager": "pnpm@12.21.0",
   "engines": {
     "node": ">=22"

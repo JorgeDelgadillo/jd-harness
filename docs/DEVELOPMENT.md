@@ -43,9 +43,9 @@ entry in the local `docs/plan/06-decisions.md` when that directory exists:
 - Tool output is truncated before entering the model context and captured
   in bounded buffers.
 - Logs redact API keys, tokens, and authorization headers by default.
-- Dependencies are added deliberately: check license compatibility (see
-  the open licensing question in the local decision log) and maintenance
-  status first.
+- Dependencies are added deliberately: check license compatibility with
+  the proprietary/internal-only project license and maintenance status
+  first.
 
 ## Testing
 
