@@ -13,26 +13,30 @@ D-002: Tauri over Electron; decision D-003: the agent core runs as a
 
 ```
 apps/desktop/
-├── src/            # frontend (React or Svelte — see decision log)
+├── src/            # frontend (React + Tailwind)
 └── src-tauri/      # Rust shell: windowing, sidecar mgmt, keychain bridge
 ```
 
 ## The sidecar contract
 
-- The Rust shell **starts, monitors, and restarts** the Node core
-  process; it owns the lifecycle but never duplicates core logic.
+- The Rust shell **starts and can restart** the Node core process; it
+  owns the lifecycle but never duplicates core logic. Automatic crash
+  restart is a target, not implemented yet.
 - The frontend talks to the core via the shell's IPC (typed commands +
   events). Keep one typed contract module shared by frontend and core
   (`packages/contracts`).
 - Core events to surface: token deltas, tool-call state transitions
   (pending → approved → running → done), permission asks, MCP server
   status, session updates, usage updates.
-- On core crash: session persistence is the core's job; the shell
-  restarts it and the UI reconnects with a session-resume handshake.
+- On core crash: the UI currently reports `core.died` and offers a
+  manual restart. Automatic restart with a session-resume handshake is a
+  target.
 
 ## Security defaults
 
-- Strict CSP in `tauri.conf.json`; no remote origins.
+- Strict CSP in `tauri.conf.json`; no remote origins. External http(s)
+  links are opened by the Rust `open_external` command, not in the
+  webview.
 - Capabilities: grant the frontend only the IPC commands it uses; never
   blanket-allow shell/command execution from the webview.
 - The webview never handles provider API keys — keychain access stays

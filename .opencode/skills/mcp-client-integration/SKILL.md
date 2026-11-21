@@ -7,7 +7,7 @@ description: Implement the MCP host/client inside jd-harness — transports, too
 
 jd-harness is an MCP **Host**: it spawns clients (one per server) and
 bridges server tools into the agent loop. Background reading:
-`docs/plan/03-mcp-primer.md` (local). Target spec: **`2026-07-28`**.
+`docs/plan/03-mcp-primer.md` (local, if present). Target spec: **`2026-07-28`**.
 
 ## Transports
 
@@ -61,9 +61,9 @@ When a tool call returns `resultType: "input_required"`:
     "github": { "url": "https://…/mcp", "auth": "oauth" },
     "filesystem": {
       "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path"]
-    }
-  }
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path"],
+    },
+  },
 }
 ```
 

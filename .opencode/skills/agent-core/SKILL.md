@@ -6,7 +6,8 @@ description: Work on the jd-harness core engine — agent loop, streaming, conte
 # Agent Core
 
 Instructions for changes to the core engine. Full architectural context:
-`docs/plan/02-architecture.md` (local). Read it before large changes.
+`docs/plan/02-architecture.md` (local, if present). Read it before large
+changes when available.
 
 ## The loop
 
@@ -26,14 +27,16 @@ Invariants:
   session state (persist partial turns atomically).
 - Tool results enter the context **truncated** (configurable cap) — the
   model never receives unbounded output.
-- Provider errors map to typed failures: retry with backoff for
-  rate-limit/network errors, surface everything else to the UI.
+- Provider errors map to typed failures. Retry with backoff for
+  rate-limit/network errors is a target; until implemented, surface the
+  error to the UI.
 
 ## Permissions
 
 - Gate every execution — native and MCP tools alike — through the same
   policy engine: `allow` / `deny` / `ask` rules, evaluated per tool and
-  per project, last-match-wins.
+  per project. The last match wins, except that an explicit deny always
+  wins.
 - `ask` resolves through a UI prompt; the decision can be remembered
   per-project (for example: always allow `bash(npm test:*)`).
 - Destructive patterns are `ask` by default. There is no code path that
@@ -50,8 +53,9 @@ Invariants:
 
 ## Native tools
 
-Minimum set (Phase 1): `read_file`, `write_file`, `edit_file`, `bash`
-(allowlisted commands by default), `grep`/`glob`, `web_fetch`. Anything
+Minimum set: `read_file`, `write_file`, `edit_file`, `bash` (ask by
+default), `grep`/`glob`, `web_fetch`. File tools are confined to the
+session workdir. Anything
 beyond this belongs in an MCP server, not the core — resist adding
 tools here.
 

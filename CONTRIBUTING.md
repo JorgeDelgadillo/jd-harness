@@ -53,7 +53,8 @@ environment (OS, app version, provider/model).
 
 A change is done when:
 
-1. It builds and its tests pass (or it intentionally contains no code).
+1. `pnpm typecheck`, `pnpm test`, and `pnpm build` pass locally (or the
+   change intentionally contains no code).
 2. Relevant documentation is updated — including skills and local plan
    docs when they describe the changed behavior.
 3. No file under `docs/plan/` is staged for commit (it must remain
@@ -61,8 +62,18 @@ A change is done when:
 4. No secrets, credentials, or personal/company-sensitive material are
    included.
 
-## Pre-development note
+## Current project stage
 
-Until Phase 1 starts, "contributing" means plan and tooling changes only.
-There is no build or test suite yet — the definition of done still
-applies where relevant.
+Phases 1–3 are implemented and the code lives in `apps/`, `packages/`,
+and `servers/`. CI runs typecheck, tests, and the frontend build on every
+push and pull request. Run the same commands locally before committing:
+
+```sh
+pnpm install
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+Formatting is enforced with Prettier; run `pnpm format` before committing
+or `pnpm format:check` to verify.

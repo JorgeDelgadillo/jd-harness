@@ -34,22 +34,22 @@ the OpenCode agent).
 
 ## Repository layout
 
-| Path                        | Purpose                                          |
-| --------------------------- | ------------------------------------------------ |
-| `packages/contracts/`       | Shared domain + protocol types (UI ⇄ core)      |
-| `packages/core/`            | Agent engine: loop, permissions, native tools    |
-| `packages/providers/`       | LLM adapters (Anthropic first) + scripted fake  |
-| `packages/opencode/`        | OpenCode agent backend (server, models, events)  |
-| `packages/storage/`         | SQLite persistence (sessions, usage, rules)    |
-| `apps/desktop/`             | Desktop frontend (React + Tailwind over Tauri 2)|
-| `apps/desktop/src-tauri/`   | Rust shell: sidecar lifecycle + keychain bridge |
-| `AGENTS.md`                 | Working guide for AI coding agents in this repo |
-| `CONTRIBUTING.md`           | Process: branching, commits, pull requests       |
-| `docs/DEVELOPMENT.md`       | Engineering standards: style, testing, security |
-| `docs/design/`              | Architecture and integration design notes        |
-| `docs/plan/`                | Local-only planning docs — **git-ignored**      |
-| `.opencode/skills/`         | Skills loadable by OpenCode agents (see below)  |
-| `.github/`                  | Issue and pull request templates                 |
+| Path                      | Purpose                                                   |
+| ------------------------- | --------------------------------------------------------- |
+| `packages/contracts/`     | Shared domain + protocol types (UI ⇄ core)                |
+| `packages/core/`          | Agent engine: loop, permissions, native tools             |
+| `packages/providers/`     | LLM adapters (Anthropic first) + scripted fake            |
+| `packages/opencode/`      | OpenCode agent backend (server, models, events)           |
+| `packages/storage/`       | SQLite persistence (sessions, usage, rules)               |
+| `apps/desktop/`           | Desktop frontend (React + Tailwind over Tauri 2)          |
+| `apps/desktop/src-tauri/` | Rust shell: sidecar lifecycle + keychain bridge           |
+| `AGENTS.md`               | Working guide for AI coding agents in this repo           |
+| `CONTRIBUTING.md`         | Process: branching, commits, pull requests                |
+| `docs/DEVELOPMENT.md`     | Engineering standards: style, testing, security           |
+| `docs/design/`            | Architecture and integration design notes                 |
+| `docs/plan/`              | Local-only planning docs — **git-ignored, may be absent** |
+| `.opencode/skills/`       | Skills loadable by OpenCode agents (see below)            |
+| `.github/`                | Issue and pull request templates                          |
 
 ## Development
 
@@ -81,13 +81,13 @@ provider dropdown in the header:
 { "provider": "openrouter", "model": "anthropic/claude-sonnet-5.5" }
 ```
 
-| Provider              | Secret key name      | Default model              |
-| --------------------- | -------------------- | -------------------------- |
-| `anthropic` (default) | `anthropic_api_key`  | `claude-sonnet-5-5`        |
+| Provider              | Secret key name      | Default model                 |
+| --------------------- | -------------------- | ----------------------------- |
+| `anthropic` (default) | `anthropic_api_key`  | `claude-sonnet-5-5`           |
 | `openrouter`          | `openrouter_api_key` | `anthropic/claude-sonnet-5.5` |
-| `openai`              | `openai_api_key`     | `gpt-5`                    |
-| `google`              | `google_api_key`     | `gemini-2.5-pro`           |
-| `ollama` (local)      | —                    | `llama3.3`                 |
+| `openai`              | `openai_api_key`     | `gpt-5`                       |
+| `google`              | `google_api_key`     | `gemini-2.5-pro`              |
+| `ollama` (local)      | —                    | `llama3.3`                    |
 
 Provider/model, permission posture, MCP status, usage, export, and
 settings are in the bottom bar. Use the ⚙ button for connection setup.
@@ -138,8 +138,14 @@ The bottom bar toggles between **Ask permissions** (default) and
 
 - `ask` prompts before tools with side effects (bash, writes, edits,
   web fetches); read-only tools run automatically.
-- `auto` runs everything without prompting. Explicit `deny` rules
-  always win.
+- `auto` runs everything without prompting. Explicit `deny` rules always
+  win.
+- File tools (`read_file`, `write_file`, `edit_file`, `grep`, `glob`) are
+  confined to the session workdir; absolute paths and symlinks cannot
+  escape it.
+- `web_fetch` refuses loopback, private, link-local, and multicast
+  addresses (SSRF protection), caps the response body, and validates every
+  redirect.
 
 The choice persists as `"permissionMode": "ask" | "auto"` in
 `config.json`. Per-call “Always allow” decisions still create scoped
@@ -261,21 +267,21 @@ Setup:
      opens the OpenCode device-login page and shows the code to enter.
    - Otherwise click **Refresh OpenCode** and confirm the version,
      “signed in”, and model count.
-3. In the bottom bar, set **Agent → OpenCode**.
+2. In the bottom bar, set **Agent → OpenCode**.
    - If the current session is empty, it switches in place.
    - If it already has messages, jd-harness starts a new OpenCode session
      (the old one stays in the sidebar) so the two backends never mix.
-4. The model picker lists the models reported by OpenCode
+3. The model picker lists the models reported by OpenCode
    (e.g. `opencode-go/qwen4-max`). Changing it switches the active
    OpenCode session's model.
-5. Send a prompt. Text, **thinking/reasoning**, tool calls with live
+4. Send a prompt. Text, **thinking/reasoning**, tool calls with live
    input previews, permissions, and usage stream into the same chat UI.
    During a turn the chat shows a live activity panel (Thinking, running
    tools, retries); completed calls stay visible until the turn is
    persisted, then collapse into the usual per-turn tool line. The
    transcript is mirrored into SQLite for search, export, and the
    git/file panels.
-Notes:
+   Notes:
 
 - The bottom-bar agent selector reflects the **active session**. The
   Settings agent card and the bottom bar both switch an empty session or
@@ -365,33 +371,36 @@ don't run one by default, so saving and reading the key fail.
 
 The full plan — vision, architecture, an MCP primer, the phased roadmap,
 enterprise-deployment notes, and the decision log — lives under
-`docs/plan/`. Those files are **intentionally untracked** (see
-`.gitignore`): they contain personal and company-specific strategy and are
-not meant for any remote. If you have a local checkout, start at
-`docs/plan/README.md`.
+`docs/plan/` **when present in a local checkout**. Those files are
+**intentionally untracked** (see `.gitignore`): they contain personal and
+company-specific strategy and are not meant for any remote. A clean clone
+will not have this directory; that is expected. Start at
+`docs/plan/README.md` if it exists, otherwise use this README and
+`docs/design/`.
 
 ## Skills
 
-| Skill ID                 | Use it for                                            |
-| ------------------------ | ----------------------------------------------------- |
-| `agent-core`             | Agent loop, streaming, context, permissions, tools    |
-| `mcp-client-integration` | The MCP host/client inside the harness                |
-| `mcp-server-development` | Writing MCP servers (incl. internal company ones)     |
-| `tauri-desktop`          | Tauri 2 shell, IPC, sidecar, platform notes           |
-| `release-packaging`      | Versioning, dmg/AppImage/deb builds, distribution     |
+| Skill ID                 | Use it for                                         |
+| ------------------------ | -------------------------------------------------- |
+| `agent-core`             | Agent loop, streaming, context, permissions, tools |
+| `mcp-client-integration` | The MCP host/client inside the harness             |
+| `mcp-server-development` | Writing MCP servers (incl. internal company ones)  |
+| `tauri-desktop`          | Tauri 2 shell, IPC, sidecar, platform notes        |
+| `release-packaging`      | Versioning, dmg/AppImage/deb builds, distribution  |
 
-## Planned stack
+## Stack
 
-| Layer         | Choice                                           |
-| ------------- | ------------------------------------------------ |
-| Desktop shell | Tauri 2 (Rust + system webview)                  |
-| Frontend      | React or Svelte + Tailwind (decided in Phase 1)  |
-| Agent core    | TypeScript, runs as a sidecar process             |
-| MCP           | Official TypeScript SDK, spec `2026-07-28`         |
-| Storage       | SQLite + OS keychain                             |
-| Local models  | Ollama / vLLM (optional, Phase 4)                 |
+| Layer         | Choice                                     |
+| ------------- | ------------------------------------------ |
+| Desktop shell | Tauri 2 (Rust + system webview)            |
+| Frontend      | React + Tailwind                           |
+| Agent core    | TypeScript, runs as a sidecar process      |
+| MCP           | Official TypeScript SDK, spec `2026-07-28` |
+| Storage       | SQLite + OS keychain                       |
+| Local models  | Ollama / vLLM (optional, Phase 4)          |
 
 ## License
 
-TBD — tracked as an open question in the decision log (local:
-`docs/plan/06-decisions.md`).
+TBD — no license has been chosen yet; do not assume permission to
+redistribute. The decision is tracked in the local decision log when that
+directory is present (`docs/plan/06-decisions.md`).

@@ -7,7 +7,7 @@ description: Write and maintain MCP servers for jd-harness and internal company 
 
 For building MCP servers — including company-internal ones (ERP/CRM
 lookups, internal dashboards, docs search). Background:
-`docs/plan/03-mcp-primer.md` (local). Use official SDKs: TypeScript,
+`docs/plan/03-mcp-primer.md` (local, if present). Use official SDKs: TypeScript,
 Python, Go, C# (Tier 1); Rust in beta. For Python, prefer FastMCP.
 
 ## Spec rules (2026-07-28)
@@ -47,7 +47,7 @@ Python, Go, C# (Tier 1); Rust in beta. For Python, prefer FastMCP.
   hand-rolling OAuth per server.
 - Gate by data classification: anything sensitive stays internal and
   read-only unless a decision says otherwise (see
-  `docs/plan/05-enterprise.md`, local).
+  `docs/plan/05-enterprise.md`, local, if present).
 - Document every tool: what it exposes, what credentials it needs, who
   owns it.
 

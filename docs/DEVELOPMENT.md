@@ -10,15 +10,15 @@ live in `CONTRIBUTING.md`; this file covers how we write code.
   assertions unless a comment justifies each.
 - **Rust** (Tauri shell only): `rustfmt` defaults, `clippy` clean for new
   code.
-- Formatting/linting tooling is chosen and wired up at the start of
-  Phase 1; until then, follow the style of existing files.
+- Formatting is enforced with Prettier (`pnpm format`, `pnpm format:check`).
+  Typecheck, tests, and the frontend build run in CI on every push and PR.
 - Prefer boring, explicit code. The core must stay small and readable —
   that is a product goal, not just a preference.
 
 ## Architecture invariants
 
-These hold from Phase 1 onward; breaking one requires a new decision
-entry in `docs/plan/06-decisions.md` (local):
+These hold for the implemented code; breaking one requires a new decision
+entry in the local `docs/plan/06-decisions.md` when that directory exists:
 
 1. The **UI never talks to LLM providers directly** — all model traffic
    goes through the core.
@@ -34,16 +34,18 @@ entry in `docs/plan/06-decisions.md` (local):
 ## Security rules
 
 - Destructive or side-effecting tools require explicit user approval
-  (ask-by-default; allowlists are opt-in and per-project).
-- Tool output is truncated before entering the model context.
+  (ask-by-default; allowlists are opt-in and per-project). An explicit
+  deny rule always wins.
+- File tools are confined to the session workdir, including symlinks and
+  not-yet-existing paths. `web_fetch` rejects private/loopback targets.
+- Tool output is truncated before entering the model context and captured
+  in bounded buffers.
 - Logs redact API keys, tokens, and authorization headers by default.
 - Dependencies are added deliberately: check license compatibility (see
   the open licensing question in the local decision log) and maintenance
   status first.
 
 ## Testing
-
-Standards apply once code exists (Phase 1+):
 
 - Unit tests for pure core logic (context compaction, permission rules,
   message shaping) — fast, no network.
@@ -56,11 +58,12 @@ Standards apply once code exists (Phase 1+):
 
 ## Documentation
 
-- Code comments explain *why*, not *what*.
+- Code comments explain _why_, not _what_.
 - Behavioral changes update the relevant `.opencode/skills/` file in the
   same change.
-- Plan docs under `docs/plan/` stay in sync with reality; they are local
-  and untracked, so update them whenever the roadmap or decisions change.
+- Plan docs under `docs/plan/` stay in sync with reality when the local
+  directory exists; they are local and untracked, so update them whenever
+  the roadmap or decisions change.
 
 ## MCP policy
 
