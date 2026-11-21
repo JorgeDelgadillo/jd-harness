@@ -948,6 +948,9 @@ export class Engine {
         storage.setOpenCodeSessionId(sessionId, openCodeSessionId);
       }
       this.openCodeSessionMap.set(openCodeSessionId, sessionId);
+      console.error(
+        `[opencode] turn session=${sessionId} oc=${openCodeSessionId} model=${config.opencodeModel || "(default)"}`,
+      );
 
       const assistantId = newId();
       let resolveDone!: () => void;
@@ -986,11 +989,18 @@ export class Engine {
           this.emit("permission.resolved", { requestId, decision: "deny" });
         }
 
-        if (error) this.emit("log", { level: "error", message: error });
+        if (error) {
+          this.emit("log", { level: "error", message: error });
+          if (currentState.text.length > 0) {
+            currentState.text += `\n\n**OpenCode error:** ${error}`;
+          }
+        }
 
         const blocks: ContentBlock[] = [];
         if (currentState.text.length > 0) {
           blocks.push({ type: "text", text: currentState.text });
+        } else if (error) {
+          blocks.push({ type: "text", text: `**OpenCode error:** ${error}` });
         }
         for (const [callId, call] of currentState.calls) {
           blocks.push({
@@ -1045,6 +1055,7 @@ export class Engine {
       );
 
       await host.prompt(openCodeSessionId, userContent);
+      console.error(`[opencode] prompt queued oc=${openCodeSessionId}`);
       await done;
     } catch (err) {
       if (state && !state.finished) {
@@ -1052,7 +1063,18 @@ export class Engine {
       } else {
         this.active.delete(sessionId);
         if (!turn.abort.signal.aborted) {
-          this.emit("log", { level: "error", message: errorMessage(err) });
+          const text = errorMessage(err);
+          this.emit("log", { level: "error", message: text });
+          const errorNotice: Message = {
+            id: newId(),
+            sessionId,
+            role: "assistant",
+            content: [{ type: "text", text: `**OpenCode error:** ${text}` }],
+            createdAt: config.now(),
+            usage: null,
+          };
+          storage.appendMessage(errorNotice);
+          this.emit("message.completed", { sessionId, message: errorNotice });
         }
         this.emit(turn.abort.signal.aborted ? "turn.aborted" : "turn.completed", {
           sessionId,
@@ -1151,6 +1173,9 @@ export class Engine {
         this.recordOpenCodeUsage(event.sessionId, event);
         break;
       case "done":
+        console.error(
+          `[opencode] done session=${event.sessionId} outcome=${event.outcome}${event.error ? ` error=${event.error}` : ""}`,
+        );
         if (state.idleTimer) {
           clearTimeout(state.idleTimer);
           state.idleTimer = null;
