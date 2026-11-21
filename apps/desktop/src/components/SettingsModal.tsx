@@ -218,9 +218,7 @@ export function SettingsModal({
           next[candidate.id] = null;
           continue;
         }
-        next[candidate.id] = await shell
-          .secretExists(candidate.secretKey)
-          .catch(() => null);
+        next[candidate.id] = await shell.secretExists(candidate.secretKey).catch(() => null);
       }
       if (!cancelled) setKeyExists(next);
     })();
@@ -342,8 +340,8 @@ export function SettingsModal({
                     </button>
                   </div>
                   <p className="mt-0.5 text-[11px] text-neutral-500">
-                    Drives the installed OpenCode server and its own login/models.
-                    Credentials stay in OpenCode.
+                    Drives the installed OpenCode server and its own login/models. Credentials stay
+                    in OpenCode.
                   </p>
                   <p className="mt-1 text-[11px] text-neutral-400">
                     {opencodeStatus
@@ -422,7 +420,10 @@ export function SettingsModal({
                       {login && (
                         <div className="mt-1 flex flex-col gap-1">
                           <p>{login.instructions}</p>
-                          <p className="truncate font-mono text-[10px] text-amber-200/60" title={login.url}>
+                          <p
+                            className="truncate font-mono text-[10px] text-amber-200/60"
+                            title={login.url}
+                          >
                             {login.url}
                           </p>
                           <div className="flex flex-wrap gap-1">
@@ -504,8 +505,8 @@ export function SettingsModal({
                 Native providers
               </p>
               <p className="mt-1 text-xs text-neutral-500">
-                Only used when the active agent is Native. API keys live in the OS keychain —
-                never in config.json or the database.
+                Only used when the active agent is Native. API keys live in the OS keychain — never
+                in config.json or the database.
               </p>
 
               {message && <p className="mt-2 text-[11px] text-emerald-400">{message}</p>}
@@ -622,10 +623,10 @@ export function SettingsModal({
               </div>
 
               <div className="mt-3 rounded border border-amber-900/40 bg-amber-950/20 px-3 py-2 text-[11px] leading-relaxed text-amber-200/80">
-                <strong>Subscriptions:</strong> Anthropic does not allow third-party apps to
-                reuse Claude Pro/Max login tokens, and ChatGPT subscription auth is tied to Codex.
-                Use an Anthropic/OpenAI API key, OpenRouter, or a local model here. Running the
-                official Claude Code or Codex CLI is the permitted subscription route.
+                <strong>Subscriptions:</strong> Anthropic does not allow third-party apps to reuse
+                Claude Pro/Max login tokens, and ChatGPT subscription auth is tied to Codex. Use an
+                Anthropic/OpenAI API key, OpenRouter, or a local model here. Running the official
+                Claude Code or Codex CLI is the permitted subscription route.
               </div>
             </div>
           )}
@@ -676,8 +677,8 @@ export function SettingsModal({
                 >
                   <span className="text-sm text-amber-200">Auto-approve</span>
                   <p className="mt-0.5 text-[11px] text-neutral-500">
-                    Run every tool without asking. Convenient for trusted workspaces; any
-                    explicit deny rule still blocks the call.
+                    Run every tool without asking. Convenient for trusted workspaces; any explicit
+                    deny rule still blocks the call.
                   </p>
                 </button>
               </div>

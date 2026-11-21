@@ -92,9 +92,7 @@ export function mapOpenCodeEvent(event: OpenCodeRawEvent): OpenCodeEvent | null 
         messageId: String(data["assistantMessageID"] ?? ""),
         callId: String(data["id"] ?? ""),
         content:
-          errorText(data["error"]) ||
-          textOfContent(data["content"]) ||
-          "OpenCode tool call failed",
+          errorText(data["error"]) || textOfContent(data["content"]) || "OpenCode tool call failed",
         isError: true,
       };
 

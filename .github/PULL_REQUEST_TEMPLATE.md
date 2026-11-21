@@ -5,6 +5,7 @@ What this PR does and why. One paragraph, plain language.
 ## Type
 
 <!-- Delete all but one -->
+
 feat | fix | docs | refactor | test | chore
 
 ## Checklist

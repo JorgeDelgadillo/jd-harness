@@ -174,12 +174,7 @@ export function McpPanel({
                 {server.state === "auth_required" && server.authUrl && (
                   <p className="mt-1 text-[11px] text-amber-300/90">
                     Browser authorization needed.{" "}
-                    <a
-                      className="underline"
-                      href={server.authUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
+                    <a className="underline" href={server.authUrl} target="_blank" rel="noreferrer">
                       Open the authorization page
                     </a>
                   </p>

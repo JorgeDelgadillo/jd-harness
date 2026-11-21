@@ -63,9 +63,7 @@ export interface OpenCodeClientLike {
   };
   model: {
     list(input: { location: { directory: string } }): Promise<{ data: OpenCodeModel[] }>;
-    default(input: {
-      location: { directory: string };
-    }): Promise<{ data: OpenCodeModel | null }>;
+    default(input: { location: { directory: string } }): Promise<{ data: OpenCodeModel | null }>;
   };
   session: {
     create(input: {
@@ -223,9 +221,7 @@ export function toModelInfo(raw: OpenCodeModel): ModelInfo {
   };
 }
 
-export function parseModelId(
-  value: string,
-): { providerID: string; modelID: string } | null {
+export function parseModelId(value: string): { providerID: string; modelID: string } | null {
   const slash = value.indexOf("/");
   if (slash <= 0 || slash === value.length - 1) return null;
   return { providerID: value.slice(0, slash), modelID: value.slice(slash + 1) };

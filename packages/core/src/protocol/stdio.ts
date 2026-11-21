@@ -68,7 +68,11 @@ export class Wire {
     }
   }
 
-  private async dispatch(request: { id: string; method: string; params?: Record<string, unknown> }): Promise<void> {
+  private async dispatch(request: {
+    id: string;
+    method: string;
+    params?: Record<string, unknown>;
+  }): Promise<void> {
     try {
       if (!this.dispatcher) {
         throw new EngineError("no_dispatcher", "No dispatcher attached");

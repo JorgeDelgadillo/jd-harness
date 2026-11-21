@@ -38,11 +38,7 @@ export interface LlmProvider {
   readonly name: string;
   /** Defaults to true; local providers (Ollama) set it to false. */
   readonly requiresApiKey?: boolean;
-  stream(
-    req: ProviderRequest,
-    apiKey: string,
-    signal?: AbortSignal,
-  ): AsyncIterable<ProviderEvent>;
+  stream(req: ProviderRequest, apiKey: string, signal?: AbortSignal): AsyncIterable<ProviderEvent>;
   /** Optional: models this provider can route to (feeds the UI picker). */
   listModels?(apiKey?: string): Promise<ModelInfo[]>;
   /** Optional: known pricing for a model (feeds the usage cost log). */

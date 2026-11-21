@@ -38,10 +38,7 @@ export function oauthKey(server: string, part: string): string {
   return `mcp.oauth.${server}.${part}`;
 }
 
-export async function clearOAuthCredentials(
-  secrets: SecretStore,
-  server: string,
-): Promise<void> {
+export async function clearOAuthCredentials(secrets: SecretStore, server: string): Promise<void> {
   for (const part of ["tokens", "client", "verifier", "discovery"]) {
     await secrets.delete(oauthKey(server, part));
   }
@@ -154,8 +151,7 @@ export class KeychainOAuthProvider implements OAuthClientProvider {
   async invalidateCredentials(
     scope: "all" | "client" | "tokens" | "verifier" | "discovery",
   ): Promise<void> {
-    const parts =
-      scope === "all" ? ["tokens", "client", "verifier", "discovery"] : [scope];
+    const parts = scope === "all" ? ["tokens", "client", "verifier", "discovery"] : [scope];
     for (const part of parts) await this.secrets.delete(oauthKey(this.server, part));
   }
 
@@ -293,7 +289,7 @@ export class LoopbackAuthServer {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     res.end(
       "<!doctype html><meta charset=utf-8><title>jd-harness</title>" +
-        "<body style=\"font-family:system-ui;background:#0a0a0a;color:#e5e5e5;padding:3rem\">" +
+        '<body style="font-family:system-ui;background:#0a0a0a;color:#e5e5e5;padding:3rem">' +
         "<h2>Authorization complete</h2><p>You can close this tab and return to jd-harness.</p></body>",
     );
 

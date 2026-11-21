@@ -65,7 +65,7 @@ export function FilesView({ sessionId, workdir }: Props) {
   };
 
   const segments = path.split("/").filter((segment) => segment.length > 0);
-  const rootName = workdir ? workdir.split("/").filter(Boolean).at(-1) ?? "root" : "root";
+  const rootName = workdir ? (workdir.split("/").filter(Boolean).at(-1) ?? "root") : "root";
 
   return (
     <div className="flex h-full flex-col">

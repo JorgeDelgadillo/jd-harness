@@ -239,9 +239,21 @@ export function McpElicitationModal({ request, onRespond }: Props) {
                         type={inputType(field.schema)}
                         value={typeof value === "string" ? value : ""}
                         onChange={(e) => setValue(field.name, e.target.value)}
-                        min={field.schema["minimum"] !== undefined ? Number(field.schema["minimum"]) : undefined}
-                        max={field.schema["maximum"] !== undefined ? Number(field.schema["maximum"]) : undefined}
-                        maxLength={field.schema["maxLength"] !== undefined ? Number(field.schema["maxLength"]) : undefined}
+                        min={
+                          field.schema["minimum"] !== undefined
+                            ? Number(field.schema["minimum"])
+                            : undefined
+                        }
+                        max={
+                          field.schema["maximum"] !== undefined
+                            ? Number(field.schema["maximum"])
+                            : undefined
+                        }
+                        maxLength={
+                          field.schema["maxLength"] !== undefined
+                            ? Number(field.schema["maxLength"])
+                            : undefined
+                        }
                         className="rounded border border-neutral-800 bg-neutral-950 px-2 py-1.5 text-xs text-neutral-200 outline-none focus:border-neutral-600"
                       />
                     )}

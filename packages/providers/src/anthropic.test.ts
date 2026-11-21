@@ -12,7 +12,13 @@ describe("toAnthropicMessages", () => {
     ]);
 
     expect(result).toEqual([
-      { role: "user", content: [{ type: "text", text: "a" }, { type: "text", text: "b" }] },
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "a" },
+          { type: "text", text: "b" },
+        ],
+      },
       { role: "assistant", content: [{ type: "text", text: "c" }] },
     ]);
   });

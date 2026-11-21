@@ -71,11 +71,12 @@ export function ModelPicker({ provider, model, models, onSelect, placement = "do
                   <span className="w-full truncate text-xs text-neutral-200">{candidate.name}</span>
                   <span className="flex w-full items-center gap-2 text-[10px] text-neutral-500">
                     <span className="truncate">{candidate.id}</span>
-                    {candidate.inputPricePerMTok !== null && candidate.outputPricePerMTok !== null && (
-                      <span className="ml-auto shrink-0">
-                        ${candidate.inputPricePerMTok}/${candidate.outputPricePerMTok} MTok
-                      </span>
-                    )}
+                    {candidate.inputPricePerMTok !== null &&
+                      candidate.outputPricePerMTok !== null && (
+                        <span className="ml-auto shrink-0">
+                          ${candidate.inputPricePerMTok}/${candidate.outputPricePerMTok} MTok
+                        </span>
+                      )}
                   </span>
                 </button>
               ))}

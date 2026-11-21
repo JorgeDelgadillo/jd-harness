@@ -132,27 +132,27 @@ describe("mapOpenCodeEvent", () => {
     expect(
       mapOpenCodeEvent({
         type: "session.tool.input.delta",
-        data: { ...base, id: "call_1", delta: "{\"comm" },
+        data: { ...base, id: "call_1", delta: '{"comm' },
       }),
     ).toEqual({
       type: "tool-input",
       sessionId: "ses_1",
       messageId: "msg_1",
       callId: "call_1",
-      delta: "{\"comm",
+      delta: '{"comm',
     });
 
     expect(
       mapOpenCodeEvent({
         type: "session.tool.input.ended",
-        data: { ...base, id: "call_1", text: "{\"command\":\"ls\"}" },
+        data: { ...base, id: "call_1", text: '{"command":"ls"}' },
       }),
     ).toEqual({
       type: "tool-input-end",
       sessionId: "ses_1",
       messageId: "msg_1",
       callId: "call_1",
-      text: "{\"command\":\"ls\"}",
+      text: '{"command":"ls"}',
     });
 
     expect(

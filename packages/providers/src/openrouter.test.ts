@@ -73,10 +73,7 @@ describe("toOpenRouterTools", () => {
 
 describe("readSseData", () => {
   it("parses data lines with awkward chunk boundaries and CRLF", async () => {
-    const stream = streamOf([
-      'data: {"a":1}\n\ndata: [DO',
-      'NE]\n\ndata: {"b":2}\r\n\r\n',
-    ]);
+    const stream = streamOf(['data: {"a":1}\n\ndata: [DO', 'NE]\n\ndata: {"b":2}\r\n\r\n']);
     const out: string[] = [];
     for await (const payload of readSseData(stream)) out.push(payload);
     expect(out).toEqual(['{"a":1}', "[DONE]", '{"b":2}']);
@@ -159,7 +156,11 @@ describe("OpenRouterProvider", () => {
       { type: "text_delta", text: "Reading" },
       { type: "text_delta", text: " files" },
       { type: "tool_call", callId: "call_9", name: "bash", input: { command: "ls" } },
-      { type: "message_done", stopReason: "tool_calls", usage: { inputTokens: 12, outputTokens: 7 } },
+      {
+        type: "message_done",
+        stopReason: "tool_calls",
+        usage: { inputTokens: 12, outputTokens: 7 },
+      },
     ]);
   });
 

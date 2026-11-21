@@ -109,15 +109,15 @@ export async function* streamOpenAICompatible(
       tools: toOpenAICompatibleTools(req.tools),
       max_tokens: req.maxTokens,
       stream: true,
-      ...(options.includeUsageOption !== false
-        ? { stream_options: { include_usage: true } }
-        : {}),
+      ...(options.includeUsageOption !== false ? { stream_options: { include_usage: true } } : {}),
     }),
   });
 
   if (!response.ok) {
     const body = await response.text().catch(() => "");
-    throw new Error(`${options.name} request failed: HTTP ${response.status} ${body.slice(0, 500)}`);
+    throw new Error(
+      `${options.name} request failed: HTTP ${response.status} ${body.slice(0, 500)}`,
+    );
   }
   if (!response.body) {
     throw new Error(`${options.name} response has no body`);
@@ -225,9 +225,7 @@ export function toOpenAICompatibleMessages(
   return out;
 }
 
-export function toOpenAICompatibleTools(
-  tools: ToolSchema[],
-): Array<{
+export function toOpenAICompatibleTools(tools: ToolSchema[]): Array<{
   type: "function";
   function: { name: string; description: string; parameters: Record<string, unknown> };
 }> {
@@ -249,9 +247,7 @@ function textOf(content: ContentBlock[]): string {
 }
 
 /** Yields the payload of each `data:` line from an SSE stream. */
-export async function* readSseData(
-  body: ReadableStream<Uint8Array>,
-): AsyncGenerator<string> {
+export async function* readSseData(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";

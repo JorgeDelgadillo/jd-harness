@@ -99,8 +99,8 @@ export function UsagePanel({ sessions, onClose }: Props) {
 
         <div className="flex items-center justify-between border-t border-neutral-800 px-5 py-3 text-xs text-neutral-400">
           <span>
-            {totals.turns} turn{totals.turns === 1 ? "" : "s"} · ↓
-            {formatTokens(totals.inputTokens)} ↑{formatTokens(totals.outputTokens)}
+            {totals.turns} turn{totals.turns === 1 ? "" : "s"} · ↓{formatTokens(totals.inputTokens)}{" "}
+            ↑{formatTokens(totals.outputTokens)}
             {totals.unpricedTurns > 0 && ` · ${totals.unpricedTurns} unpriced`}
           </span>
           <span className="font-medium text-emerald-400">{formatCost(totals.costUsd)}</span>

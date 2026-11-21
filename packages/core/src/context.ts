@@ -99,7 +99,10 @@ export function splitForCompaction(history: Message[], maxContextTokens: number)
  * truncated at execution time, so stored history is the source of
  * truth and is never rewritten (compaction lands in Phase 2).
  */
-export function buildProviderMessages(history: Message[], maxContextTokens: number): ProviderMessage[] {
+export function buildProviderMessages(
+  history: Message[],
+  maxContextTokens: number,
+): ProviderMessage[] {
   const messages: ProviderMessage[] = history.map((m) => ({ role: m.role, content: m.content }));
 
   while (messages.length > 1 && totalTokens(messages) > maxContextTokens) {

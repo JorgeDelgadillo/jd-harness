@@ -9,7 +9,8 @@ import type {
 } from "./types";
 import { readSseData } from "./openai-compatible";
 
-const BASE_URL = process.env["GOOGLE_BASE_URL"] ?? "https://generativelanguage.googleapis.com/v1beta";
+const BASE_URL =
+  process.env["GOOGLE_BASE_URL"] ?? "https://generativelanguage.googleapis.com/v1beta";
 
 /** Approximate list prices in USD per million tokens. */
 const PRICES: Record<string, ModelPrice> = {
@@ -66,7 +67,10 @@ export class GoogleProvider implements LlmProvider {
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: req.system }] },
         contents: toGoogleContents(req.messages),
-        tools: req.tools.length > 0 ? [{ functionDeclarations: req.tools.map(toDeclaration) }] : undefined,
+        tools:
+          req.tools.length > 0
+            ? [{ functionDeclarations: req.tools.map(toDeclaration) }]
+            : undefined,
         generationConfig: { maxOutputTokens: req.maxTokens },
       }),
     });

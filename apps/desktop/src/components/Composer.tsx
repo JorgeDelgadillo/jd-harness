@@ -27,7 +27,11 @@ export function Composer({ turnActive, onSend, onAbort }: Props) {
             rows={1}
             value={text}
             disabled={turnActive}
-            placeholder={turnActive ? "Working — abort or wait…" : "Ask anything (Enter to send, Shift+Enter for newline)"}
+            placeholder={
+              turnActive
+                ? "Working — abort or wait…"
+                : "Ask anything (Enter to send, Shift+Enter for newline)"
+            }
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {

@@ -3,11 +3,7 @@ import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
 import path from "node:path";
-import type {
-  ModelInfo,
-  OpenCodeLoginAttempt,
-  OpenCodeStatus,
-} from "@jd/contracts";
+import type { ModelInfo, OpenCodeLoginAttempt, OpenCodeStatus } from "@jd/contracts";
 import { mapOpenCodeEvent } from "./events";
 import {
   parseModelId,
@@ -209,9 +205,7 @@ export class OpenCodeHost {
     const session = await client.session.create({
       location: { directory: input.directory },
       ...(input.title !== undefined ? { title: input.title } : {}),
-      ...(selected
-        ? { model: { providerID: selected.providerID, id: selected.modelID } }
-        : {}),
+      ...(selected ? { model: { providerID: selected.providerID, id: selected.modelID } } : {}),
     });
     return session.id;
   }
@@ -263,11 +257,7 @@ export class OpenCodeHost {
     const answer: Record<string, string | number | boolean | string[]> = {};
     for (const field of method.form ?? []) {
       const value = field.default;
-      if (
-        typeof value === "string" ||
-        typeof value === "number" ||
-        typeof value === "boolean"
-      ) {
+      if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
         answer[field.key] = value;
       } else if (Array.isArray(value) && value.every((item) => typeof item === "string")) {
         answer[field.key] = value;
@@ -304,9 +294,7 @@ export class OpenCodeHost {
     return {
       status: result.data.status,
       message:
-        result.data.status === "failed"
-          ? (result.data.message ?? "OpenCode login failed")
-          : null,
+        result.data.status === "failed" ? (result.data.message ?? "OpenCode login failed") : null,
     };
   }
 
@@ -325,10 +313,7 @@ export class OpenCodeHost {
     });
   }
 
-  async cancelLogin(
-    attemptId: string,
-    directory = this.defaultDirectory(),
-  ): Promise<void> {
+  async cancelLogin(attemptId: string, directory = this.defaultDirectory()): Promise<void> {
     const client = this.requireClient();
     const integrationID = this.loginAttempts.get(attemptId) ?? "opencode";
     try {
@@ -487,14 +472,10 @@ export class OpenCodeHost {
     const baseUrl = `http://127.0.0.1:${port}`;
     const authorization = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
 
-    const child = spawn(
-      binary,
-      ["serve", "--hostname", "127.0.0.1", "--port", String(port)],
-      {
-        env: { ...process.env, OPENCODE_SERVER_PASSWORD: password },
-        stdio: ["ignore", "pipe", "pipe"],
-      },
-    );
+    const child = spawn(binary, ["serve", "--hostname", "127.0.0.1", "--port", String(port)], {
+      env: { ...process.env, OPENCODE_SERVER_PASSWORD: password },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
     this.child = child;
     child.stdout?.on("data", () => {
       // Consume the pipe so a chatty server cannot block on stdout.
@@ -642,10 +623,9 @@ function freePort(): Promise<number> {
 const defaultClientFactory: OpenCodeClientFactory = async (baseUrl, authorization) => {
   // The client package is ESM-only; preserve a native dynamic import from
   // the CommonJS core with a Function wrapper.
-  const dynamicImport = new Function(
-    "specifier",
-    "return import(specifier)",
-  ) as (specifier: string) => Promise<any>;
+  const dynamicImport = new Function("specifier", "return import(specifier)") as (
+    specifier: string,
+  ) => Promise<any>;
   const module = await dynamicImport("@opencode/client");
   return module.OpenCode.make({
     baseUrl,

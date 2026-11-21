@@ -2,11 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Message } from "@jd/contracts";
 import { historyTokenCount, splitForCompaction } from "./context";
 
-function textMessage(
-  id: string,
-  role: "user" | "assistant",
-  text: string,
-): Message {
+function textMessage(id: string, role: "user" | "assistant", text: string): Message {
   return {
     id,
     sessionId: "s1",

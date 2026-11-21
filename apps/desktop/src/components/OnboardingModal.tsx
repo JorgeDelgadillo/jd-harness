@@ -17,13 +17,7 @@ const PLACEHOLDERS: Record<string, string> = {
   google: "AIza…",
 };
 
-export function OnboardingModal({
-  secretKey,
-  provider,
-  onSaved,
-  onProviderChange,
-  onSkip,
-}: Props) {
+export function OnboardingModal({ secretKey, provider, onSaved, onProviderChange, onSkip }: Props) {
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,8 +50,8 @@ export function OnboardingModal({
       <div className="w-full max-w-md rounded-lg border border-neutral-700 bg-neutral-900 p-5 shadow-xl">
         <h2 className="text-sm font-semibold text-neutral-100">Add your {label} API key</h2>
         <p className="mt-1 text-xs text-neutral-400">
-          Stored only in your OS keychain — never on disk, never in the repo. If a message
-          already failed, send it again after saving.
+          Stored only in your OS keychain — never on disk, never in the repo. If a message already
+          failed, send it again after saving.
         </p>
 
         <label className="mt-3 block text-[11px] uppercase tracking-wide text-neutral-500">

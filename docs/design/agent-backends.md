@@ -187,15 +187,15 @@ This is the same contract T3 Code offers.
 
 ### 4.1 Current layers
 
-| Layer | Responsibility |
-| --- | --- |
-| `packages/contracts` | Shared types and wire protocol |
-| `packages/core` | Agent loop, permissions, sessions, native tools |
-| `packages/providers` | Direct model adapters (Anthropic, OpenAI, Google, OpenRouter, Ollama) |
-| `packages/mcp` | MCP host and bridged tools |
-| `packages/storage` | SQLite sessions, messages, usage, summaries |
-| `apps/desktop` | React UI + Tauri shell |
-| `apps/desktop/src-tauri` | Process lifecycle, keychain, relay |
+| Layer                    | Responsibility                                                        |
+| ------------------------ | --------------------------------------------------------------------- |
+| `packages/contracts`     | Shared types and wire protocol                                        |
+| `packages/core`          | Agent loop, permissions, sessions, native tools                       |
+| `packages/providers`     | Direct model adapters (Anthropic, OpenAI, Google, OpenRouter, Ollama) |
+| `packages/mcp`           | MCP host and bridged tools                                            |
+| `packages/storage`       | SQLite sessions, messages, usage, summaries                           |
+| `apps/desktop`           | React UI + Tauri shell                                                |
+| `apps/desktop/src-tauri` | Process lifecycle, keychain, relay                                    |
 
 `LlmProvider` is a **model** abstraction: it receives messages/tools and
 returns text/tool-call events. It does not own a project, tools, or a session.
@@ -360,14 +360,14 @@ const result = await client.model.list({ location: { directory: workdir } });
 
 Map OpenCode `ModelInfo` to jd-harness `ModelInfo`:
 
-| OpenCode | jd-harness |
-| --- | --- |
-| `${providerID}/${modelID}` | `id` |
-| `name` | `name` |
-| `limit.context` | `contextLength` |
+| OpenCode                           | jd-harness                                 |
+| ---------------------------------- | ------------------------------------------ |
+| `${providerID}/${modelID}`         | `id`                                       |
+| `name`                             | `name`                                     |
+| `limit.context`                    | `contextLength`                            |
 | `cost[0].input` / `cost[0].output` | `inputPricePerMTok` / `outputPricePerMTok` |
-| `capabilities.tools` | tool-capable flag (if we add one) |
-| `enabled` | filter disabled models |
+| `capabilities.tools`               | tool-capable flag (if we add one)          |
+| `enabled`                          | filter disabled models                     |
 
 Filtering:
 
@@ -433,28 +433,28 @@ still queued.
 
 Event mapping (v2 event names from `@opencode/client`):
 
-| OpenCode event | Normalized handling |
-| --- | --- |
-| `session.text.delta` | Accumulate `data.delta`; emit `message.delta` with our assistant message ID. |
-| `session.text.started` / `session.text.ended` | Optional: track message boundaries; no UI event needed. |
-| `session.reasoning.started/delta` | Emit `message.reasoning.delta`; the UI shows a live Thinking block (separated per step). |
-| `session.tool.input.started` | Record `data.id → data.name` for the turn. Emit a running tool call placeholder. |
-| `session.tool.input.delta` / `ended` | Accumulate the partial JSON input; emit `toolcall.updated` with a live `detail` preview (command/path/pattern). |
-| `session.tool.called` | Use the name map plus `data.input`; emit `toolcall.updated` with state `running` and the parsed input. `data.executed` tells whether OpenCode executed it. |
-| `session.tool.success` | Join `data.content` text blocks; emit `toolcall.updated` with `done`, the result, and duration; keep the tool result for the mirrored transcript. |
-| `session.tool.failed` | Emit `failed` with `data.error.description` and any content. |
-| `session.tool.progress` | Optional; v2 often only carries a shell ID. The live UI uses input detail instead. |
-| `permission.asked` | Emit `permission.requested`; store the OpenCode permission ID and session ID. |
-| `permission.replied` | Emit `permission.resolved` (for UI consistency). |
-| `session.usage.updated` | Convert `data.cost` and `data.tokens` to usage; see §5.10. |
-| `session.idle` | Finalize the turn; emit `turn.completed`. |
-| `session.execution.failed` | Emit `log` error + `turn.completed` with an error state (or a dedicated error event). |
-| `session.execution.interrupted` | Finalize as `turn.aborted`. |
-| `session.execution.started` / `succeeded` | Optional status; `idle` is the main turn boundary. |
-| `session.status` | `retry` emits `turn.status` (attempt/message) and renders in the live activity panel; `busy`/`idle` are informational. |
-| `session.step.started` | Emit `turn.status: thinking` so the UI shows a Thinking state between steps. |
-| `session.compaction.*` | Show a log/status; our own compaction does not run for OpenCode sessions. |
-| `filesystem.changed` | Ignore; OpenCode owns file changes. |
+| OpenCode event                                | Normalized handling                                                                                                                                        |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `session.text.delta`                          | Accumulate `data.delta`; emit `message.delta` with our assistant message ID.                                                                               |
+| `session.text.started` / `session.text.ended` | Optional: track message boundaries; no UI event needed.                                                                                                    |
+| `session.reasoning.started/delta`             | Emit `message.reasoning.delta`; the UI shows a live Thinking block (separated per step).                                                                   |
+| `session.tool.input.started`                  | Record `data.id → data.name` for the turn. Emit a running tool call placeholder.                                                                           |
+| `session.tool.input.delta` / `ended`          | Accumulate the partial JSON input; emit `toolcall.updated` with a live `detail` preview (command/path/pattern).                                            |
+| `session.tool.called`                         | Use the name map plus `data.input`; emit `toolcall.updated` with state `running` and the parsed input. `data.executed` tells whether OpenCode executed it. |
+| `session.tool.success`                        | Join `data.content` text blocks; emit `toolcall.updated` with `done`, the result, and duration; keep the tool result for the mirrored transcript.          |
+| `session.tool.failed`                         | Emit `failed` with `data.error.description` and any content.                                                                                               |
+| `session.tool.progress`                       | Optional; v2 often only carries a shell ID. The live UI uses input detail instead.                                                                         |
+| `permission.asked`                            | Emit `permission.requested`; store the OpenCode permission ID and session ID.                                                                              |
+| `permission.replied`                          | Emit `permission.resolved` (for UI consistency).                                                                                                           |
+| `session.usage.updated`                       | Convert `data.cost` and `data.tokens` to usage; see §5.10.                                                                                                 |
+| `session.idle`                                | Finalize the turn; emit `turn.completed`.                                                                                                                  |
+| `session.execution.failed`                    | Emit `log` error + `turn.completed` with an error state (or a dedicated error event).                                                                      |
+| `session.execution.interrupted`               | Finalize as `turn.aborted`.                                                                                                                                |
+| `session.execution.started` / `succeeded`     | Optional status; `idle` is the main turn boundary.                                                                                                         |
+| `session.status`                              | `retry` emits `turn.status` (attempt/message) and renders in the live activity panel; `busy`/`idle` are informational.                                     |
+| `session.step.started`                        | Emit `turn.status: thinking` so the UI shows a Thinking state between steps.                                                                               |
+| `session.compaction.*`                        | Show a log/status; our own compaction does not run for OpenCode sessions.                                                                                  |
+| `filesystem.changed`                          | Ignore; OpenCode owns file changes.                                                                                                                        |
 
 Tool call identity:
 
@@ -513,12 +513,12 @@ await client.permission.reply({
 
 Mapping:
 
-| jd-harness decision | OpenCode reply |
-| --- | --- |
-| allow, remember = false | `once` |
-| allow, remember = true | `always` |
-| deny | `reject` |
-| auto-approve mode | `once` (or `always` if the user’s OpenCode rule should persist; default `once`) |
+| jd-harness decision     | OpenCode reply                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------- |
+| allow, remember = false | `once`                                                                          |
+| allow, remember = true  | `always`                                                                        |
+| deny                    | `reject`                                                                        |
+| auto-approve mode       | `once` (or `always` if the user’s OpenCode rule should persist; default `once`) |
 
 Notes:
 
@@ -607,19 +607,19 @@ Strategy:
 
 ### 5.11 Errors and statuses
 
-| Condition | UI / behavior |
-| --- | --- |
-| `opencode` not found | Settings card: “Not installed”; disable OpenCode backend. |
-| Version < 2.0.18 | “Unsupported version”; show required version. |
-| Server fails to start | Status failed with stderr tail; native backend still works. |
-| Health timeout | Kill child, report timeout, retry button. |
-| No credentials | “Run `opencode auth login`”; models list may be empty. |
-| No models | Disable prompt; suggest refresh. |
-| Model rejected | Show the provider error; keep the session usable. |
-| Session missing on restart | Recreate and warn; do not silently lose the mapping. |
-| Event stream dropped | Reconnect; reconcile; log. |
-| Permission unknown | Log and ignore. |
-| Prompt failed | Emit error log + end turn; keep transcript. |
+| Condition                  | UI / behavior                                               |
+| -------------------------- | ----------------------------------------------------------- |
+| `opencode` not found       | Settings card: “Not installed”; disable OpenCode backend.   |
+| Version < 2.0.18           | “Unsupported version”; show required version.               |
+| Server fails to start      | Status failed with stderr tail; native backend still works. |
+| Health timeout             | Kill child, report timeout, retry button.                   |
+| No credentials             | “Run `opencode auth login`”; models list may be empty.      |
+| No models                  | Disable prompt; suggest refresh.                            |
+| Model rejected             | Show the provider error; keep the session usable.           |
+| Session missing on restart | Recreate and warn; do not silently lose the mapping.        |
+| Event stream dropped       | Reconnect; reconcile; log.                                  |
+| Permission unknown         | Log and ignore.                                             |
+| Prompt failed              | Emit error log + end turn; keep transcript.                 |
 
 All errors go to the core stderr log and to the UI status card; never include
 tokens.

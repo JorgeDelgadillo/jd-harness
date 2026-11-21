@@ -10,11 +10,7 @@ export function textDelta(text: string): ProviderEvent {
   return { type: "text_delta", text };
 }
 
-export function toolCall(
-  callId: string,
-  name: string,
-  input: unknown,
-): ProviderEvent {
+export function toolCall(callId: string, name: string, input: unknown): ProviderEvent {
   return { type: "tool_call", callId, name, input };
 }
 

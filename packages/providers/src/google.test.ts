@@ -27,9 +27,7 @@ describe("toGoogleContents", () => {
       },
       {
         role: "user",
-        content: [
-          { type: "tool_result", callId: "c1", content: "body", isError: false },
-        ],
+        content: [{ type: "tool_result", callId: "c1", content: "body", isError: false }],
       },
     ]);
 

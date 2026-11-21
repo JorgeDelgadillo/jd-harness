@@ -1,9 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type {
-  ContentBlock,
-  ModelInfo,
-  Usage,
-} from "@jd/contracts";
+import type { ContentBlock, ModelInfo, Usage } from "@jd/contracts";
 import type { LlmProvider, ProviderMessage, ProviderRequest, ProviderEvent } from "./types";
 
 /** Static list for the UI picker; update alongside model releases. */

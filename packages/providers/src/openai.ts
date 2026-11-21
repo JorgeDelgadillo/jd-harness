@@ -18,7 +18,7 @@ const PRICES: Record<string, ModelPrice> = {
   "gpt-4.1-mini": { inputPerMTok: 0.4, outputPerMTok: 1.6 },
   "gpt-4.1-nano": { inputPerMTok: 0.1, outputPerMTok: 0.4 },
   "o4-mini": { inputPerMTok: 1.1, outputPerMTok: 4.4 },
-  "o3": { inputPerMTok: 2, outputPerMTok: 8 },
+  o3: { inputPerMTok: 2, outputPerMTok: 8 },
   "o3-mini": { inputPerMTok: 1.1, outputPerMTok: 4.4 },
 };
 

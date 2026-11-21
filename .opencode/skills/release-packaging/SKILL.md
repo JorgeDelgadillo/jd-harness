@@ -16,11 +16,11 @@ description: Version, build, sign, and distribute jd-harness releases for macOS 
 
 ## Build matrix
 
-| Target                        | Artifact          | Notes                                              |
-| ----------------------------- | ----------------- | -------------------------------------------------- |
-| macOS (aarch64 + x86_64)      | universal `.dmg`  | Developer ID signature + notarization required    |
-| Linux x86_64                  | `.AppImage`       | primary internal distribution format               |
-| Linux                         | `.deb`            | for an internal apt repo, if adopted              |
+| Target                   | Artifact         | Notes                                          |
+| ------------------------ | ---------------- | ---------------------------------------------- |
+| macOS (aarch64 + x86_64) | universal `.dmg` | Developer ID signature + notarization required |
+| Linux x86_64             | `.AppImage`      | primary internal distribution format           |
+| Linux                    | `.deb`           | for an internal apt repo, if adopted           |
 
 ## Distribution (personal → internal)
 
