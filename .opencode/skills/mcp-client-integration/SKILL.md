@@ -24,7 +24,7 @@ Do not implement the legacy HTTP+SSE transport or the old
 ## Tool merging
 
 - Prefix MCP tools with the server name to avoid collisions:
-  `<server>_<tool>`; keep a mapping table so results route back to the
+  `<server>__<tool>`; keep a mapping table so results route back to the
   right client.
 - Merge MCP schemas with native tools before each turn; re-merge when a
   `toolsListChanged` subscription notification arrives.

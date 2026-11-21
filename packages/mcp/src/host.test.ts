@@ -102,13 +102,25 @@ describe("McpHost", () => {
     expect(statuses.map((s) => s.state)).toEqual(["starting", "connected", "connected"]);
   });
 
+  it("avoids ambiguous tool names across servers", async () => {
+    const host = new McpHost({
+      servers: { a: { command: "node" }, a__b: { command: "node" } },
+      factory: async (name) => fakeClient([{ name: name === "a" ? "b__c" : "c" }], []),
+    });
+    await host.start();
+
+    expect(host.tools().has(prefixedName("a", "b__c"))).toBe(true);
+    expect(host.tools().has(`${prefixedName("a__b", "c")}__2`)).toBe(true);
+    expect(host.tools().size).toBe(2);
+  });
+
   it("surfaces tool errors as isError results", async () => {
     const host = new McpHost({
       servers: { demo: { command: "node" } },
       factory: async () => fakeClient([{ name: "boom" }], []),
     });
     await host.start();
-    const tool = host.tools().get("demo_boom");
+    const tool = host.tools().get(prefixedName("demo", "boom"));
     const result = await tool!.execute({}, { workdir: "/w", signal: new AbortController().signal });
     expect(result.isError).toBe(true);
     expect(result.content).toBe("bad");
@@ -121,7 +133,7 @@ describe("McpHost", () => {
       factory: async () => fakeClient([{ name: "echo" }], calls),
     });
     await host.start();
-    const tool = host.tools().get("demo_echo");
+    const tool = host.tools().get(prefixedName("demo", "echo"));
     const controller = new AbortController();
     controller.abort();
     const result = await tool!.execute(
@@ -201,10 +213,10 @@ describe("McpHost", () => {
       },
     });
     await host.start();
-    expect(host.tools().has("demo_echo")).toBe(true);
+    expect(host.tools().has(prefixedName("demo", "echo"))).toBe(true);
 
     hooks!.onToolsChanged([{ name: "echo" }, { name: "now" }]);
-    expect(host.tools().has("demo_now")).toBe(true);
+    expect(host.tools().has(prefixedName("demo", "now"))).toBe(true);
     expect(host.list()[0]?.toolCount).toBe(2);
   });
 
@@ -288,7 +300,7 @@ describe("McpHost", () => {
     });
 
     await host.start();
-    const tool = host.tools().get("demo_confirm");
+    const tool = host.tools().get(prefixedName("demo", "confirm"));
     const result = await tool!.execute({}, { workdir: "/w", signal: new AbortController().signal });
 
     expect(result).toEqual({ content: "confirm:true", isError: false });

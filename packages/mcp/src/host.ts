@@ -194,7 +194,9 @@ export const defaultClientFactory: ClientFactory = async (name, config, hooks, c
 };
 
 export function prefixedName(server: string, tool: string): string {
-  return `${server}_${tool}`;
+  // Double underscore keeps the common `a_b` + `c` / `a` + `b_c` cases
+  // distinct. A registration-time suffix guards the remaining edge case.
+  return `${server}__${tool}`;
 }
 
 export function validateServerConfig(name: string, config: McpServerConfig): void {
@@ -570,17 +572,38 @@ export class McpHost {
     const entry = this.entries.get(name);
     if (!entry) return;
     entry.tools = new Map(
-      tools.map((descriptor) => [
-        prefixedName(name, descriptor.name),
-        this.bridge(name, descriptor, client),
-      ]),
+      tools.map((descriptor) => {
+        const toolName = this.uniqueToolName(name, descriptor.name);
+        return [toolName, this.bridge(name, descriptor, client, toolName)];
+      }),
     );
     this.setStatus(name, { toolCount: entry.tools.size });
   }
 
-  private bridge(server: string, descriptor: McpToolDescriptor, client: McpClientLike): Tool {
+  /** Avoid cross-server collisions even for names containing the separator. */
+  private uniqueToolName(server: string, tool: string): string {
+    const base = prefixedName(server, tool);
+    let candidate = base;
+    let suffix = 2;
+    while (
+      [...this.entries.entries()].some(
+        ([entryName, entry]) => entryName !== server && entry.tools.has(candidate),
+      )
+    ) {
+      candidate = `${base}__${suffix}`;
+      suffix += 1;
+    }
+    return candidate;
+  }
+
+  private bridge(
+    server: string,
+    descriptor: McpToolDescriptor,
+    client: McpClientLike,
+    toolName: string,
+  ): Tool {
     return {
-      name: prefixedName(server, descriptor.name),
+      name: toolName,
       description:
         descriptor.description ?? `MCP tool "${descriptor.name}" from server "${server}"`,
       inputSchema: descriptor.inputSchema ?? { type: "object" },
