@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { GitDiff, GitFileChange, GitStatus } from "@jd/contracts";
 import { coreCall } from "../api";
 
@@ -19,11 +19,14 @@ export function ChangesView({ sessionId }: Props) {
   const [diff, setDiff] = useState<GitDiff | null>(null);
   const [diffLoading, setDiffLoading] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [pollKey, setPollKey] = useState(0);
+  const loadedFor = useRef<string | null>(null);
 
   useEffect(() => {
     setSelected(null);
     setDiff(null);
     setError(null);
+    loadedFor.current = null;
   }, [sessionId]);
 
   useEffect(() => {
@@ -31,42 +34,73 @@ export function ChangesView({ sessionId }: Props) {
       setStatus(null);
       return;
     }
+    const silent = loadedFor.current === sessionId;
     let cancelled = false;
-    setLoading(true);
-    setError(null);
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     void coreCall("git.status", { sessionId })
       .then((result) => {
-        if (!cancelled) setStatus(result.status);
+        if (!cancelled) {
+          setStatus(result.status);
+          loadedFor.current = sessionId;
+        }
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(String(err));
+        if (!cancelled && !silent) setError(String(err));
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && !silent) setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [sessionId, refreshKey]);
+  }, [sessionId, refreshKey, pollKey]);
 
-  const openDiff = async (path: string, staged: boolean) => {
-    if (!sessionId) return;
+  const loadDiff = useCallback(
+    async (path: string, staged: boolean, silent = false) => {
+      if (!sessionId) return;
+      if (!silent) {
+        setDiff(null);
+        setDiffLoading(true);
+        setError(null);
+      }
+      try {
+        const next = await coreCall("git.diff", { sessionId, path, staged });
+        setDiff(next);
+      } catch (err) {
+        if (!silent) setError(String(err));
+      } finally {
+        if (!silent) setDiffLoading(false);
+      }
+    },
+    [sessionId],
+  );
+
+  const openDiff = (path: string, staged: boolean) => {
     setSelected({ path, staged });
-    setDiff(null);
-    setDiffLoading(true);
-    setError(null);
-    try {
-      setDiff(await coreCall("git.diff", { sessionId, path, staged }));
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setDiffLoading(false);
-    }
+    void loadDiff(path, staged);
   };
+
+  useEffect(() => {
+    if (!sessionId) return;
+    const tick = () => {
+      if (document.visibilityState === "hidden") return;
+      setPollKey((value) => value + 1);
+      if (selected) void loadDiff(selected.path, selected.staged, true);
+    };
+    const timer = window.setInterval(tick, 2_500);
+    window.addEventListener("focus", tick);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", tick);
+    };
+  }, [sessionId, selected, loadDiff]);
 
   const refresh = () => {
     setRefreshKey((value) => value + 1);
-    if (selected) void openDiff(selected.path, selected.staged);
+    if (selected) void loadDiff(selected.path, selected.staged, true);
   };
 
   const staged = status?.files.filter((file) => file.staged) ?? [];
@@ -151,13 +185,13 @@ export function ChangesView({ sessionId }: Props) {
               title="Staged"
               files={staged}
               side="staged"
-              onOpen={(path) => void openDiff(path, true)}
+              onOpen={(path) => openDiff(path, true)}
             />
             <ChangeSection
               title="Changes"
               files={unstaged}
               side="worktree"
-              onOpen={(path) => void openDiff(path, false)}
+              onOpen={(path) => openDiff(path, false)}
             />
           </div>
         )}

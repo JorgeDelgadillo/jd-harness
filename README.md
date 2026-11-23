@@ -124,17 +124,22 @@ zero because inference is local.
   they approach the context window; the full transcript stays in SQLite,
   and the summary is extended incrementally rather than recomputed from
   scratch.
-- While a tool runs, a transient strip above the composer shows the
-  current command. Completed calls are aggregated into **one** compact
-  “N tool calls” line per turn (not one box per model iteration); expand
-  it to inspect inputs and results.
+- While a turn runs, a live activity panel shows thinking/reasoning,
+  tool input previews, statuses, and retries. Completed calls stay visible
+  until the turn ends, then aggregate into **one** compact “N tool calls”
+  line per turn (not one box per model iteration); expand it to inspect
+  inputs and results.
+- File-like inline code and relative links in assistant messages are
+  clickable and open the file in the **Files** panel, including while the
+  response is still streaming.
 - The right-hand **Panel** has two tabs:
   - **Files** — browse the active session's workdir and preview code with
     syntax highlighting. Confined to the workdir, hides
     `.git`/`node_modules`, caps previews at 256 KB, handles binaries.
   - **Changes** — `git status` for the workdir (branch, staged/worktree
-    files, untracked) plus a colored unified diff per file. Handles repos
-    with no commits and non-git directories.
+    files, untracked) plus a colored unified diff per file. Refreshes
+    automatically while open and on window focus; handles repos with no
+    commits and non-git directories.
   - Both side panels are resizable by dragging their edge; widths and the
     selected right-panel tab persist in localStorage (double-click a handle
     to reset). Toggle the right panel with **Panel** in the bottom bar.

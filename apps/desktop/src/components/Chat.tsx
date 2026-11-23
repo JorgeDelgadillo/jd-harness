@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
 import type { Message, ToolCallInfo, TurnStatusInfo } from "@jd/contracts";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
+import { parseFileReference } from "../filePath";
 import type { StreamingState } from "../state";
 import { ToolActivity } from "./ToolActivity";
 import { ToolCallGroup } from "./ToolCallGroup";
@@ -15,6 +16,7 @@ interface Props {
   turnStatus: TurnStatusInfo | null;
   canBranch: boolean;
   onBranch: (messageId: string) => void;
+  onOpenFile: (path: string) => void;
 }
 
 interface Turn {
@@ -66,6 +68,7 @@ export function Chat({
   turnStatus,
   canBranch,
   onBranch,
+  onOpenFile,
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const turns = buildTurns(messages, calls);
@@ -102,6 +105,7 @@ export function Chat({
                     message={message}
                     canBranch={canBranch}
                     onBranch={onBranch}
+                    onOpenFile={onOpenFile}
                   />
                 ))}
               {turn.calls.length > 0 && <ToolCallGroup calls={turn.calls} />}
@@ -113,6 +117,7 @@ export function Chat({
                     message={message}
                     canBranch={canBranch}
                     onBranch={onBranch}
+                    onOpenFile={onOpenFile}
                   />
                 ))}
             </div>
@@ -131,7 +136,7 @@ export function Chat({
         {streaming && streaming.text.length > 0 && (
           <div className="flex justify-start">
             <div className="max-w-[85%] rounded-lg bg-neutral-800/70 px-4 py-2">
-              <Markdown text={streaming.text} />
+              <Markdown text={streaming.text} onOpenFile={onOpenFile} />
             </div>
           </div>
         )}
@@ -140,24 +145,90 @@ export function Chat({
   );
 }
 
-function Markdown({ text }: { text: string }) {
+function Markdown({ text, onOpenFile }: { text: string; onOpenFile: (path: string) => void }) {
+  const components: Components = {
+    code({ node: _node, className, children, ...props }) {
+      const raw = String(children).replace(/\n$/, "");
+      const reference = className ? null : parseFileReference(raw);
+      if (reference) {
+        return (
+          <button
+            type="button"
+            className="cursor-pointer font-mono text-emerald-300 underline decoration-emerald-700/60 underline-offset-2 hover:text-emerald-200"
+            title={`Open ${reference.path} in Files`}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              onOpenFile(reference.path);
+            }}
+          >
+            {children}
+          </button>
+        );
+      }
+      return (
+        <code className={className} {...props}>
+          {children}
+        </code>
+      );
+    },
+    a({ node: _node, href, children, ...props }) {
+      const reference = href ? fileReferenceFromHref(href) : null;
+      if (reference) {
+        return (
+          <a
+            href={href}
+            className="cursor-pointer text-emerald-300 underline decoration-emerald-700/60 underline-offset-2 hover:text-emerald-200"
+            title={`Open ${reference.path} in Files`}
+            onClick={(event) => {
+              event.preventDefault();
+              onOpenFile(reference.path);
+            }}
+            {...props}
+          >
+            {children}
+          </a>
+        );
+      }
+      return (
+        <a href={href} {...props}>
+          {children}
+        </a>
+      );
+    },
+  };
+
   return (
     <div className="prose prose-invert prose-sm max-w-none prose-pre:bg-neutral-950 prose-pre:text-xs prose-code:text-xs prose-a:text-emerald-400 prose-headings:text-neutral-100">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        rehypePlugins={[rehypeHighlight]}
+        components={components}
+      >
         {text}
       </ReactMarkdown>
     </div>
   );
 }
 
+function fileReferenceFromHref(href: string) {
+  try {
+    return parseFileReference(decodeURIComponent(href));
+  } catch {
+    return null;
+  }
+}
+
 function MessageView({
   message,
   canBranch,
   onBranch,
+  onOpenFile,
 }: {
   message: Message;
   canBranch: boolean;
   onBranch: (messageId: string) => void;
+  onOpenFile: (path: string) => void;
 }) {
   const text = message.content
     .filter((block): block is Extract<typeof block, { type: "text" }> => block.type === "text")
@@ -175,7 +246,7 @@ function MessageView({
           </div>
         ) : (
           <div className="rounded-lg bg-neutral-800/70 px-4 py-2">
-            <Markdown text={text} />
+            <Markdown text={text} onOpenFile={onOpenFile} />
           </div>
         )}
         {canBranch && (

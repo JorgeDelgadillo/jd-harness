@@ -9,6 +9,7 @@ interface Props {
   sessionId: string | null;
   workdir: string | null;
   width: number;
+  fileRequest: { path: string; id: number } | null;
   onWidthChange: (width: number) => void;
   onClose: () => void;
 }
@@ -18,7 +19,14 @@ const TABS: Array<{ id: RightPanelTab; label: string }> = [
   { id: "changes", label: "Changes" },
 ];
 
-export function RightPanel({ sessionId, workdir, width, onWidthChange, onClose }: Props) {
+export function RightPanel({
+  sessionId,
+  workdir,
+  width,
+  fileRequest,
+  onWidthChange,
+  onClose,
+}: Props) {
   const [tab, setTab] = useState<RightPanelTab>(() => readTab());
 
   useEffect(() => {
@@ -28,6 +36,10 @@ export function RightPanel({ sessionId, workdir, width, onWidthChange, onClose }
       // localStorage may be unavailable
     }
   }, [tab]);
+
+  useEffect(() => {
+    if (fileRequest) setTab("files");
+  }, [fileRequest]);
 
   return (
     <aside
@@ -66,7 +78,7 @@ export function RightPanel({ sessionId, workdir, width, onWidthChange, onClose }
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">
         {tab === "files" ? (
-          <FilesView sessionId={sessionId} workdir={workdir} />
+          <FilesView sessionId={sessionId} workdir={workdir} openRequest={fileRequest} />
         ) : (
           <ChangesView sessionId={sessionId} />
         )}

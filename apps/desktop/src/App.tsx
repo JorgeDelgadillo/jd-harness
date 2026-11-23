@@ -146,6 +146,8 @@ export function App() {
   const [usageBreakdown, setUsageBreakdown] = useState<UsageBreakdown[]>([]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [fileRequest, setFileRequest] = useState<{ path: string; id: number } | null>(null);
+  const fileRequestId = useRef(0);
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = state.activeId;
   const activeSession = state.sessions.find((session) => session.id === state.activeId) ?? null;
@@ -155,6 +157,16 @@ export function App() {
     setErrorMessage(message);
     window.setTimeout(() => setErrorMessage(null), 10_000);
   }, []);
+
+  const openFileInPanel = useCallback((path: string) => {
+    fileRequestId.current += 1;
+    setShowPanel(true);
+    setFileRequest({ path, id: fileRequestId.current });
+  }, []);
+
+  useEffect(() => {
+    setFileRequest(null);
+  }, [state.activeId]);
 
   useEffect(() => {
     localStorage.setItem("jd.sidebarWidth", String(sidebarWidth));
@@ -611,6 +623,7 @@ export function App() {
               turnStatus={state.turnStatus}
               canBranch={activeBackend === "native"}
               onBranch={(messageId) => void branchFromMessage(messageId)}
+              onOpenFile={openFileInPanel}
             />
             <Composer
               turnActive={state.turnActive}
@@ -664,6 +677,7 @@ export function App() {
           workdir={activeSession?.workdir ?? null}
           width={filePanelWidth}
           onWidthChange={setFilePanelWidth}
+          fileRequest={fileRequest}
           onClose={() => setShowPanel(false)}
         />
       )}

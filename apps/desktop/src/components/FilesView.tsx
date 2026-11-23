@@ -6,9 +6,10 @@ import { coreCall } from "../api";
 interface Props {
   sessionId: string | null;
   workdir: string | null;
+  openRequest: { path: string; id: number } | null;
 }
 
-export function FilesView({ sessionId, workdir }: Props) {
+export function FilesView({ sessionId, workdir, openRequest }: Props) {
   const [path, setPath] = useState("");
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [selected, setSelected] = useState<FileContent | null>(null);
@@ -58,6 +59,11 @@ export function FilesView({ sessionId, workdir }: Props) {
       setReading(false);
     }
   };
+
+  useEffect(() => {
+    if (!sessionId || !openRequest) return;
+    void readPath(openRequest.path);
+  }, [sessionId, openRequest?.id]);
 
   const refresh = () => {
     if (selected) void readPath(selected.path);
