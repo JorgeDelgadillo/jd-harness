@@ -16,19 +16,12 @@ import {
   type McpServerConfig,
   type PermissionMode,
 } from "@jd/contracts";
-import {
-  AnthropicProvider,
-  GoogleProvider,
-  OllamaProvider,
-  OpenAIProvider,
-  OpenRouterProvider,
-  type LlmProvider,
-} from "@jd/providers";
 import { OpenCodeHost } from "@jd/opencode";
 import { McpHost } from "@jd/mcp";
 import { Storage } from "@jd/storage";
 import { defaultEngineConfig, Engine } from "./engine";
 import { runStdio, Wire, WireSecrets } from "./protocol/stdio";
+import { resolveProvider, type ProviderId } from "./provider-registry";
 import { createNativeTools } from "./tools";
 
 // stdout is protocol-only: reroute console.log to stderr.
@@ -42,10 +35,6 @@ function resolveDataDir(): string {
     : path.join(homedir(), ".local", "share", "jd-harness");
 }
 
-type ProviderId = "anthropic" | "openrouter" | "openai" | "google" | "ollama";
-
-const PROVIDER_IDS: ProviderId[] = ["anthropic", "openrouter", "openai", "google", "ollama"];
-
 interface ConfigFile {
   provider?: string;
   model?: string;
@@ -53,26 +42,6 @@ interface ConfigFile {
   agentBackend?: string;
   opencodeModel?: string;
   mcpServers?: Record<string, McpServerConfig>;
-}
-
-const DEFAULT_MODELS: Record<ProviderId, string> = {
-  anthropic: "claude-sonnet-5-5",
-  openrouter: "anthropic/claude-sonnet-5.5",
-  openai: "gpt-5",
-  google: "gemini-2.5-pro",
-  ollama: "llama3.3",
-};
-
-const SECRET_KEYS: Record<ProviderId, string> = {
-  anthropic: "anthropic_api_key",
-  openrouter: "openrouter_api_key",
-  openai: "openai_api_key",
-  google: "google_api_key",
-  ollama: "",
-};
-
-function parseProviderId(value: string | undefined): ProviderId {
-  return PROVIDER_IDS.includes(value as ProviderId) ? (value as ProviderId) : "anthropic";
 }
 
 function loadConfig(file: string): {
@@ -92,7 +61,7 @@ function loadConfig(file: string): {
       console.error(`[core] ignoring malformed config file: ${file}`);
     }
   }
-  const provider = parseProviderId(parsed.provider);
+  const provider = resolveProvider(parsed.provider);
   const mcpServers: Record<string, McpServerConfig> = {};
   for (const [name, config] of Object.entries(parsed.mcpServers ?? {})) {
     if (!config) continue;
@@ -110,29 +79,14 @@ function loadConfig(file: string): {
     }
   }
   return {
-    provider,
-    model: parsed.model ?? DEFAULT_MODELS[provider],
-    secretKey: SECRET_KEYS[provider],
+    provider: provider.id,
+    model: parsed.model ?? provider.defaultModel,
+    secretKey: provider.secretKey,
     permissionMode: parsed.permissionMode === "auto" ? "auto" : "ask",
     agentBackend: parsed.agentBackend === "opencode" ? "opencode" : "native",
     opencodeModel: parsed.opencodeModel ?? "",
     mcpServers,
   };
-}
-
-function createProvider(id: ProviderId): LlmProvider {
-  switch (id) {
-    case "openrouter":
-      return new OpenRouterProvider();
-    case "openai":
-      return new OpenAIProvider();
-    case "google":
-      return new GoogleProvider();
-    case "ollama":
-      return new OllamaProvider();
-    default:
-      return new AnthropicProvider();
-  }
 }
 
 /** Merge the chosen model into the config file, preserving other keys. */
@@ -195,7 +149,7 @@ function main(): void {
   });
   const engine = new Engine({
     storage,
-    provider: createProvider(config.provider),
+    provider: resolveProvider(config.provider).create(),
     tools: createNativeTools(),
     secrets,
     config: {
@@ -209,12 +163,14 @@ function main(): void {
     mcp,
     opencode,
     setProvider: (requested) => {
-      const provider = parseProviderId(requested);
-      const model = DEFAULT_MODELS[provider];
-      const secretKey = SECRET_KEYS[provider];
-      mergeConfig(configFile, { provider, model });
-      console.error(`[core] provider set to ${provider} (model: ${model}, persisted)`);
-      return { provider: createProvider(provider), model, secretKey };
+      const entry = resolveProvider(requested);
+      mergeConfig(configFile, { provider: entry.id, model: entry.defaultModel });
+      console.error(`[core] provider set to ${entry.id} (model: ${entry.defaultModel}, persisted)`);
+      return {
+        provider: entry.create(),
+        model: entry.defaultModel,
+        secretKey: entry.secretKey,
+      };
     },
     onPermissionModeChange: (mode) => {
       try {
