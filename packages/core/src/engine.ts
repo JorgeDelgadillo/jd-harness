@@ -1,7 +1,6 @@
 import {
   CORE_VERSION,
   type AgentBackend,
-  type ContentBlock,
   type CoreEvent,
   type CoreEventMap,
   type CoreEventName,
@@ -19,31 +18,21 @@ import {
   type OpenCodeLoginState,
   type OpenCodeStatus,
   type PermissionMode,
-  type PermissionRequest,
   type Session,
   type SessionExportFormat,
   type SessionSearchHit,
   type SessionUsage,
-  type ToolCallInfo,
-  type ToolResultBlock,
-  type Usage,
   type UsageBreakdown,
 } from "@jd/contracts";
-import type { LlmProvider, ProviderMessage, ProviderRequest } from "@jd/providers";
+import type { LlmProvider } from "@jd/providers";
 import type { OpenCodeHost } from "@jd/opencode";
 import type { McpHost } from "@jd/mcp";
 import type { Storage } from "@jd/storage";
-import {
-  buildProviderMessages,
-  buildSystemPrompt,
-  historyTokenCount,
-  splitForCompaction,
-  toToolSchemas,
-} from "./context";
+import { NativeRunner } from "./native-runner";
 import { OpenCodeRunner } from "./opencode-runner";
-import { buildRememberRule, PermissionEngine } from "./permissions";
+import type { RunnerContext, TurnRunner } from "./runner";
 import { EngineError, type SecretsProvider, type Tool } from "./types";
-import { errorMessage, firstLine, newId, openExternalUrl, truncate } from "./util";
+import { errorMessage, newId, openExternalUrl } from "./util";
 import {
   blocksText,
   exportSessionToWorkdir,
@@ -55,6 +44,7 @@ import {
 } from "./workspace";
 
 export { dispatchCommand } from "./dispatch";
+export type { PermissionReply, RunnerContext, TurnRunner } from "./runner";
 
 export interface EngineConfig {
   model: string;
@@ -106,6 +96,8 @@ export interface EngineDeps {
   onOpenCodeModelChange?: (model: string) => void;
   /** OpenCode host (Phase 5); sessions with backend=opencode route here. */
   opencode?: OpenCodeHost;
+  /** Optional extra backend runners (e.g. future Claude Code / Codex backends). */
+  extraRunners?: TurnRunner[];
   /** Swap providers (main persists the choice and returns the new wiring). */
   setProvider?: (provider: string) => {
     provider: LlmProvider;
@@ -116,42 +108,50 @@ export interface EngineDeps {
   mcp?: McpHost;
 }
 
-interface PermissionDecision {
-  effect: "allow" | "deny";
-  remember: boolean;
-}
-
-interface TurnState {
+interface ActiveTurn {
   abort: AbortController;
-  permissionWaiters: Map<string, (decision: PermissionDecision) => void>;
-}
-
-interface PendingToolCall {
-  callId: string;
-  name: string;
-  input: unknown;
+  runner: TurnRunner;
 }
 
 /**
- * The agent engine. Owns sessions, the loop, permissions, and the event
+ * The agent engine. Owns sessions, backend runner routing, and the event
  * stream. Transport-agnostic: the stdio protocol, tests, and (later) a
  * CLI all drive the same methods.
  */
 export class Engine {
   private readonly listeners = new Set<(event: CoreEvent) => void>();
-  private readonly active = new Map<string, TurnState>();
-  private readonly openCodeRunner: OpenCodeRunner;
+  private readonly active = new Map<string, ActiveTurn>();
+  private readonly runners = new Map<AgentBackend, TurnRunner>();
+  private readonly nativeRunner: NativeRunner;
 
   constructor(private readonly deps: EngineDeps) {
-    this.openCodeRunner = new OpenCodeRunner({
+    const baseContext: RunnerContext = {
       storage: deps.storage,
-      getConfig: () => this.deps.config,
-      getHost: () => this.deps.opencode,
       emit: (event, params) => this.emit(event, params),
       onTurnFinished: (sessionId) => {
         this.active.delete(sessionId);
       },
+    };
+
+    this.nativeRunner = new NativeRunner({
+      ...baseContext,
+      secrets: deps.secrets,
+      getProvider: () => this.deps.provider,
+      getConfig: () => this.deps.config,
+      getTools: () => this.mergedTools(),
     });
+    const openCodeRunner = new OpenCodeRunner({
+      ...baseContext,
+      getConfig: () => this.deps.config,
+      getHost: () => this.deps.opencode,
+    });
+
+    this.registerRunner(this.nativeRunner);
+    this.registerRunner(openCodeRunner);
+    for (const runner of deps.extraRunners ?? []) {
+      this.registerRunner(runner);
+    }
+
     this.deps.mcp?.onStatus((status) => this.emit("mcp.status", { status }));
     this.deps.mcp?.onElicitation((request: McpElicitationRequest) =>
       this.emit("mcp.elicitation.requested", { request }),
@@ -160,7 +160,11 @@ export class Engine {
       this.emit("mcp.elicitation.resolved", { requestId }),
     );
     this.deps.opencode?.onStatus((status) => this.emit("opencode.status", { status }));
-    this.deps.opencode?.onEvent((event) => this.openCodeRunner.handleEvent(event));
+    this.deps.opencode?.onEvent((event) => openCodeRunner.handleEvent(event));
+  }
+
+  registerRunner(runner: TurnRunner): void {
+    this.runners.set(runner.backend, runner);
   }
 
   onEvent(listener: (event: CoreEvent) => void): () => void {
@@ -225,17 +229,11 @@ export class Engine {
         "A turn is already running in this session. Abort it first.",
       );
     }
-    const turn: TurnState = {
-      abort: new AbortController(),
-      permissionWaiters: new Map(),
-    };
-    this.active.set(session.id, turn);
+    const runner = this.runners.get(session.backend) ?? this.nativeRunner;
+    const abort = new AbortController();
+    this.active.set(session.id, { abort, runner });
     // Fire-and-forget: the turn's lifecycle is fully reported via events.
-    if (session.backend === "opencode") {
-      void this.openCodeRunner.runTurn(session, params.content, turn.abort);
-    } else {
-      void this.runTurn(session, params.content, turn);
-    }
+    void runner.runTurn(session, params.content, abort);
     return { ok: true };
   }
 
@@ -243,34 +241,18 @@ export class Engine {
     const turn = this.active.get(params.sessionId);
     if (!turn) return { ok: true };
     turn.abort.abort();
-    // Pending permission prompts resolve as "deny" so nothing hangs.
-    for (const resolve of turn.permissionWaiters.values()) {
-      resolve({ effect: "deny", remember: false });
-    }
-    turn.permissionWaiters.clear();
-    this.openCodeRunner.abortSession(params.sessionId);
+    turn.runner.abortSession(params.sessionId);
     return { ok: true };
   }
 
   respondPermission(params: { requestId: string; decision: "allow" | "deny"; remember: boolean }): {
     ok: true;
   } {
-    for (const turn of this.active.values()) {
-      const resolve = turn.permissionWaiters.get(params.requestId);
-      if (resolve) {
-        resolve({ effect: params.decision, remember: params.remember });
-        this.emit("permission.resolved", {
-          requestId: params.requestId,
-          decision: params.decision,
-        });
+    for (const runner of this.runners.values()) {
+      if (runner.respondPermission(params)) {
         return { ok: true };
       }
     }
-
-    if (this.openCodeRunner.respondPermission(params)) {
-      return { ok: true };
-    }
-
     throw new EngineError("unknown_request", `No pending permission request: ${params.requestId}`);
   }
 
@@ -353,7 +335,7 @@ export class Engine {
   }
 
   setBackend(params: { backend: AgentBackend }): { ok: true; backend: AgentBackend } {
-    if (params.backend !== "native" && params.backend !== "opencode") {
+    if (!this.runners.has(params.backend)) {
       throw new EngineError("invalid_backend", 'Agent backend must be "native" or "opencode"');
     }
     this.deps.config.agentBackend = params.backend;
@@ -394,7 +376,7 @@ export class Engine {
 
   setSessionBackend(params: { sessionId: string; backend: AgentBackend }): { session: Session } {
     const session = this.requireSession(params.sessionId);
-    if (params.backend !== "native" && params.backend !== "opencode") {
+    if (!this.runners.has(params.backend)) {
       throw new EngineError("invalid_backend", 'Agent backend must be "native" or "opencode"');
     }
     if (this.deps.storage.listMessages(session.id).length > 0) {
@@ -646,525 +628,9 @@ export class Engine {
     return merged;
   }
 
-  // ---- The native turn loop ----
-
-  private async runTurn(session: Session, userContent: string, turn: TurnState): Promise<void> {
-    const { storage, config } = this.deps;
-    const sessionId = session.id;
-    const permissions = new PermissionEngine(storage.listRules());
-
-    this.emit("turn.started", { sessionId });
-    let iteration = 0;
-
-    try {
-      const userMessage: Message = {
-        id: newId(),
-        sessionId,
-        role: "user",
-        content: [{ type: "text", text: userContent }],
-        createdAt: config.now(),
-        usage: null,
-      };
-      storage.appendMessage(userMessage);
-      this.emit("message.completed", { sessionId, message: userMessage });
-
-      const current = storage.getSession(sessionId);
-      if (current && current.title.length === 0) {
-        const title = firstLine(userContent);
-        storage.setSessionTitle(sessionId, title);
-        this.emit("session.updated", { session: { ...current, title } });
-      }
-
-      while (!turn.abort.signal.aborted) {
-        if (iteration >= config.maxIterations) {
-          this.emit("log", {
-            level: "warn",
-            message: `Turn hit the iteration cap (${config.maxIterations}); stopping.`,
-          });
-          break;
-        }
-        iteration += 1;
-
-        const step = await this.runModelStep(session, turn);
-        if (!step || step.calls.length === 0 || turn.abort.signal.aborted) break;
-        await this.runToolCalls(session, turn, permissions, step.calls);
-      }
-    } catch (err) {
-      if (!turn.abort.signal.aborted) {
-        this.emit("log", { level: "error", message: errorMessage(err) });
-      }
-    } finally {
-      this.active.delete(sessionId);
-      if (turn.abort.signal.aborted) {
-        this.emit("turn.aborted", { sessionId });
-      } else {
-        this.emit("turn.completed", { sessionId });
-      }
-    }
-  }
-
-  private async runModelStep(
-    session: Session,
-    turn: TurnState,
-  ): Promise<{ calls: PendingToolCall[] } | null> {
-    const { storage, provider, secrets, config } = this.deps;
-    const tools = this.mergedTools();
-    const sessionId = session.id;
-
-    const requiresKey = provider.requiresApiKey !== false;
-    let apiKey = "";
-    if (requiresKey) {
-      apiKey = (await secrets.get(config.secretKey)) ?? "";
-      if (!apiKey) {
-        this.emit("secrets.missing", { key: config.secretKey });
-        throw new EngineError("missing_secret", `Secret "${config.secretKey}" is not set.`);
-      }
-    }
-
-    const history = storage.listMessages(sessionId);
-    const messages = await this.buildContext(session, history, apiKey);
-    const request: ProviderRequest = {
-      system: buildSystemPrompt(session.workdir, [...tools.keys()], config.now()),
-      model: config.model,
-      messages,
-      tools: toToolSchemas(tools),
-      maxTokens: config.maxTokens,
-    };
-
-    const assistantId = newId();
-    let text = "";
-    const calls: PendingToolCall[] = [];
-    let usage: Usage | null = null;
-    let aborted = false;
-
-    let emitted = false;
-    for (let attempt = 0; ; attempt += 1) {
-      try {
-        for await (const event of provider.stream(request, apiKey, turn.abort.signal)) {
-          emitted = true;
-          if (event.type === "text_delta") {
-            text += event.text;
-            this.emit("message.delta", { sessionId, messageId: assistantId, delta: event.text });
-          } else if (event.type === "tool_call") {
-            calls.push({ callId: event.callId, name: event.name, input: event.input });
-          } else if (event.type === "message_done") {
-            usage = event.usage;
-          }
-        }
-        break;
-      } catch (err) {
-        if (turn.abort.signal.aborted) {
-          aborted = true;
-          break;
-        }
-        if (attempt < MAX_PROVIDER_RETRIES && !emitted && isRetryableProviderError(err)) {
-          const delayMs = PROVIDER_RETRY_BASE_MS * 2 ** attempt;
-          this.emit("log", {
-            level: "warn",
-            message: `Provider error; retrying in ${delayMs}ms (attempt ${attempt + 2}/${MAX_PROVIDER_RETRIES + 1}): ${errorMessage(err)}`,
-          });
-          await abortableDelay(delayMs, turn.abort.signal);
-          if (turn.abort.signal.aborted) {
-            aborted = true;
-            break;
-          }
-          continue;
-        }
-        throw err;
-      }
-    }
-
-    const blocks: ContentBlock[] = [];
-    if (text.length > 0) blocks.push({ type: "text", text });
-    // An aborted step never executed its tool calls, so only persist the
-    // partial text; an unanswered tool_call would corrupt the next turn's
-    // provider history.
-    if (!aborted) {
-      for (const call of calls) {
-        blocks.push({
-          type: "tool_call",
-          callId: call.callId,
-          name: call.name,
-          input: call.input,
-        });
-      }
-    }
-    if (blocks.length > 0) {
-      const message: Message = {
-        id: assistantId,
-        sessionId,
-        role: "assistant",
-        content: blocks,
-        createdAt: config.now(),
-        usage,
-      };
-      storage.appendMessage(message);
-      this.emit("message.completed", { sessionId, message });
-    }
-
-    if (usage) {
-      this.recordUsage(sessionId, usage);
-    }
-
-    return aborted ? null : { calls };
-  }
-
-  /**
-   * Near the context window, replace the oldest messages with a running
-   * summary. The full transcript stays on disk; only the model context is
-   * compacted. Summaries are stored per session and extended incrementally.
-   */
-  private async buildContext(
-    session: Session,
-    history: Message[],
-    apiKey: string,
-  ): Promise<ProviderMessage[]> {
-    const { config } = this.deps;
-    const plan = splitForCompaction(history, config.maxContextTokens);
-    if (!plan.needed) {
-      return buildProviderMessages(history, config.maxContextTokens);
-    }
-
-    try {
-      const summary = await this.extendSummary(session, plan.head, apiKey);
-      this.emit("log", {
-        level: "info",
-        message: `Compacted ${plan.head.length} earlier messages in session ${session.id}.`,
-      });
-      return [
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: `Summary of the earlier conversation (the full transcript is on disk):\n\n${summary}`,
-            },
-          ],
-        },
-        ...plan.tail.map((message) => ({ role: message.role, content: message.content })),
-      ];
-    } catch (err) {
-      this.emit("log", {
-        level: "warn",
-        message: `Context compaction failed; falling back to trimming: ${errorMessage(err)}`,
-      });
-      return buildProviderMessages(history, config.maxContextTokens);
-    }
-  }
-
-  private async extendSummary(session: Session, head: Message[], apiKey: string): Promise<string> {
-    const { storage, config } = this.deps;
-    const existing = storage.getSummary(session.id);
-    const existingIndex = existing
-      ? head.findIndex((message) => message.id === existing.throughMessageId)
-      : -1;
-    const fresh = existing && existingIndex >= 0 ? head.slice(existingIndex + 1) : head;
-    let running = existing && existingIndex >= 0 ? existing.summary : "";
-
-    if (fresh.length === 0 && running.length > 0) return running;
-
-    const batchLimit = Math.max(1_000, Math.floor(config.maxContextTokens * 0.5));
-    let batch: Message[] = [];
-    let batchTokens = 0;
-
-    const flush = async () => {
-      if (batch.length === 0) return;
-      running = await this.summarizeBatch(session, running, batch, apiKey);
-      const last = batch[batch.length - 1] as Message;
-      storage.setSummary(session.id, last.id, running, config.now());
-      batch = [];
-      batchTokens = 0;
-    };
-
-    for (const message of fresh) {
-      const tokens = historyTokenCount([message]);
-      if (batch.length > 0 && batchTokens + tokens > batchLimit) {
-        await flush();
-      }
-      batch.push(message);
-      batchTokens += tokens;
-    }
-    await flush();
-
-    if (running.length === 0) throw new Error("summarizer returned no text");
-    return running;
-  }
-
-  private async summarizeBatch(
-    session: Session,
-    running: string,
-    batch: Message[],
-    apiKey: string,
-  ): Promise<string> {
-    const { provider, config } = this.deps;
-    const messages: ProviderMessage[] = [];
-    if (running.length > 0) {
-      messages.push({
-        role: "user",
-        content: [{ type: "text", text: `Running summary so far:\n\n${running}` }],
-      });
-    }
-    for (const message of batch) {
-      messages.push({ role: message.role, content: compactBlocks(message.content) });
-    }
-
-    const system = [
-      "You maintain a compact running summary of a long coding conversation.",
-      "Preserve: user goals and constraints, decisions made, files and paths touched,",
-      "code changes, tool outcomes and errors, unresolved questions, and next steps.",
-      "Write prose, not JSON. Be dense but specific. Output only the updated summary.",
-    ].join(" ");
-
-    let text = "";
-    let usage: Usage | null = null;
-    for await (const event of provider.stream(
-      {
-        system,
-        model: config.model,
-        messages,
-        tools: [],
-        maxTokens: Math.min(2_048, config.maxTokens),
-      },
-      apiKey,
-    )) {
-      if (event.type === "text_delta") text += event.text;
-      else if (event.type === "message_done") usage = event.usage;
-    }
-
-    if (usage) this.recordUsage(session.id, usage);
-    const summary = text.trim();
-    if (summary.length === 0) throw new Error("summarizer returned no text");
-    return summary;
-  }
-
-  private recordUsage(sessionId: string, usage: Usage): void {
-    const { storage, provider, config } = this.deps;
-    const price = provider.priceFor?.(config.model) ?? null;
-    storage.appendUsage(
-      {
-        sessionId,
-        provider: provider.name,
-        model: config.model,
-        usage,
-        inputCostUsd: price ? (usage.inputTokens / 1_000_000) * price.inputPerMTok : null,
-        outputCostUsd: price ? (usage.outputTokens / 1_000_000) * price.outputPerMTok : null,
-      },
-      config.now(),
-    );
-    this.emit("usage.updated", { sessionId, usage: storage.getSessionUsage(sessionId) });
-  }
-
-  private async runToolCalls(
-    session: Session,
-    turn: TurnState,
-    permissions: PermissionEngine,
-    calls: PendingToolCall[],
-  ): Promise<void> {
-    const { storage, config } = this.deps;
-    const tools = this.mergedTools();
-    const sessionId = session.id;
-    const results: ToolResultBlock[] = [];
-
-    for (const call of calls) {
-      if (turn.abort.signal.aborted) break;
-
-      const info: ToolCallInfo = {
-        callId: call.callId,
-        sessionId,
-        name: call.name,
-        input: call.input,
-        state: "pending",
-        result: null,
-        isError: false,
-        durationMs: null,
-      };
-      const emitCall = () => this.emit("toolcall.updated", { call: { ...info } });
-      emitCall();
-
-      const input =
-        call.input != null && typeof call.input === "object"
-          ? (call.input as Record<string, unknown>)
-          : {};
-
-      const tool = tools.get(call.name);
-      if (!tool) {
-        info.state = "failed";
-        info.isError = true;
-        info.result = `Unknown tool: ${call.name}`;
-        emitCall();
-        results.push({
-          type: "tool_result",
-          callId: call.callId,
-          content: info.result,
-          isError: true,
-        });
-        continue;
-      }
-
-      let effect = permissions.decide(call.name, input);
-      if (effect === "ask" && config.permissionMode === "auto") {
-        effect = "allow";
-      }
-      if (effect === "ask") {
-        const decision = await this.requestPermission(sessionId, turn, call);
-        effect = decision.effect;
-        if (decision.remember) {
-          const rule = buildRememberRule(call.name, input, decision.effect, config.now());
-          storage.addRule(rule, config.now());
-          permissions = new PermissionEngine(storage.listRules());
-        }
-      }
-      if (effect === "deny") {
-        info.state = "denied";
-        info.isError = true;
-        info.result = "Permission denied by the user or a permission rule.";
-        emitCall();
-        results.push({
-          type: "tool_result",
-          callId: call.callId,
-          content: "The user or a permission rule denied this tool call.",
-          isError: true,
-        });
-        continue;
-      }
-
-      info.state = "running";
-      emitCall();
-      const startedAt = Date.now();
-      try {
-        const result = await tool.execute(input, {
-          workdir: session.workdir,
-          signal: turn.abort.signal,
-        });
-        info.state = result.isError ? "failed" : "done";
-        info.isError = result.isError;
-        info.result = truncate(result.content, config.toolCardCap);
-        results.push({
-          type: "tool_result",
-          callId: call.callId,
-          content: truncate(result.content, config.toolResultCap),
-          isError: result.isError,
-        });
-      } catch (err) {
-        info.state = "failed";
-        info.isError = true;
-        info.result = errorMessage(err);
-        results.push({
-          type: "tool_result",
-          callId: call.callId,
-          content: `Tool execution failed: ${errorMessage(err)}`,
-          isError: true,
-        });
-      }
-      info.durationMs = Date.now() - startedAt;
-      emitCall();
-    }
-
-    if (results.length > 0) {
-      // Results ride in a user-role message; the UI shows them on the
-      // tool-call cards, so no event is emitted for this message.
-      const message: Message = {
-        id: newId(),
-        sessionId,
-        role: "user",
-        content: results,
-        createdAt: config.now(),
-        usage: null,
-      };
-      storage.appendMessage(message);
-    }
-  }
-
-  private async requestPermission(
-    sessionId: string,
-    turn: TurnState,
-    call: PendingToolCall,
-  ): Promise<PermissionDecision> {
-    const requestId = newId();
-    const request: PermissionRequest = {
-      requestId,
-      sessionId,
-      call: { callId: call.callId, name: call.name, input: call.input },
-    };
-    return new Promise<PermissionDecision>((resolve) => {
-      const wrapped = (decision: PermissionDecision) => {
-        turn.permissionWaiters.delete(requestId);
-        resolve(decision);
-      };
-      turn.permissionWaiters.set(requestId, wrapped);
-      this.emit("permission.requested", { request });
-    });
-  }
-
   private requireSession(sessionId: string): Session {
     const session = this.deps.storage.getSession(sessionId);
     if (!session) throw new EngineError("unknown_session", `No session with id: ${sessionId}`);
     return session;
   }
-}
-
-const MAX_PROVIDER_RETRIES = 2;
-const PROVIDER_RETRY_BASE_MS = 500;
-const RETRYABLE_ERROR_CODES = new Set([
-  "ECONNRESET",
-  "ETIMEDOUT",
-  "ECONNREFUSED",
-  "EAI_AGAIN",
-  "ENETUNREACH",
-  "UND_ERR_SOCKET",
-  "UND_ERR_CONNECT_TIMEOUT",
-]);
-const RETRYABLE_ERROR_TEXT = [
-  "rate limit",
-  "too many requests",
-  "overloaded",
-  "temporarily unavailable",
-  "timeout",
-  "timed out",
-  "econnreset",
-  "econnrefused",
-  "enotfound",
-  "eai_again",
-  "network error",
-  "fetch failed",
-  "socket hang up",
-];
-
-function isRetryableProviderError(err: unknown): boolean {
-  const record =
-    err !== null && typeof err === "object" ? (err as Record<string, unknown>) : undefined;
-  const status = Number(record?.["status"] ?? record?.["statusCode"] ?? 0);
-  if (status === 429 || (status >= 500 && status <= 599)) return true;
-  const code = String(record?.["code"] ?? "").toUpperCase();
-  if (RETRYABLE_ERROR_CODES.has(code)) return true;
-  const message = errorMessage(err).toLowerCase();
-  return RETRYABLE_ERROR_TEXT.some((needle) => message.includes(needle));
-}
-
-function abortableDelay(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve();
-      return;
-    }
-    const onAbort = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    signal.addEventListener("abort", onAbort, { once: true });
-  });
-}
-
-function compactBlocks(content: ContentBlock[]): ContentBlock[] {
-  return content.map((block) => {
-    if (block.type === "text") return { type: "text", text: truncate(block.text, 8_000) };
-    if (block.type === "tool_result") {
-      return { ...block, content: truncate(block.content, 2_000) };
-    }
-    return block;
-  });
 }

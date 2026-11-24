@@ -1,7 +1,5 @@
 import type {
   ContentBlock,
-  CoreEventMap,
-  CoreEventName,
   Message,
   PermissionMode,
   Session,
@@ -10,7 +8,7 @@ import type {
   Usage,
 } from "@jd/contracts";
 import type { OpenCodeEvent, OpenCodeHost } from "@jd/opencode";
-import type { Storage } from "@jd/storage";
+import type { PermissionReply, RunnerContext, TurnRunner } from "./runner";
 import { EngineError } from "./types";
 import { errorMessage, firstLine, newId } from "./util";
 
@@ -47,23 +45,21 @@ interface PendingOpenCodePermission {
   openCodeRequestId: string;
 }
 
-export interface OpenCodeRunnerContext {
-  storage: Storage;
+export interface OpenCodeRunnerContext extends RunnerContext {
   getConfig: () => {
     permissionMode: PermissionMode;
     opencodeModel: string;
     now: () => string;
   };
   getHost: () => OpenCodeHost | undefined;
-  emit: <N extends CoreEventName>(event: N, params: CoreEventMap[N]) => void;
-  onTurnFinished: (sessionId: string) => void;
 }
 
 /**
  * Manages OpenCode-backed turns, event normalization, permission bridging,
  * and cumulative usage delta accounting for the engine.
  */
-export class OpenCodeRunner {
+export class OpenCodeRunner implements TurnRunner {
+  readonly backend = "opencode" as const;
   private readonly turns = new Map<string, OpenCodeTurnState>();
   private readonly sessionMap = new Map<string, string>();
   private readonly permissions = new Map<string, PendingOpenCodePermission>();
@@ -289,11 +285,7 @@ export class OpenCodeRunner {
     }
   }
 
-  respondPermission(params: {
-    requestId: string;
-    decision: "allow" | "deny";
-    remember: boolean;
-  }): boolean {
+  respondPermission(params: PermissionReply): boolean {
     const pending = this.permissions.get(params.requestId);
     if (!pending) return false;
     this.permissions.delete(params.requestId);
