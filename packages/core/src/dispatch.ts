@@ -1,0 +1,110 @@
+import type { CoreRequestMap } from "@jd/contracts";
+import type { Engine } from "./engine";
+import { EngineError } from "./types";
+
+/** Wire-level dispatch: method names map 1:1 onto engine methods. */
+export async function dispatchCommand(
+  engine: Engine,
+  method: string,
+  params: unknown,
+): Promise<unknown> {
+  const p = (params ?? {}) as Record<string, unknown>;
+  switch (method) {
+    case "session.create":
+      return engine.createSession(p as CoreRequestMap["session.create"]);
+    case "session.list":
+      return engine.listSessions();
+    case "session.open":
+      return engine.openSession(p as CoreRequestMap["session.open"]);
+    case "session.delete":
+      return engine.deleteSession(p as CoreRequestMap["session.delete"]);
+    case "message.send":
+      return engine.sendMessage(p as CoreRequestMap["message.send"]);
+    case "turn.abort":
+      return engine.abortTurn(p as CoreRequestMap["turn.abort"]);
+    case "permission.respond":
+      return engine.respondPermission(p as CoreRequestMap["permission.respond"]);
+    case "config.get":
+      return engine.getConfig();
+    case "config.setModel":
+      return engine.setModel(p as CoreRequestMap["config.setModel"]);
+    case "config.setProvider":
+      return engine.setProvider(p as CoreRequestMap["config.setProvider"]);
+    case "config.setPermissionMode":
+      return engine.setPermissionMode(p as CoreRequestMap["config.setPermissionMode"]);
+    case "config.setBackend":
+      return engine.setBackend(p as CoreRequestMap["config.setBackend"]);
+    case "config.setOpenCodeModel":
+      return engine.setOpenCodeModel(p as CoreRequestMap["config.setOpenCodeModel"]);
+    case "opencode.status":
+      return engine.openCodeStatus();
+    case "opencode.refresh":
+      return engine.refreshOpenCode(
+        typeof p["directory"] === "string" ? p["directory"] : undefined,
+      );
+    case "opencode.restart":
+      return engine.restartOpenCode(
+        typeof p["directory"] === "string" ? p["directory"] : undefined,
+      );
+    case "opencode.account.activate":
+      return engine.activateOpenCodeAccount(String(p["credentialId"] ?? ""));
+    case "opencode.account.remove":
+      return engine.removeOpenCodeAccount(String(p["credentialId"] ?? ""));
+    case "opencode.models":
+      return engine.listOpenCodeModels(
+        typeof p["directory"] === "string" ? p["directory"] : undefined,
+      );
+    case "opencode.login.start":
+      return engine.startOpenCodeLogin(
+        typeof p["directory"] === "string" ? p["directory"] : undefined,
+      );
+    case "opencode.login.status":
+      return engine.openCodeLoginStatus(p as unknown as CoreRequestMap["opencode.login.status"]);
+    case "opencode.login.complete":
+      return engine.completeOpenCodeLogin(
+        p as unknown as CoreRequestMap["opencode.login.complete"],
+      );
+    case "opencode.login.cancel":
+      return engine.cancelOpenCodeLogin(p as unknown as CoreRequestMap["opencode.login.cancel"]);
+    case "models.list":
+      return engine.listModels();
+    case "usage.get":
+      return engine.getUsage(p as CoreRequestMap["usage.get"]);
+    case "session.search":
+      return engine.searchSessions(p as CoreRequestMap["session.search"]);
+    case "session.branch":
+      return engine.branchSession(p as CoreRequestMap["session.branch"]);
+    case "session.export":
+      return engine.exportSession(p as CoreRequestMap["session.export"]);
+    case "session.setOpenCodeModel":
+      return engine.setSessionOpenCodeModel(
+        p as unknown as CoreRequestMap["session.setOpenCodeModel"],
+      );
+    case "session.setBackend":
+      return engine.setSessionBackend(p as unknown as CoreRequestMap["session.setBackend"]);
+    case "files.list":
+      return engine.listFiles(p as CoreRequestMap["files.list"]);
+    case "files.read":
+      return engine.readFile(p as CoreRequestMap["files.read"]);
+    case "git.status":
+      return engine.gitStatus(p as CoreRequestMap["git.status"]);
+    case "git.diff":
+      return engine.gitDiff(p as CoreRequestMap["git.diff"]);
+    case "mcp.servers.list":
+      return engine.mcpList();
+    case "mcp.server.add":
+      return engine.mcpAdd(p as CoreRequestMap["mcp.server.add"]);
+    case "mcp.server.remove":
+      return engine.mcpRemove(p as CoreRequestMap["mcp.server.remove"]);
+    case "mcp.server.restart":
+      return engine.mcpRestart(p as CoreRequestMap["mcp.server.restart"]);
+    case "mcp.server.authorize":
+      return engine.mcpAuthorize(p as CoreRequestMap["mcp.server.authorize"]);
+    case "mcp.elicitation.respond":
+      return engine.mcpRespondElicitation(
+        p as unknown as CoreRequestMap["mcp.elicitation.respond"],
+      );
+    default:
+      throw new EngineError("unknown_method", `Unknown core method: ${method}`);
+  }
+}
