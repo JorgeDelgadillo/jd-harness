@@ -50,9 +50,19 @@ export interface Message {
   usage: Usage | null;
 }
 
+export interface Project {
+  id: string;
+  name: string;
+  workdir: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Session {
   id: string;
+  projectId: string;
   title: string;
+  /** Derived from the owning project; never independently persisted. */
   workdir: string;
   backend: AgentBackend;
   createdAt: string;
