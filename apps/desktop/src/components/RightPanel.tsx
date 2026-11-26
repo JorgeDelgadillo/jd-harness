@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ResizeHandle } from "./ResizeHandle";
 import { FilesView } from "./FilesView";
 import { ChangesView } from "./ChangesView";
+import { Icon } from "./Icon";
 
 export type RightPanelTab = "files" | "changes";
 
@@ -42,41 +43,34 @@ export function RightPanel({
   }, [fileRequest]);
 
   return (
-    <aside
-      className="relative flex shrink-0 flex-col border-l border-neutral-800 bg-neutral-900/40"
-      style={{ width }}
-    >
+    <aside className="workspace-panel" aria-label="Workspace context" style={{ width }}>
       <ResizeHandle
         side="right"
         width={width}
-        min={280}
-        max={900}
-        defaultWidth={420}
+        min={300}
+        max={720}
+        defaultWidth={340}
         onChange={onWidthChange}
       />
-      <div className="flex items-center gap-1 border-b border-neutral-800 px-2 py-1.5">
+      <div className="workspace-panel-header">
         {TABS.map((entry) => (
           <button
             key={entry.id}
-            className={`rounded px-2 py-0.5 text-[11px] ${
-              tab === entry.id
-                ? "bg-neutral-800 text-neutral-100"
-                : "text-neutral-500 hover:bg-neutral-800/60 hover:text-neutral-300"
-            }`}
+            className={`workspace-tab ${tab === entry.id ? "active" : ""}`}
             onClick={() => setTab(entry.id)}
           >
             {entry.label}
           </button>
         ))}
         <button
-          className="ml-auto rounded px-1.5 py-0.5 text-[11px] text-neutral-500 hover:bg-neutral-800 hover:text-neutral-300"
+          className="icon-button workspace-panel-close"
           onClick={onClose}
-          title="Close panel"
+          aria-label="Close workspace panel"
         >
-          ✕
+          <Icon name="close" />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-hidden">
+      <div className="workspace-panel-body">
         {tab === "files" ? (
           <FilesView sessionId={sessionId} workdir={workdir} openRequest={fileRequest} />
         ) : (

@@ -97,8 +97,10 @@ provider dropdown in the header:
 | `google`              | `google_api_key`     | `gemini-2.5-pro`              |
 | `ollama` (local)      | —                    | `llama3.3`                    |
 
-Provider/model, permission posture, MCP status, usage, export, and
-settings are in the bottom bar. Use the ⚙ button for connection setup.
+Backend/provider, MCP status, and settings live in the left sidebar
+footer. Model selection, permission posture, and export live in the
+composer; usage and the workspace-panel toggle are in the thread header.
+Use the ⚙ button in the sidebar for connection setup.
 For OpenCode Go, set **Agent → OpenCode** and create a new session; see
 the OpenCode backend section below.
 
@@ -142,11 +144,12 @@ zero because inference is local.
     commits and non-git directories.
   - Both side panels are resizable by dragging their edge; widths and the
     selected right-panel tab persist in localStorage (double-click a handle
-    to reset). Toggle the right panel with **Panel** in the bottom bar.
+    to reset). Toggle the right panel with the panel icon in the thread
+    header.
 
 ## Permissions
 
-The bottom bar toggles between **Ask permissions** (default) and
+The composer toolbar toggles between **Ask permissions** (default) and
 **Auto-approve**:
 
 - `ask` prompts before tools with side effects (bash, writes, edits,
@@ -177,9 +180,11 @@ The ⚙ button opens a settings modal with three tabs:
   status, add/remove/restart).
 - **General** — permission posture and its safety notes.
 
-Provider/model, permission mode, MCP status, usage, export, and settings
-live in the bottom bar; the top bar only shows the session title and
-workdir.
+Backend/provider, MCP status, and settings live in the sidebar footer.
+The composer holds model selection, permission mode, and export; the
+thread header shows the session title, workspace, usage, and panel
+toggle. Assistant messages use a readable thread layout rather than
+chat bubbles, while user prompts remain visually distinct.
 
 ### Subscription logins
 
@@ -284,7 +289,7 @@ Setup:
      opens the OpenCode device-login page and shows the code to enter.
    - Otherwise click **Refresh OpenCode** and confirm the version,
      “signed in”, and model count.
-2. In the bottom bar, set **Agent → OpenCode**.
+2. In the left sidebar footer, set **Agent → OpenCode**.
    - If the current session is empty, it switches in place.
    - If it already has messages, jd-harness starts a new OpenCode session
      (the old one stays in the sidebar) so the two backends never mix.
@@ -300,10 +305,10 @@ Setup:
    git/file panels.
    Notes:
 
-- The bottom-bar agent selector reflects the **active session**. The
-  Settings agent card and the bottom bar both switch an empty session or
-  start a new session when the current one has messages; the Settings
-  card also sets the default for new sessions.
+- The sidebar-footer agent selector reflects the **active session**. The
+  Settings agent card and the sidebar-footer selector both switch an
+  empty session or start a new session when the current one has
+  messages; the Settings card also sets the default for new sessions.
 - The **Native providers** section in Settings is only used by Native
   sessions; its **Use** button switches the agent to Native as well.
 - If OpenCode is not signed in, the first turn is blocked with a clear

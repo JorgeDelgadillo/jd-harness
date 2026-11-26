@@ -86,8 +86,8 @@ export function Chat({
   }, [messages, calls, streaming?.text, streaming?.reasoning, turnStatus, turnActive]);
 
   return (
-    <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-6">
-      <div className="mx-auto flex max-w-3xl flex-col gap-5">
+    <div ref={scrollRef} className="thread-scroll">
+      <div className="thread-content">
         {turns.map((turn) => {
           const before =
             turn.lastToolIndex >= 0
@@ -134,10 +134,8 @@ export function Chat({
         )}
 
         {streaming && streaming.text.length > 0 && (
-          <div className="flex justify-start">
-            <div className="max-w-[85%] rounded-lg bg-neutral-800/70 px-4 py-2">
-              <Markdown text={streaming.text} onOpenFile={onOpenFile} />
-            </div>
+          <div className="assistant-message streaming-message">
+            <Markdown text={streaming.text} onOpenFile={onOpenFile} />
           </div>
         )}
       </div>
@@ -238,22 +236,18 @@ function MessageView({
   if (text.length === 0) return null;
 
   return (
-    <div className={message.role === "user" ? "flex justify-end" : "flex justify-start"}>
-      <div className="group flex max-w-[85%] flex-col gap-2">
+    <div className={`message-row ${message.role}`}>
+      <div className="message-group">
         {message.role === "user" ? (
-          <div className="rounded-lg bg-neutral-700/70 px-4 py-2 text-sm whitespace-pre-wrap text-neutral-100">
-            {text}
-          </div>
+          <div className="user-message">{text}</div>
         ) : (
-          <div className="rounded-lg bg-neutral-800/70 px-4 py-2">
+          <div className="assistant-message">
             <Markdown text={text} onOpenFile={onOpenFile} />
           </div>
         )}
         {canBranch && (
           <button
-            className={`${
-              message.role === "user" ? "self-end" : "self-start"
-            } text-[10px] text-neutral-600 opacity-0 hover:text-neutral-300 group-hover:opacity-100`}
+            className={`branch-action ${message.role === "user" ? "user-branch" : ""}`}
             onClick={() => onBranch(message.id)}
             title="Create a new session from this point"
           >

@@ -1,12 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Session, SessionSearchHit } from "@jd/contracts";
+import { Icon } from "./Icon";
 import { ResizeHandle } from "./ResizeHandle";
 
 interface Props {
   sessions: Session[];
   activeId: string | null;
   width: number;
+  footer?: ReactNode;
   onWidthChange: (width: number) => void;
+  onCollapse?: () => void;
   onSelect: (session: Session) => void;
   onOpenSessionId: (sessionId: string) => void;
   onSearch: (query: string) => Promise<SessionSearchHit[]>;
@@ -18,7 +21,9 @@ export function SessionSidebar({
   sessions,
   activeId,
   width,
+  footer,
   onWidthChange,
+  onCollapse,
   onSelect,
   onOpenSessionId,
   onSearch,
@@ -59,57 +64,61 @@ export function SessionSidebar({
   const searchingNow = query.trim().length > 0;
 
   return (
-    <aside
-      className="relative flex shrink-0 flex-col border-r border-neutral-800 bg-neutral-900/40"
-      style={{ width }}
-    >
+    <aside className="session-sidebar" aria-label="Sessions" style={{ width }}>
       <ResizeHandle
         side="left"
         width={width}
-        min={180}
-        max={420}
-        defaultWidth={256}
+        min={220}
+        max={380}
+        defaultWidth={264}
         onChange={onWidthChange}
       />
-      <div className="flex items-center justify-between border-b border-neutral-800 px-4 py-3">
-        <span className="text-sm font-semibold tracking-tight">jd-harness</span>
-        <button
-          className="rounded bg-neutral-800 px-2 py-0.5 text-sm text-neutral-300 hover:bg-neutral-700"
-          onClick={onCreate}
-          title="New session"
-        >
-          +
+      <div className="sidebar-brand">
+        <span className="brand-mark" aria-hidden="true">
+          jd
+        </span>
+        <div>
+          <strong>jd-harness</strong>
+          <span>Personal agent workspace</span>
+        </div>
+        {onCollapse && (
+          <button className="icon-button" onClick={onCollapse} aria-label="Collapse sidebar">
+            <Icon name="panel" />
+          </button>
+        )}
+      </div>
+
+      <div className="sidebar-tools">
+        <label className="sidebar-search">
+          <Icon name="search" />
+          <input
+            aria-label="Search sessions"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search sessions"
+          />
+        </label>
+        <button className="new-session-button" onClick={onCreate} aria-label="New session">
+          <Icon name="plus" />
         </button>
       </div>
-      <div className="border-b border-neutral-800 px-2 py-2">
-        <input
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search sessions…"
-          className="w-full rounded border border-neutral-800 bg-neutral-950 px-2 py-1 text-xs text-neutral-200 outline-none focus:border-neutral-600"
-        />
-      </div>
-      <div className="flex-1 overflow-y-auto p-2">
+
+      <div className="sidebar-section-label">Recent sessions</div>
+      <nav className="session-list" aria-label="Recent sessions">
         {searchingNow ? (
           <>
-            {searching && <p className="px-3 py-3 text-xs text-neutral-600">Searching…</p>}
-            {!searching && hits.length === 0 && (
-              <p className="px-3 py-3 text-xs text-neutral-600">No matches.</p>
-            )}
+            {searching && <p className="sidebar-empty">Searching…</p>}
+            {!searching && hits.length === 0 && <p className="sidebar-empty">No matches.</p>}
             {hits.map((hit) => (
               <button
                 key={hit.messageId}
-                className="mb-1 flex w-full flex-col gap-0.5 rounded px-3 py-2 text-left hover:bg-neutral-800/60"
+                className="search-hit"
                 onClick={() => onOpenSessionId(hit.sessionId)}
                 title={hit.snippet}
               >
-                <span className="w-full truncate text-xs text-neutral-300">
-                  {hit.sessionTitle || "Untitled"}
-                </span>
-                <span className="line-clamp-2 text-[10px] text-neutral-500">{hit.snippet}</span>
-                <span className="text-[9px] uppercase tracking-wide text-neutral-600">
-                  {hit.role}
-                </span>
+                <span className="search-hit-title">{hit.sessionTitle || "Untitled"}</span>
+                <span className="search-hit-snippet">{hit.snippet}</span>
+                <span className="search-hit-role">{hit.role}</span>
               </button>
             ))}
           </>
@@ -118,37 +127,52 @@ export function SessionSidebar({
             {sessions.map((session) => (
               <div
                 key={session.id}
-                className={`group flex items-center rounded-md ${
-                  session.id === activeId ? "bg-neutral-800" : "hover:bg-neutral-800/60"
-                }`}
+                className={`session-row ${session.id === activeId ? "active" : ""}`}
               >
                 <button
-                  className="flex-1 truncate px-3 py-2 text-left text-sm text-neutral-300"
+                  className="session-select"
                   onClick={() => onSelect(session)}
                   title={session.workdir}
+                  aria-label={session.title || "Untitled"}
+                  aria-current={session.id === activeId ? "page" : undefined}
                 >
-                  {session.backend === "opencode" && (
-                    <span className="mr-1 rounded bg-sky-900/50 px-1 py-0.5 text-[9px] font-medium uppercase text-sky-300">
-                      OC
-                    </span>
-                  )}
-                  {session.title || "Untitled"}
+                  <span className="session-title-line">
+                    <span className={`session-dot ${session.id === activeId ? "active" : ""}`} />
+                    <span className="session-title">{session.title || "Untitled"}</span>
+                  </span>
+                  <span className="session-meta">
+                    {session.backend === "opencode" ? (
+                      <span className="backend-tag">OpenCode</span>
+                    ) : (
+                      <span>Native</span>
+                    )}
+                    <span aria-hidden="true">·</span>
+                    <span className="session-workspace">{workspaceName(session.workdir)}</span>
+                  </span>
                 </button>
                 <button
-                  className="mr-1 hidden px-2 text-neutral-500 hover:text-red-400 group-hover:block"
+                  className="session-delete"
                   onClick={() => onDelete(session)}
-                  title="Delete session"
+                  aria-label={`Delete ${session.title || "Untitled"}`}
                 >
-                  ✕
+                  <Icon name="close" />
                 </button>
               </div>
             ))}
             {sessions.length === 0 && (
-              <p className="px-3 py-4 text-xs text-neutral-600">No sessions yet.</p>
+              <div className="sidebar-empty">
+                <p>No sessions yet.</p>
+                <button onClick={onCreate}>Create your first session</button>
+              </div>
             )}
           </>
         )}
-      </div>
+      </nav>
+      {footer && <div className="sidebar-footer">{footer}</div>}
     </aside>
   );
+}
+
+function workspaceName(workdir: string): string {
+  return workdir.split(/[\\/]/).filter(Boolean).at(-1) ?? workdir;
 }

@@ -20,9 +20,10 @@ import { PermissionModal } from "./components/PermissionModal";
 import { OnboardingModal } from "./components/OnboardingModal";
 import { McpElicitationModal } from "./components/McpElicitationModal";
 import { UsagePanel } from "./components/UsagePanel";
-import { BottomBar } from "./components/BottomBar";
+import { SidebarFooter } from "./components/SidebarFooter";
 import { SettingsModal, type SettingsTab } from "./components/SettingsModal";
 import { RightPanel } from "./components/RightPanel";
+import { Icon } from "./components/Icon";
 
 function handleCoreEvent(
   event: CoreEvent,
@@ -134,13 +135,18 @@ function handleCoreEvent(
 export function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [showSettings, setShowSettings] = useState(false);
+  const [sidebarVisible, setSidebarVisible] = useState(
+    () => typeof window === "undefined" || window.innerWidth >= 760,
+  );
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("connections");
-  const [showPanel, setShowPanel] = useState(true);
+  const [showPanel, setShowPanel] = useState(
+    () => typeof window === "undefined" || window.innerWidth >= 1100,
+  );
   const [sidebarWidth, setSidebarWidth] = useState(() =>
-    loadWidth("jd.sidebarWidth", 256, 180, 420),
+    loadWidth("jd.sidebarWidth", 264, 220, 380),
   );
   const [filePanelWidth, setFilePanelWidth] = useState(() =>
-    loadWidth("jd.filePanelWidth", 420, 280, 900),
+    loadWidth("jd.filePanelWidth", 340, 300, 720),
   );
   const [showUsage, setShowUsage] = useState(false);
   const [usageBreakdown, setUsageBreakdown] = useState<UsageBreakdown[]>([]);
@@ -584,33 +590,73 @@ export function App() {
   );
 
   return (
-    <div className="flex h-screen overflow-hidden bg-neutral-950 text-neutral-200">
-      <SessionSidebar
-        sessions={state.sessions}
-        activeId={state.activeId}
-        width={sidebarWidth}
-        onWidthChange={setSidebarWidth}
-        onSelect={(session) => void activate(session)}
-        onOpenSessionId={(sessionId) => {
-          const session = state.sessions.find((candidate) => candidate.id === sessionId);
-          if (session) void activate(session);
-        }}
-        onSearch={searchSessions}
-        onCreate={() => void createSession()}
-        onDelete={(session) => void deleteSession(session)}
-      />
+    <div className="app-shell">
+      {sidebarVisible && (
+        <SessionSidebar
+          sessions={state.sessions}
+          activeId={state.activeId}
+          width={sidebarWidth}
+          onWidthChange={setSidebarWidth}
+          onCollapse={() => setSidebarVisible(false)}
+          footer={
+            <SidebarFooter
+              provider={state.provider}
+              activeBackend={activeBackend}
+              mcpServers={state.mcpServers}
+              coreDied={state.coreDied}
+              opencodeStatus={state.opencodeStatus}
+              onSelectProvider={(provider) => void selectProvider(provider)}
+              onSelectBackend={(backend) => void selectBackend(backend)}
+              onOpenSettings={openSettings}
+              onRestartCore={() => {
+                void shell.restartCore();
+                window.location.reload();
+              }}
+            />
+          }
+          onSelect={(session) => {
+            if (window.innerWidth < 760) setSidebarVisible(false);
+            void activate(session);
+          }}
+          onOpenSessionId={(sessionId) => {
+            const session = state.sessions.find((candidate) => candidate.id === sessionId);
+            if (session) void activate(session);
+          }}
+          onSearch={searchSessions}
+          onCreate={() => void createSession()}
+          onDelete={(session) => void deleteSession(session)}
+        />
+      )}
 
-      <main className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-neutral-800 px-4 py-2">
-          <span className="truncate text-xs font-medium text-neutral-300">
-            {activeSession?.title || "jd-harness"}
-          </span>
-          <span
-            className="max-w-[50%] truncate text-[10px] text-neutral-600"
-            title={activeSession?.workdir}
-          >
-            {activeSession?.workdir ?? ""}
-          </span>
+      <main className="workspace-main">
+        <header className="thread-header">
+          {!sidebarVisible && (
+            <button
+              className="icon-button"
+              onClick={() => setSidebarVisible(true)}
+              aria-label="Open sessions"
+            >
+              <Icon name="menu" />
+            </button>
+          )}
+          <div className="thread-breadcrumb">
+            <span>{activeSession ? workspaceName(activeSession.workdir) : "jd-harness"}</span>
+            <h1>{activeSession?.title || "Welcome to jd-harness"}</h1>
+          </div>
+          <div className="thread-header-actions">
+            {state.activeId && (
+              <button className="header-usage" onClick={() => void openUsage()}>
+                {state.usage ? formatCompactTokens(state.usage) : "Usage"}
+              </button>
+            )}
+            <button
+              className="icon-button"
+              onClick={() => setShowPanel((value) => !value)}
+              aria-label="Toggle workspace panel"
+            >
+              <Icon name="panel" />
+            </button>
+          </div>
         </header>
 
         {state.activeId ? (
@@ -627,48 +673,42 @@ export function App() {
             />
             <Composer
               turnActive={state.turnActive}
-              onSend={(c) => void send(c)}
+              provider={state.provider}
+              model={state.model}
+              models={state.models}
+              activeBackend={activeBackend}
+              opencodeModel={state.opencodeModel}
+              opencodeModels={state.opencodeModels}
+              permissionMode={state.permissionMode}
+              onSend={(content) => void send(content)}
               onAbort={() => void abort()}
+              onSelectModel={(model) => void selectModel(model)}
+              onSelectOpenCodeModel={(model) => void selectOpenCodeModel(model)}
+              onTogglePermission={() =>
+                void setPermissionMode(state.permissionMode === "auto" ? "ask" : "auto")
+              }
+              onExport={(format) => void exportSession(format)}
             />
           </>
         ) : (
-          <div className="flex flex-1 items-center justify-center text-neutral-600">
-            Create a session to start working.
+          <div className="empty-workspace">
+            <span className="brand-mark" aria-hidden="true">
+              jd
+            </span>
+            <h2>Start a focused work session</h2>
+            <p>Inspect files, run tools, and review changes from one workspace.</p>
+            <button onClick={() => void createSession()}>New session</button>
           </div>
         )}
 
-        <BottomBar
-          provider={state.provider}
-          model={state.model}
-          models={state.models}
-          activeBackend={activeBackend}
-          opencodeModel={state.opencodeModel}
-          opencodeModels={state.opencodeModels}
-          opencodeStatus={state.opencodeStatus}
-          permissionMode={state.permissionMode}
-          mcpServers={state.mcpServers}
-          usage={state.usage}
-          activeId={state.activeId}
-          coreDied={state.coreDied}
-          statusMessage={statusMessage}
-          errorMessage={errorMessage}
-          onSelectProvider={(provider) => void selectProvider(provider)}
-          onSelectModel={(model) => void selectModel(model)}
-          onSelectBackend={(backend) => void selectBackend(backend)}
-          onSelectOpenCodeModel={(model) => void selectOpenCodeModel(model)}
-          onTogglePermission={() =>
-            void setPermissionMode(state.permissionMode === "auto" ? "ask" : "auto")
-          }
-          onOpenSettings={openSettings}
-          onOpenUsage={() => void openUsage()}
-          onExport={(format) => void exportSession(format)}
-          filesOpen={showPanel}
-          onToggleFiles={() => setShowPanel((value) => !value)}
-          onRestartCore={() => {
-            void shell.restartCore();
-            window.location.reload();
-          }}
-        />
+        {(statusMessage || errorMessage) && (
+          <div
+            className={`workspace-notice ${errorMessage ? "error" : ""}`}
+            role={errorMessage ? "alert" : "status"}
+          >
+            {errorMessage ?? statusMessage}
+          </div>
+        )}
       </main>
 
       {showPanel && (
@@ -737,6 +777,15 @@ export function App() {
       {showUsage && <UsagePanel sessions={usageBreakdown} onClose={() => setShowUsage(false)} />}
     </div>
   );
+}
+
+function workspaceName(workdir: string): string {
+  return workdir.split(/[\\/]/).filter(Boolean).at(-1) ?? workdir;
+}
+
+function formatCompactTokens(usage: { inputTokens: number; outputTokens: number }): string {
+  const total = usage.inputTokens + usage.outputTokens;
+  return total >= 1000 ? `${(total / 1000).toFixed(1)}k tokens` : `${total} tokens`;
 }
 
 /** Persisted panel widths (localStorage may be unavailable in tests). */
