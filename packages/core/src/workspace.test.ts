@@ -78,6 +78,7 @@ describe("workspace helpers", () => {
     const dir = makeWorkdir();
     const session: Session = {
       id: "sess-1",
+      projectId: "project-1",
       title: "Refactor check",
       workdir: dir,
       backend: "native",

@@ -1,3 +1,5 @@
+import { realpathSync, statSync } from "node:fs";
+import path from "node:path";
 import {
   CORE_VERSION,
   type AgentBackend,
@@ -18,6 +20,7 @@ import {
   type OpenCodeLoginState,
   type OpenCodeStatus,
   type PermissionMode,
+  type Project,
   type Session,
   type SessionExportFormat,
   type SessionSearchHit,
@@ -185,11 +188,35 @@ export class Engine {
 
   // ---- Command surface (see CoreRequestMap in @jd/contracts) ----
 
-  createSession(params: { workdir?: string; title?: string }): Session {
-    const workdir = params.workdir ?? this.deps.defaultWorkdir ?? process.cwd();
+  listProjects(): { projects: Project[] } {
+    return { projects: this.deps.storage.listProjects() };
+  }
+
+  createProject(params: { name?: string; workdir: string }): Project {
+    const workdir = canonicalProjectWorkdir(params.workdir);
+    return this.ensureProject(workdir, params.name);
+  }
+
+  deleteProject(params: { projectId: string }): { ok: true } {
+    const project = this.deps.storage.getProject(params.projectId);
+    if (!project) throw new EngineError("unknown_project", `Unknown project: ${params.projectId}`);
+    this.deps.storage.deleteProject(project.id);
+    this.emit("project.deleted", { projectId: project.id });
+    return { ok: true };
+  }
+
+  createSession(params: { projectId?: string; workdir?: string; title?: string }): Session {
+    const project = params.projectId
+      ? this.deps.storage.getProject(params.projectId)
+      : this.ensureProject(
+          canonicalProjectWorkdir(params.workdir ?? this.deps.defaultWorkdir ?? process.cwd()),
+        );
+    if (!project) {
+      throw new EngineError("unknown_project", `Unknown project: ${params.projectId}`);
+    }
     const session = this.deps.storage.createSession({
       id: newId(),
-      workdir,
+      projectId: project.id,
       backend: this.deps.config.agentBackend,
       ...(params.title !== undefined ? { title: params.title } : {}),
       now: this.deps.config.now(),
@@ -533,7 +560,7 @@ export class Engine {
     const now = this.deps.config.now();
     const session = this.deps.storage.createSession({
       id: newId(),
-      workdir: source.workdir,
+      projectId: source.projectId,
       title: `${source.title || "Session"} (branch)`,
       now,
     });
@@ -619,6 +646,19 @@ export class Engine {
     return this.deps.mcp;
   }
 
+  private ensureProject(workdir: string, name?: string): Project {
+    const existing = this.deps.storage.getProjectByWorkdir(workdir);
+    if (existing) return existing;
+    const project = this.deps.storage.createProject({
+      id: newId(),
+      name: name?.trim() || path.basename(workdir),
+      workdir,
+      now: this.deps.config.now(),
+    });
+    this.emit("project.created", { project });
+    return project;
+  }
+
   /** Native tools win name collisions; MCP tools fill the rest. */
   private mergedTools(): Map<string, Tool> {
     const merged = new Map(this.deps.tools);
@@ -632,5 +672,21 @@ export class Engine {
     const session = this.deps.storage.getSession(sessionId);
     if (!session) throw new EngineError("unknown_session", `No session with id: ${sessionId}`);
     return session;
+  }
+}
+
+function canonicalProjectWorkdir(workdir: string): string {
+  if (!path.isAbsolute(workdir)) {
+    throw new EngineError("invalid_workdir", "Project workdir must be an absolute directory path");
+  }
+  try {
+    const canonical = realpathSync(workdir);
+    if (!statSync(canonical).isDirectory()) throw new Error("not a directory");
+    return canonical;
+  } catch {
+    throw new EngineError(
+      "invalid_workdir",
+      `Project workdir is not a readable directory: ${workdir}`,
+    );
   }
 }

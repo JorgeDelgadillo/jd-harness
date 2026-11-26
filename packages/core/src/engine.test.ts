@@ -426,11 +426,36 @@ describe("engine golden paths", () => {
     expect(new Set(messages.map((message) => message.id)).size).toBe(3);
   });
 
-  it("uses the configured default workdir for new sessions", () => {
+  it("keeps the configured default workdir as a headless fallback", () => {
     const defaultWorkdir = freshWorkdir();
     const { engine } = setup([], defaultWorkdir);
-    const session = engine.createSession({});
-    expect(session.workdir).toBe(defaultWorkdir);
+    const first = engine.createSession({});
+    const second = engine.createSession({});
+    expect(first.workdir).toBe(defaultWorkdir);
+    expect(second.workdir).toBe(defaultWorkdir);
+    expect(second.projectId).toBe(first.projectId);
+  });
+
+  it("creates projects and scopes sessions by projectId", () => {
+    const { engine, storage } = setup([]);
+    const project = engine.createProject({ name: "Other", workdir: freshWorkdir() });
+    const session = engine.createSession({ projectId: project.id });
+
+    expect(session.projectId).toBe(project.id);
+    expect(session.workdir).toBe(project.workdir);
+    expect(engine.listProjects().projects.map((candidate) => candidate.id)).toContain(project.id);
+    expect(() => engine.createSession({ projectId: "missing" })).toThrow(/unknown project/i);
+
+    engine.deleteProject({ projectId: project.id });
+    expect(storage.getSession(session.id)).toBeNull();
+    expect(engine.listProjects().projects).toEqual([]);
+  });
+
+  it("rejects files instead of project directories", () => {
+    const { engine } = setup([]);
+    const file = path.join(freshWorkdir(), "not-a-directory.txt");
+    writeFileSync(file, "x");
+    expect(() => engine.createProject({ name: "Invalid", workdir: file })).toThrow(/directory/i);
   });
 
   it("lists and reads files inside the session workdir", () => {
