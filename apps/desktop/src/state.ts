@@ -8,6 +8,7 @@ import type {
   OpenCodeStatus,
   PermissionMode,
   PermissionRequest,
+  Project,
   Session,
   SessionUsage,
   ToolCallBlock,
@@ -24,6 +25,8 @@ export interface StreamingState {
 }
 
 export interface AppState {
+  projects: Project[];
+  activeProjectId: string | null;
   sessions: Session[];
   activeId: string | null;
   messages: Message[];
@@ -50,6 +53,8 @@ export interface AppState {
 }
 
 export const initialState: AppState = {
+  projects: [],
+  activeProjectId: null,
   sessions: [],
   activeId: null,
   messages: [],
@@ -76,6 +81,10 @@ export const initialState: AppState = {
 };
 
 export type Action =
+  | { type: "projects.loaded"; projects: Project[]; activeProjectId: string | null }
+  | { type: "project.created"; project: Project }
+  | { type: "project.deleted"; projectId: string }
+  | { type: "project.selected"; projectId: string }
   | { type: "sessions.loaded"; sessions: Session[] }
   | { type: "session.created"; session: Session }
   | { type: "session.updated"; session: Session }
@@ -155,12 +164,68 @@ export function rebuildCalls(messages: Message[]): ToolCallInfo[] {
 
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
+    case "projects.loaded":
+      return { ...state, projects: action.projects, activeProjectId: action.activeProjectId };
+
+    case "project.created":
+      return {
+        ...state,
+        projects: state.projects.some((project) => project.id === action.project.id)
+          ? state.projects
+          : [action.project, ...state.projects],
+        activeProjectId: action.project.id,
+        activeId: null,
+        messages: [],
+        calls: [],
+        streaming: null,
+        turnStatus: null,
+        usage: null,
+      };
+
+    case "project.selected":
+      return {
+        ...state,
+        activeProjectId: action.projectId,
+        activeId: null,
+        messages: [],
+        calls: [],
+        streaming: null,
+        turnStatus: null,
+        usage: null,
+      };
+
+    case "project.deleted": {
+      const activeSessionDeleted = state.sessions.some(
+        (session) => session.id === state.activeId && session.projectId === action.projectId,
+      );
+      return {
+        ...state,
+        projects: state.projects.filter((project) => project.id !== action.projectId),
+        sessions: state.sessions.filter((session) => session.projectId !== action.projectId),
+        activeProjectId: state.activeProjectId === action.projectId ? null : state.activeProjectId,
+        ...(activeSessionDeleted
+          ? {
+              activeId: null,
+              messages: [],
+              calls: [],
+              streaming: null,
+              turnStatus: null,
+              usage: null,
+            }
+          : {}),
+      };
+    }
+
     case "sessions.loaded":
       return { ...state, sessions: action.sessions };
 
     case "session.created":
       if (state.sessions.some((session) => session.id === action.session.id)) return state;
-      return { ...state, sessions: [action.session, ...state.sessions] };
+      return {
+        ...state,
+        sessions: [action.session, ...state.sessions],
+        activeProjectId: action.session.projectId,
+      };
 
     case "session.updated":
       return {
@@ -189,6 +254,9 @@ export function reducer(state: AppState, action: Action): AppState {
     case "session.activated":
       return {
         ...state,
+        activeProjectId:
+          state.sessions.find((session) => session.id === action.sessionId)?.projectId ??
+          state.activeProjectId,
         activeId: action.sessionId,
         messages: action.messages,
         calls: rebuildCalls(action.messages),
