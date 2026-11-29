@@ -98,6 +98,8 @@ export async function dispatchCommand(
       return engine.gitDiff(p as CoreRequestMap["git.diff"]);
     case "mcp.servers.list":
       return engine.mcpList();
+    case "mcp.tools.list":
+      return engine.mcpToolsList(p as CoreRequestMap["mcp.tools.list"]);
     case "mcp.server.add":
       return engine.mcpAdd(p as CoreRequestMap["mcp.server.add"]);
     case "mcp.server.remove":
@@ -110,6 +112,10 @@ export async function dispatchCommand(
       return engine.mcpRespondElicitation(
         p as unknown as CoreRequestMap["mcp.elicitation.respond"],
       );
+    case "session.mcp.get":
+      return engine.getSessionMcp(p as CoreRequestMap["session.mcp.get"]);
+    case "session.mcp.set":
+      return engine.setSessionMcp(p as CoreRequestMap["session.mcp.set"]);
     default:
       throw new EngineError("unknown_method", `Unknown core method: ${method}`);
   }

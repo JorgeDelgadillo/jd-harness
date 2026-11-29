@@ -14,6 +14,7 @@ import {
   type McpElicitationResponse,
   type McpServerConfig,
   type McpServerStatus,
+  type McpToolInfo,
   type Message,
   type ModelInfo,
   type OpenCodeLoginAttempt,
@@ -23,6 +24,7 @@ import {
   type Project,
   type Session,
   type SessionExportFormat,
+  type SessionMcpServer,
   type SessionSearchHit,
   type SessionUsage,
   type UsageBreakdown,
@@ -144,7 +146,7 @@ export class Engine {
       secrets: deps.secrets,
       getProvider: () => this.deps.provider,
       getConfig: () => this.deps.config,
-      getTools: () => this.mergedTools(),
+      getTools: (sessionId) => this.toolsForSession(sessionId),
       getNativeToolNames: () => new Set(this.deps.tools.keys()),
     });
     const openCodeRunner = new OpenCodeRunner({
@@ -577,6 +579,9 @@ export class Engine {
     for (const message of messages.slice(0, index + 1)) {
       this.deps.storage.appendMessage({ ...message, id: newId(), sessionId: session.id });
     }
+    for (const entry of this.deps.storage.getSessionMcpServers(source.id)) {
+      this.deps.storage.setSessionMcpServer(session.id, entry.server, true, entry.tools);
+    }
     this.emit("session.created", { session });
     this.emit("session.updated", { session });
     return { session };
@@ -610,6 +615,46 @@ export class Engine {
 
   mcpList(): { servers: McpServerStatus[] } {
     return { servers: this.deps.mcp?.list() ?? [] };
+  }
+
+  mcpToolsList(params?: { server?: string }): { tools: McpToolInfo[] } {
+    if (!this.deps.mcp) return { tools: [] };
+    if (typeof this.deps.mcp.catalog === "function") {
+      return { tools: this.deps.mcp.catalog(params?.server) };
+    }
+    const items: McpToolInfo[] = [];
+    for (const [prefixedName, tool] of this.deps.mcp.tools()) {
+      const server = prefixedName.split(/__|_/, 1)[0] ?? "";
+      if (params?.server !== undefined && server !== params.server) continue;
+      items.push({ server, name: prefixedName, prefixedName, description: tool.description });
+    }
+    return { tools: items };
+  }
+
+  getSessionMcp(params: { sessionId: string }): { servers: SessionMcpServer[] } {
+    const session = this.requireSession(params.sessionId);
+    return { servers: this.deps.storage.getSessionMcpServers(session.id) };
+  }
+
+  setSessionMcp(params: {
+    sessionId: string;
+    server: string;
+    enabled: boolean;
+    tools?: string[] | null;
+  }): { servers: SessionMcpServer[] } {
+    const session = this.requireSession(params.sessionId);
+    const server = params.server.trim();
+    if (server.length === 0) {
+      throw new EngineError("invalid_server", "MCP server name must not be empty");
+    }
+    const servers = this.deps.storage.setSessionMcpServer(
+      session.id,
+      server,
+      params.enabled,
+      params.tools,
+    );
+    this.emit("session.mcp.updated", { sessionId: session.id, servers });
+    return { servers };
   }
 
   async mcpAdd(params: { name: string; config: McpServerConfig }): Promise<{ ok: true }> {
@@ -669,11 +714,53 @@ export class Engine {
     return project;
   }
 
-  /** Native tools win name collisions; MCP tools fill the rest. */
-  private mergedTools(): Map<string, Tool> {
+  /**
+   * Build the request-included tool set for a session.
+   * Native tools are always included and win name collisions.
+   * Configured MCP servers contribute zero tools unless explicitly enabled
+   * for this session, and may further restrict disclosure to selected tools.
+   */
+  private toolsForSession(sessionId: string): Map<string, Tool> {
     const merged = new Map(this.deps.tools);
-    for (const [name, tool] of this.deps.mcp?.tools() ?? []) {
-      if (!merged.has(name)) merged.set(name, tool);
+    const mcp = this.deps.mcp;
+    if (!mcp) return merged;
+
+    const enabledServers = this.deps.storage.getSessionMcpServers(sessionId);
+    if (enabledServers.length === 0) return merged;
+
+    for (const entry of enabledServers) {
+      const serverTools =
+        typeof mcp.toolsForServer === "function"
+          ? mcp.toolsForServer(entry.server)
+          : new Map(
+              [...mcp.tools()].filter(
+                ([name]) =>
+                  name.startsWith(`${entry.server}__`) || name.startsWith(`${entry.server}_`),
+              ),
+            );
+
+      const allowed = entry.tools !== null ? new Set(entry.tools) : null;
+      const rawByPrefixed = new Map<string, string>();
+      if (allowed && typeof mcp.catalog === "function") {
+        for (const info of mcp.catalog(entry.server)) {
+          rawByPrefixed.set(info.prefixedName, info.name);
+        }
+      }
+
+      for (const [name, tool] of serverTools) {
+        if (allowed) {
+          const rawName = rawByPrefixed.get(name);
+          const stripped = name.startsWith(`${entry.server}__`)
+            ? name.slice(entry.server.length + 2)
+            : name.startsWith(`${entry.server}_`)
+              ? name.slice(entry.server.length + 1)
+              : name;
+          if (!allowed.has(name) && !allowed.has(stripped) && (!rawName || !allowed.has(rawName))) {
+            continue;
+          }
+        }
+        if (!merged.has(name)) merged.set(name, tool);
+      }
     }
     return merged;
   }

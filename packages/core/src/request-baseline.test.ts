@@ -39,7 +39,10 @@ function fakeMcpHost(tools: Tool[]): McpHost {
   } as unknown as McpHost;
 }
 
-async function runTurn(script: ScriptedEvents[], options?: { mcp?: McpHost; output?: string }) {
+async function runTurn(
+  script: ScriptedEvents[],
+  options?: { mcp?: McpHost; enableMcpServers?: string[]; output?: string },
+) {
   const workdir = mkdtempSync(path.join(tmpdir(), "jd-request-baseline-"));
   const storage = new Storage(":memory:");
   const provider = new ScriptedProvider(script);
@@ -61,6 +64,9 @@ async function runTurn(script: ScriptedEvents[], options?: { mcp?: McpHost; outp
   const events: CoreEvent[] = [];
   engine.onEvent((event) => events.push(event));
   const session = engine.createSession({ workdir });
+  for (const server of options?.enableMcpServers ?? []) {
+    engine.setSessionMcp({ sessionId: session.id, server, enabled: true });
+  }
   engine.sendMessage({ sessionId: session.id, content: "Inspect the current request" });
 
   const deadline = Date.now() + 5_000;
@@ -73,9 +79,12 @@ async function runTurn(script: ScriptedEvents[], options?: { mcp?: McpHost; outp
 }
 
 describe("Native provider request baseline", () => {
-  it("includes every native and MCP schema in the initial request", async () => {
+  it("includes native schemas and only session-enabled MCP schemas in the initial request", async () => {
     const mcp = fakeMcpHost([fakeTool("demo__lookup", "Look up an external record")]);
-    const { provider, workdir } = await runTurn([[textDelta("done"), messageDone(3, 1)]], { mcp });
+    const { provider, workdir } = await runTurn([[textDelta("done"), messageDone(3, 1)]], {
+      mcp,
+      enableMcpServers: ["demo"],
+    });
 
     expect(provider.requests).toHaveLength(1);
     const request = provider.requests[0];
