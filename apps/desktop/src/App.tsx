@@ -167,6 +167,7 @@ export function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fileRequest, setFileRequest] = useState<{ path: string; id: number } | null>(null);
   const fileRequestId = useRef(0);
+  const activationSeqRef = useRef(0);
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = state.activeId;
   const activeProjectIdRef = useRef<string | null>(null);
@@ -205,7 +206,9 @@ export function App() {
   }, []);
 
   const activate = useCallback(async (session: Session) => {
+    const seq = ++activationSeqRef.current;
     const result = await coreCall("session.open", { sessionId: session.id });
+    if (activationSeqRef.current !== seq) return;
     dispatch({
       type: "session.activated",
       sessionId: session.id,
@@ -331,6 +334,7 @@ export function App() {
 
   const selectProject = useCallback(
     async (projectId: string) => {
+      activationSeqRef.current += 1;
       dispatch({ type: "project.selected", projectId });
       const first = state.sessions.find((session) => session.projectId === projectId);
       if (first) await activate(first);
@@ -340,11 +344,13 @@ export function App() {
 
   const createProject = useCallback(async (input: { name?: string; workdir: string }) => {
     const project = await coreCall("project.create", input);
+    activationSeqRef.current += 1;
     dispatch({ type: "project.created", project });
   }, []);
 
   const deleteProject = useCallback(async (project: Project) => {
     if (!window.confirm(`Delete ${project.name} and all of its chats?`)) return;
+    activationSeqRef.current += 1;
     await coreCall("project.delete", { projectId: project.id });
     dispatch({ type: "project.deleted", projectId: project.id });
   }, []);

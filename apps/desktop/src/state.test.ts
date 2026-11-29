@@ -128,6 +128,50 @@ describe("desktop state", () => {
     expect(state.sessions.map((session) => session.id)).toEqual(["sa"]);
   });
 
+  it("clears turnActive and permission when switching or deleting projects", () => {
+    const projectA: Project = {
+      id: "pa",
+      name: "A",
+      workdir: "/a",
+      createdAt: "t0",
+      updatedAt: "t0",
+    };
+    const projectB = { ...projectA, id: "pb", name: "B", workdir: "/b" };
+    const sessionA: Session = {
+      id: "sa",
+      projectId: "pa",
+      title: "A chat",
+      workdir: "/a",
+      backend: "native",
+      createdAt: "t0",
+      updatedAt: "t0",
+    };
+    const permission = {
+      requestId: "req-1",
+      sessionId: "sa",
+      call: { callId: "c1", name: "shell", input: { command: "ls" } },
+    };
+
+    const busy = {
+      ...initialState,
+      projects: [projectA, projectB],
+      activeProjectId: "pa",
+      sessions: [sessionA],
+      activeId: "sa",
+      turnActive: true,
+      permission,
+    };
+
+    const switched = reducer(busy, { type: "project.selected", projectId: "pb" });
+    expect(switched.turnActive).toBe(false);
+    expect(switched.permission).toBeNull();
+
+    const deleted = reducer(busy, { type: "project.deleted", projectId: "pa" });
+    expect(deleted.turnActive).toBe(false);
+    expect(deleted.permission).toBeNull();
+    expect(deleted.activeId).toBeNull();
+  });
+
   it("upserts tool calls by callId", () => {
     const initial = reducer(active, {
       type: "toolcall.updated",

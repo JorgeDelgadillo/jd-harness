@@ -178,7 +178,9 @@ export function reducer(state: AppState, action: Action): AppState {
         messages: [],
         calls: [],
         streaming: null,
+        turnActive: false,
         turnStatus: null,
+        permission: null,
         usage: null,
       };
 
@@ -190,7 +192,9 @@ export function reducer(state: AppState, action: Action): AppState {
         messages: [],
         calls: [],
         streaming: null,
+        turnActive: false,
         turnStatus: null,
+        permission: null,
         usage: null,
       };
 
@@ -198,17 +202,25 @@ export function reducer(state: AppState, action: Action): AppState {
       const activeSessionDeleted = state.sessions.some(
         (session) => session.id === state.activeId && session.projectId === action.projectId,
       );
+      const permissionDeleted =
+        state.permission !== null &&
+        state.sessions.some(
+          (session) =>
+            session.id === state.permission?.sessionId && session.projectId === action.projectId,
+        );
       return {
         ...state,
         projects: state.projects.filter((project) => project.id !== action.projectId),
         sessions: state.sessions.filter((session) => session.projectId !== action.projectId),
         activeProjectId: state.activeProjectId === action.projectId ? null : state.activeProjectId,
+        ...(permissionDeleted ? { permission: null } : {}),
         ...(activeSessionDeleted
           ? {
               activeId: null,
               messages: [],
               calls: [],
               streaming: null,
+              turnActive: false,
               turnStatus: null,
               usage: null,
             }
@@ -235,15 +247,18 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case "session.deleted": {
       const isActive = state.activeId === action.sessionId;
+      const permissionDeleted = state.permission?.sessionId === action.sessionId;
       return {
         ...state,
         sessions: state.sessions.filter((s) => s.id !== action.sessionId),
+        ...(permissionDeleted ? { permission: null } : {}),
         ...(isActive
           ? {
               activeId: null,
               messages: [],
               calls: [],
               streaming: null,
+              turnActive: false,
               turnStatus: null,
               usage: null,
             }
@@ -261,6 +276,7 @@ export function reducer(state: AppState, action: Action): AppState {
         messages: action.messages,
         calls: rebuildCalls(action.messages),
         streaming: null,
+        turnActive: false,
         turnStatus: null,
         permission: null,
         usage: {
