@@ -20,6 +20,12 @@ import {
 import type { EngineConfig } from "./engine";
 import { buildRememberRule, PermissionEngine } from "./permissions";
 import type { PermissionReply, RunnerContext, TurnRunner } from "./runner";
+import {
+  discoverSkills,
+  formatActiveSkillBlock,
+  formatSkillCatalogPrompt,
+  loadSkillDocument,
+} from "./skills";
 import { EngineError, type SecretsProvider, type Tool } from "./types";
 import { errorMessage, firstLine, newId, truncate } from "./util";
 
@@ -158,8 +164,25 @@ export class NativeRunner implements TurnRunner {
 
     const history = storage.listMessages(sessionId);
     const { messages, taskStateMessageCount } = await this.buildContext(session, history, apiKey);
+
+    const availableSkills = discoverSkills(session.workdir);
+    const skillCatalogPrompt = formatSkillCatalogPrompt(availableSkills);
+    const activeSkillBlocks: string[] = [];
+    for (const skillId of storage.getSessionSkills(sessionId)) {
+      const loaded = loadSkillDocument(session.workdir, skillId);
+      if (loaded) activeSkillBlocks.push(formatActiveSkillBlock(loaded));
+    }
+
+    const baseSystem = buildSystemPrompt(session.workdir, [...tools.keys()], config.now());
+    const systemWithoutActiveSkills =
+      skillCatalogPrompt.length > 0 ? `${baseSystem}\n\n${skillCatalogPrompt}` : baseSystem;
+    const system =
+      activeSkillBlocks.length > 0
+        ? `${systemWithoutActiveSkills}\n\n${activeSkillBlocks.join("\n\n")}`
+        : systemWithoutActiveSkills;
+
     const request: ProviderRequest = {
-      system: buildSystemPrompt(session.workdir, [...tools.keys()], config.now()),
+      system,
       model: config.model,
       messages,
       tools: toToolSchemas(tools),
@@ -172,11 +195,12 @@ export class NativeRunner implements TurnRunner {
         step,
         model: request.model,
         maxContextTokens: config.maxContextTokens,
-        system: request.system,
+        system: systemWithoutActiveSkills,
         tools: request.tools,
         nativeToolNames: this.ctx.getNativeToolNames(),
         messages: request.messages,
         taskStateMessageCount,
+        activeSkills: activeSkillBlocks,
       });
       emit("context.inspected", { report });
       emit("log", { level: "info", message: formatContextReport(report) });
