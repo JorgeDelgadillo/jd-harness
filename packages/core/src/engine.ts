@@ -62,6 +62,8 @@ export interface EngineConfig {
   toolResultCap: number;
   /** Cap for what a tool-call card shows in the UI. */
   toolCardCap: number;
+  /** Emit dev-only per-request context inspection events and logs. */
+  inspectContext?: boolean;
   now(): string;
 }
 
@@ -77,6 +79,7 @@ export function defaultEngineConfig(model: string): EngineConfig {
     maxIterations: 25,
     toolResultCap: 60_000,
     toolCardCap: 4_000,
+    inspectContext: process.env["JD_INSPECT_CONTEXT"] === "1",
     now: () => new Date().toISOString(),
   };
 }
@@ -142,6 +145,7 @@ export class Engine {
       getProvider: () => this.deps.provider,
       getConfig: () => this.deps.config,
       getTools: () => this.mergedTools(),
+      getNativeToolNames: () => new Set(this.deps.tools.keys()),
     });
     const openCodeRunner = new OpenCodeRunner({
       ...baseContext,

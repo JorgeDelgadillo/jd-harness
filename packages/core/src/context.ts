@@ -1,29 +1,45 @@
-import type { ContentBlock, Message } from "@jd/contracts";
+import type { ContentBlock, ContextCategoryMetrics, ContextReport, Message } from "@jd/contracts";
 import type { ProviderMessage, ToolSchema } from "@jd/providers";
 import type { Tool } from "./types";
 
+const MESSAGE_OVERHEAD_TOKENS = 8;
+
 /**
- * Rough token estimate: ~4 characters per token. Exact counting is a
- * Phase 2 refinement; this only decides what gets dropped.
+ * Consistent character-based token estimator (~4 chars/token) used across
+ * compaction planning, message budgeting, and per-request context reports.
  */
 export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);
 }
 
-function blockTokens(block: ContentBlock): number {
+export function estimateToolSchemaMetrics(schema: ToolSchema): { tokens: number; chars: number } {
+  const serialized = JSON.stringify({
+    name: schema.name,
+    description: schema.description,
+    input_schema: schema.input_schema,
+  });
+  return { tokens: estimateTokens(serialized), chars: serialized.length };
+}
+
+function blockMetrics(block: ContentBlock): { tokens: number; chars: number } {
   switch (block.type) {
     case "text":
-      return estimateTokens(block.text);
-    case "tool_call":
-      return estimateTokens(JSON.stringify(block.input ?? {})) + estimateTokens(block.name);
+      return { tokens: estimateTokens(block.text), chars: block.text.length };
+    case "tool_call": {
+      const inputJson = JSON.stringify(block.input ?? {});
+      return {
+        tokens: estimateTokens(inputJson) + estimateTokens(block.name),
+        chars: inputJson.length + block.name.length,
+      };
+    }
     case "tool_result":
-      return estimateTokens(block.content);
+      return { tokens: estimateTokens(block.content), chars: block.content.length };
   }
 }
 
 function messageTokens(message: ProviderMessage): number {
-  let total = 8; // per-message overhead
-  for (const block of message.content) total += blockTokens(block);
+  let total = MESSAGE_OVERHEAD_TOKENS;
+  for (const block of message.content) total += blockMetrics(block).tokens;
   return total;
 }
 
@@ -151,4 +167,156 @@ export function toToolSchemas(tools: Map<string, Tool>): ToolSchema[] {
     });
   }
   return schemas;
+}
+
+export interface ContextReportInput {
+  sessionId: string;
+  step: number;
+  model: string;
+  maxContextTokens: number;
+  system: string;
+  tools: ToolSchema[];
+  nativeToolNames: ReadonlySet<string>;
+  messages: ProviderMessage[];
+  /** Number of leading messages in `messages` that represent retrieved task state / summaries. */
+  taskStateMessageCount?: number;
+  /** Active skill payloads included in the request (populated in Phase 3). */
+  activeSkills?: string[];
+  /** Additional retrieved task-state payloads outside `messages` (populated in Phase 4). */
+  extraTaskState?: string[];
+}
+
+function emptyCategory(): ContextCategoryMetrics {
+  return { tokens: 0, chars: 0, count: 0 };
+}
+
+/**
+ * Measure every Native provider request by independent context category
+ * without altering the request payload.
+ */
+export function buildContextReport(input: ContextReportInput): ContextReport {
+  const systemInstructions: ContextCategoryMetrics =
+    input.system.length > 0
+      ? { tokens: estimateTokens(input.system), chars: input.system.length, count: 1 }
+      : emptyCategory();
+
+  const nativeSchemas = emptyCategory();
+  const mcpSchemas = emptyCategory();
+  const nativeTools: string[] = [];
+  const mcpTools: string[] = [];
+
+  for (const schema of input.tools) {
+    const metrics = estimateToolSchemaMetrics(schema);
+    if (input.nativeToolNames.has(schema.name)) {
+      nativeSchemas.tokens += metrics.tokens;
+      nativeSchemas.chars += metrics.chars;
+      nativeSchemas.count += 1;
+      nativeTools.push(schema.name);
+    } else {
+      mcpSchemas.tokens += metrics.tokens;
+      mcpSchemas.chars += metrics.chars;
+      mcpSchemas.count += 1;
+      mcpTools.push(schema.name);
+    }
+  }
+
+  const activeSkills = emptyCategory();
+  for (const skill of input.activeSkills ?? []) {
+    activeSkills.tokens += estimateTokens(skill);
+    activeSkills.chars += skill.length;
+    activeSkills.count += 1;
+  }
+
+  const history = emptyCategory();
+  const toolResults = emptyCategory();
+  const retrievedTaskState = emptyCategory();
+
+  const taskStateCount = Math.min(input.taskStateMessageCount ?? 0, input.messages.length);
+  for (let index = 0; index < input.messages.length; index += 1) {
+    const message = input.messages[index];
+    if (!message) continue;
+
+    if (index < taskStateCount) {
+      retrievedTaskState.tokens += MESSAGE_OVERHEAD_TOKENS;
+      retrievedTaskState.count += 1;
+      for (const block of message.content) {
+        const metrics = blockMetrics(block);
+        retrievedTaskState.tokens += metrics.tokens;
+        retrievedTaskState.chars += metrics.chars;
+      }
+      continue;
+    }
+
+    const onlyToolResults =
+      message.content.length > 0 && message.content.every((block) => block.type === "tool_result");
+    if (onlyToolResults) {
+      toolResults.tokens += MESSAGE_OVERHEAD_TOKENS;
+    } else {
+      history.tokens += MESSAGE_OVERHEAD_TOKENS;
+      history.count += 1;
+    }
+
+    for (const block of message.content) {
+      const metrics = blockMetrics(block);
+      if (block.type === "tool_result") {
+        toolResults.tokens += metrics.tokens;
+        toolResults.chars += metrics.chars;
+        toolResults.count += 1;
+      } else {
+        history.tokens += metrics.tokens;
+        history.chars += metrics.chars;
+      }
+    }
+  }
+
+  for (const stateText of input.extraTaskState ?? []) {
+    retrievedTaskState.tokens += estimateTokens(stateText);
+    retrievedTaskState.chars += stateText.length;
+    retrievedTaskState.count += 1;
+  }
+
+  const categories = {
+    systemInstructions,
+    nativeSchemas,
+    mcpSchemas,
+    activeSkills,
+    history,
+    toolResults,
+    retrievedTaskState,
+  };
+
+  const totalTokens =
+    systemInstructions.tokens +
+    nativeSchemas.tokens +
+    mcpSchemas.tokens +
+    activeSkills.tokens +
+    history.tokens +
+    toolResults.tokens +
+    retrievedTaskState.tokens;
+
+  return {
+    sessionId: input.sessionId,
+    step: input.step,
+    model: input.model,
+    maxContextTokens: input.maxContextTokens,
+    totalTokens,
+    categories,
+    nativeTools,
+    mcpTools,
+  };
+}
+
+/** One-line development log representation of a ContextReport. */
+export function formatContextReport(report: ContextReport): string {
+  const c = report.categories;
+  return (
+    `[context] step=${report.step} total=${report.totalTokens}t/${report.maxContextTokens}t ` +
+    `(system=${c.systemInstructions.tokens}t, ` +
+    `native=${c.nativeSchemas.tokens}t[${c.nativeSchemas.count}], ` +
+    `mcp=${c.mcpSchemas.tokens}t[${c.mcpSchemas.count}], ` +
+    `skills=${c.activeSkills.tokens}t[${c.activeSkills.count}], ` +
+    `history=${c.history.tokens}t[${c.history.count}], ` +
+    `tool_results=${c.toolResults.tokens}t[${c.toolResults.count}], ` +
+    `task_state=${c.retrievedTaskState.tokens}t[${c.retrievedTaskState.count}])`
+  );
 }
