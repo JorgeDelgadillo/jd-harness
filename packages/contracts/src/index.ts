@@ -345,6 +345,15 @@ export interface SessionMcpServer {
   tools: string[] | null;
 }
 
+/** Metadata for a workspace skill under `.agents/skills/<id>/SKILL.md`. */
+export interface SkillInfo {
+  id: string;
+  name: string;
+  description: string;
+  /** Workspace-relative path to SKILL.md. */
+  path: string;
+}
+
 /** A form/URL prompt sent by a server mid-tool-call (MRTR). */
 export interface McpElicitationRequest {
   requestId: string;
@@ -459,6 +468,8 @@ export interface CoreRequestMap {
     enabled: boolean;
     tools?: string[] | null;
   };
+  "skills.list": { sessionId: string };
+  "session.skills.set": { sessionId: string; skillId: string; active: boolean };
 }
 
 export type CoreMethod = keyof CoreRequestMap & string;
@@ -525,6 +536,8 @@ export interface CoreResultMap {
   "mcp.elicitation.respond": { ok: true };
   "session.mcp.get": { servers: SessionMcpServer[] };
   "session.mcp.set": { servers: SessionMcpServer[] };
+  "skills.list": { skills: SkillInfo[]; activeSkillIds: string[] };
+  "session.skills.set": { activeSkillIds: string[] };
 }
 
 // ---------------------------------------------------------------------------
@@ -553,6 +566,7 @@ export interface CoreEventMap {
   "secrets.missing": { key: string };
   "mcp.status": { status: McpServerStatus };
   "session.mcp.updated": { sessionId: string; servers: SessionMcpServer[] };
+  "session.skills.updated": { sessionId: string; activeSkillIds: string[] };
   "opencode.status": { status: OpenCodeStatus };
   "mcp.elicitation.requested": { request: McpElicitationRequest };
   "mcp.elicitation.resolved": { requestId: string };
