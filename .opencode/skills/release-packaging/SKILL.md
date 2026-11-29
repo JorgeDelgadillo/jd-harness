@@ -9,10 +9,17 @@ description: Version, build, sign, and distribute jd-harness releases for macOS 
 
 - SemVer. Breaking changes to the config format or session schema bump
   the major.
-- Version source of truth: one field (package metadata), read by the
-  Tauri bundle. One place, no drift.
-- Changelog generated from Conventional Commits (`feat`, `fix`, `docs`
-  sections). Never hand-edit released entries.
+- Version lockstep across all workspace `package.json` files,
+  `apps/desktop/src-tauri/tauri.conf.json`,
+  `apps/desktop/src-tauri/Cargo.toml`, and `CORE_VERSION` in
+  `packages/contracts/src/index.ts`.
+  - Check: `pnpm version:check` (or `--tag vX.Y.Z`)
+  - Bump: `pnpm version:bump <X.Y.Z | patch | minor | major>`
+  - Prepare release (bump + changelog): `pnpm release:prepare <X.Y.Z>`
+- Changelog generated from Conventional Commits via
+  `scripts/generate-changelog.mjs`. Never hand-edit released entries.
+- Full release workflow and milestone map (`v0.2.0` → `v1.0.0`):
+  `docs/RELEASING.md` and `.github/workflows/release.yml`.
 
 ## Build matrix
 
