@@ -75,6 +75,32 @@ export interface SessionUsage {
   turns: number;
 }
 
+export interface ContextCategoryMetrics {
+  tokens: number;
+  chars: number;
+  count: number;
+}
+
+/** Per-request Native context breakdown emitted for development inspection. */
+export interface ContextReport {
+  sessionId: string;
+  step: number;
+  model: string;
+  maxContextTokens: number;
+  totalTokens: number;
+  categories: {
+    systemInstructions: ContextCategoryMetrics;
+    nativeSchemas: ContextCategoryMetrics;
+    mcpSchemas: ContextCategoryMetrics;
+    activeSkills: ContextCategoryMetrics;
+    history: ContextCategoryMetrics;
+    toolResults: ContextCategoryMetrics;
+    retrievedTaskState: ContextCategoryMetrics;
+  };
+  nativeTools: string[];
+  mcpTools: string[];
+}
+
 export type ToolCallState = "pending" | "running" | "done" | "failed" | "denied";
 
 export interface ToolCallInfo {
@@ -502,6 +528,7 @@ export interface CoreEventMap {
   "opencode.status": { status: OpenCodeStatus };
   "mcp.elicitation.requested": { request: McpElicitationRequest };
   "mcp.elicitation.resolved": { requestId: string };
+  "context.inspected": { report: ContextReport };
   log: { level: "info" | "warn" | "error"; message: string };
 }
 

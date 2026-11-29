@@ -9,8 +9,10 @@ import type {
 } from "@jd/contracts";
 import type { LlmProvider, ProviderMessage, ProviderRequest } from "@jd/providers";
 import {
+  buildContextReport,
   buildProviderMessages,
   buildSystemPrompt,
+  formatContextReport,
   historyTokenCount,
   splitForCompaction,
   toToolSchemas,
@@ -42,6 +44,7 @@ export interface NativeRunnerContext extends RunnerContext {
   getProvider: () => LlmProvider;
   getConfig: () => EngineConfig;
   getTools: () => Map<string, Tool>;
+  getNativeToolNames: () => ReadonlySet<string>;
 }
 
 /**
@@ -93,7 +96,7 @@ export class NativeRunner implements TurnRunner {
         }
         iteration += 1;
 
-        const step = await this.runModelStep(session, abort);
+        const step = await this.runModelStep(session, abort, iteration);
         if (!step || step.calls.length === 0 || abort.signal.aborted) break;
         await this.runToolCalls(session, abort, permissions, step.calls);
       }
@@ -135,6 +138,7 @@ export class NativeRunner implements TurnRunner {
   private async runModelStep(
     session: Session,
     abort: AbortController,
+    step: number,
   ): Promise<{ calls: PendingToolCall[] } | null> {
     const { storage, secrets, emit } = this.ctx;
     const provider = this.ctx.getProvider();
@@ -153,7 +157,7 @@ export class NativeRunner implements TurnRunner {
     }
 
     const history = storage.listMessages(sessionId);
-    const messages = await this.buildContext(session, history, apiKey);
+    const { messages, taskStateMessageCount } = await this.buildContext(session, history, apiKey);
     const request: ProviderRequest = {
       system: buildSystemPrompt(session.workdir, [...tools.keys()], config.now()),
       model: config.model,
@@ -161,6 +165,22 @@ export class NativeRunner implements TurnRunner {
       tools: toToolSchemas(tools),
       maxTokens: config.maxTokens,
     };
+
+    if (config.inspectContext) {
+      const report = buildContextReport({
+        sessionId,
+        step,
+        model: request.model,
+        maxContextTokens: config.maxContextTokens,
+        system: request.system,
+        tools: request.tools,
+        nativeToolNames: this.ctx.getNativeToolNames(),
+        messages: request.messages,
+        taskStateMessageCount,
+      });
+      emit("context.inspected", { report });
+      emit("log", { level: "info", message: formatContextReport(report) });
+    }
 
     const assistantId = newId();
     let text = "";
@@ -249,11 +269,14 @@ export class NativeRunner implements TurnRunner {
     session: Session,
     history: Message[],
     apiKey: string,
-  ): Promise<ProviderMessage[]> {
+  ): Promise<{ messages: ProviderMessage[]; taskStateMessageCount: number }> {
     const config = this.ctx.getConfig();
     const plan = splitForCompaction(history, config.maxContextTokens);
     if (!plan.needed) {
-      return buildProviderMessages(history, config.maxContextTokens);
+      return {
+        messages: buildProviderMessages(history, config.maxContextTokens),
+        taskStateMessageCount: 0,
+      };
     }
 
     try {
@@ -262,24 +285,30 @@ export class NativeRunner implements TurnRunner {
         level: "info",
         message: `Compacted ${plan.head.length} earlier messages in session ${session.id}.`,
       });
-      return [
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: `Summary of the earlier conversation (the full transcript is on disk):\n\n${summary}`,
-            },
-          ],
-        },
-        ...plan.tail.map((message) => ({ role: message.role, content: message.content })),
-      ];
+      return {
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: `Summary of the earlier conversation (the full transcript is on disk):\n\n${summary}`,
+              },
+            ],
+          },
+          ...plan.tail.map((message) => ({ role: message.role, content: message.content })),
+        ],
+        taskStateMessageCount: 1,
+      };
     } catch (err) {
       this.ctx.emit("log", {
         level: "warn",
         message: `Context compaction failed; falling back to trimming: ${errorMessage(err)}`,
       });
-      return buildProviderMessages(history, config.maxContextTokens);
+      return {
+        messages: buildProviderMessages(history, config.maxContextTokens),
+        taskStateMessageCount: 0,
+      };
     }
   }
 
