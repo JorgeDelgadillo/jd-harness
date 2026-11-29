@@ -45,6 +45,7 @@ async function runNativeTurn(
   script: ScriptedEvents[],
   options?: {
     mcp?: McpHost;
+    enableMcpServers?: string[];
     inspectContext?: boolean;
     maxContextTokens?: number;
     seedMessages?: Array<{ role: "user" | "assistant"; text: string }>;
@@ -76,6 +77,9 @@ async function runNativeTurn(
   engine.onEvent((event) => events.push(event));
 
   const session = engine.createSession({ workdir });
+  for (const server of options?.enableMcpServers ?? []) {
+    engine.setSessionMcp({ sessionId: session.id, server, enabled: true });
+  }
   for (const [index, seed] of (options?.seedMessages ?? []).entries()) {
     storage.appendMessage({
       id: `seed-${index}`,
@@ -117,6 +121,7 @@ describe("Native observable context reporting", () => {
     const baseline = await runNativeTurn([[textDelta("done"), messageDone(3, 1)]]);
     const withUnusedMcp = await runNativeTurn([[textDelta("done"), messageDone(3, 1)]], {
       mcp: unusedMcp,
+      enableMcpServers: ["tracker"],
     });
 
     expect(baseline.reports).toHaveLength(1);
@@ -143,7 +148,7 @@ describe("Native observable context reporting", () => {
         [toolCall("call-1", "read_file", { query: "README.md" }), messageDone(5, 2)],
         [textDelta("summary"), messageDone(8, 1)],
       ],
-      { mcp, toolOutput: "workspace contents for inspection" },
+      { mcp, enableMcpServers: ["demo"], toolOutput: "workspace contents for inspection" },
     );
 
     expect(reports).toHaveLength(2);

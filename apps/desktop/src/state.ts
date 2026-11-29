@@ -3,6 +3,7 @@ import type {
   CoreEventMap,
   McpElicitationRequest,
   McpServerStatus,
+  McpToolInfo,
   Message,
   ModelInfo,
   OpenCodeStatus,
@@ -10,6 +11,7 @@ import type {
   PermissionRequest,
   Project,
   Session,
+  SessionMcpServer,
   SessionUsage,
   ToolCallBlock,
   ToolCallInfo,
@@ -48,6 +50,8 @@ export interface AppState {
   turnActive: boolean;
   coreDied: boolean;
   mcpServers: McpServerStatus[];
+  mcpTools: McpToolInfo[];
+  sessionMcpServers: SessionMcpServer[];
   elicitation: McpElicitationRequest | null;
   usage: { inputTokens: number; outputTokens: number } | null;
 }
@@ -76,6 +80,8 @@ export const initialState: AppState = {
   turnActive: false,
   coreDied: false,
   mcpServers: [],
+  mcpTools: [],
+  sessionMcpServers: [],
   elicitation: null,
   usage: null,
 };
@@ -122,7 +128,9 @@ export type Action =
   | { type: "models.loaded"; models: ModelInfo[] }
   | { type: "model.set"; model: string }
   | { type: "mcp.servers.loaded"; servers: McpServerStatus[] }
+  | { type: "mcp.tools.loaded"; tools: McpToolInfo[] }
   | { type: "mcp.status"; status: McpServerStatus }
+  | { type: "session.mcp.updated"; sessionId: string; servers: SessionMcpServer[] }
   | { type: "mcp.elicitation.requested"; request: McpElicitationRequest }
   | { type: "mcp.elicitation.resolved"; requestId: string }
   | { type: "permission.mode"; mode: PermissionMode }
@@ -181,6 +189,7 @@ export function reducer(state: AppState, action: Action): AppState {
         turnActive: false,
         turnStatus: null,
         permission: null,
+        sessionMcpServers: [],
         usage: null,
       };
 
@@ -195,6 +204,7 @@ export function reducer(state: AppState, action: Action): AppState {
         turnActive: false,
         turnStatus: null,
         permission: null,
+        sessionMcpServers: [],
         usage: null,
       };
 
@@ -394,6 +404,14 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case "mcp.servers.loaded":
       return { ...state, mcpServers: action.servers };
+
+    case "mcp.tools.loaded":
+      return { ...state, mcpTools: action.tools };
+
+    case "session.mcp.updated":
+      return action.sessionId === state.activeId
+        ? { ...state, sessionMcpServers: action.servers }
+        : state;
 
     case "mcp.status": {
       const index = state.mcpServers.findIndex((s) => s.name === action.status.name);

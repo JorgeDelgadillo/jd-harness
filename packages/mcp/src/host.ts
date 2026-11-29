@@ -16,6 +16,7 @@ import {
   type McpElicitationResponse,
   type McpServerConfig,
   type McpServerStatus,
+  type McpToolInfo,
   type McpTransport,
   type Tool,
   type ToolResult,
@@ -255,6 +256,8 @@ interface Entry {
   client: McpClientLike | null;
   status: McpServerStatus;
   tools: Map<string, Tool>;
+  /** Prefixed tool name -> original MCP server tool name. */
+  rawToolNames: Map<string, string>;
   pendingAuth: PendingAuthorization | null;
 }
 
@@ -330,6 +333,32 @@ export class McpHost {
       for (const [name, tool] of entry.tools) merged.set(name, tool);
     }
     return merged;
+  }
+
+  /** Prefixed tools belonging to a single configured server. */
+  toolsForServer(server: string): Map<string, Tool> {
+    const entry = this.entries.get(server);
+    return entry ? new Map(entry.tools) : new Map();
+  }
+
+  /**
+   * Non-conversation catalog of available MCP tools across all servers
+   * (or one server), used for on-demand session disclosure.
+   */
+  catalog(server?: string): McpToolInfo[] {
+    const items: McpToolInfo[] = [];
+    for (const [serverName, entry] of this.entries) {
+      if (server !== undefined && serverName !== server) continue;
+      for (const [prefixedName, tool] of entry.tools) {
+        items.push({
+          server: serverName,
+          name: entry.rawToolNames.get(prefixedName) ?? prefixedName,
+          prefixedName,
+          description: tool.description,
+        });
+      }
+    }
+    return items;
   }
 
   async start(): Promise<void> {
@@ -434,6 +463,7 @@ export class McpHost {
         authUrl: null,
       },
       tools: new Map(),
+      rawToolNames: new Map(),
       pendingAuth: null,
     };
   }
@@ -540,6 +570,7 @@ export class McpHost {
       }
       entry.client = null;
       entry.tools = new Map();
+      entry.rawToolNames = new Map();
       const pending = entry.pendingAuth as PendingAuthorization | null;
       if (pending) {
         this.setStatus(name, {
@@ -571,12 +602,15 @@ export class McpHost {
   private applyTools(name: string, client: McpClientLike, tools: McpToolDescriptor[]): void {
     const entry = this.entries.get(name);
     if (!entry) return;
-    entry.tools = new Map(
-      tools.map((descriptor) => {
-        const toolName = this.uniqueToolName(name, descriptor.name);
-        return [toolName, this.bridge(name, descriptor, client, toolName)];
-      }),
-    );
+    const bridged = new Map<string, Tool>();
+    const rawNames = new Map<string, string>();
+    for (const descriptor of tools) {
+      const toolName = this.uniqueToolName(name, descriptor.name);
+      bridged.set(toolName, this.bridge(name, descriptor, client, toolName));
+      rawNames.set(toolName, descriptor.name);
+    }
+    entry.tools = bridged;
+    entry.rawToolNames = rawNames;
     this.setStatus(name, { toolCount: entry.tools.size });
   }
 
@@ -699,6 +733,7 @@ export class McpHost {
     }
     entry.client = null;
     entry.tools = new Map();
+    entry.rawToolNames = new Map();
     this.setStatus(name, { state: "stopped", toolCount: 0, error: null, authUrl: null });
   }
 }

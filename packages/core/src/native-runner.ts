@@ -43,7 +43,7 @@ export interface NativeRunnerContext extends RunnerContext {
   secrets: SecretsProvider;
   getProvider: () => LlmProvider;
   getConfig: () => EngineConfig;
-  getTools: () => Map<string, Tool>;
+  getTools: (sessionId: string) => Map<string, Tool>;
   getNativeToolNames: () => ReadonlySet<string>;
 }
 
@@ -143,8 +143,8 @@ export class NativeRunner implements TurnRunner {
     const { storage, secrets, emit } = this.ctx;
     const provider = this.ctx.getProvider();
     const config = this.ctx.getConfig();
-    const tools = this.ctx.getTools();
     const sessionId = session.id;
+    const tools = this.ctx.getTools(sessionId);
 
     const requiresKey = provider.requiresApiKey !== false;
     let apiKey = "";
@@ -426,8 +426,8 @@ export class NativeRunner implements TurnRunner {
   ): Promise<void> {
     const { storage, emit } = this.ctx;
     const config = this.ctx.getConfig();
-    const tools = this.ctx.getTools();
     const sessionId = session.id;
+    const tools = this.ctx.getTools(sessionId);
     const results: ToolResultBlock[] = [];
 
     for (const call of calls) {

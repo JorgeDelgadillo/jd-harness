@@ -5,6 +5,7 @@ import type {
   PermissionRule,
   Project,
   Session,
+  SessionMcpServer,
   SessionUsage,
   Usage,
   UsageBreakdown,
@@ -316,6 +317,44 @@ export class Storage {
         "INSERT OR REPLACE INTO session_summaries (session_id, through_message_id, summary, created_at) VALUES (?, ?, ?, ?)",
       )
       .run(sessionId, throughMessageId, summary, now);
+  }
+
+  // ---- Per-session MCP enablement ----
+
+  getSessionMcpServers(sessionId: string): SessionMcpServer[] {
+    const rows = this.db
+      .prepare(
+        "SELECT server_name, enabled_tools FROM session_mcp_servers WHERE session_id = ? ORDER BY server_name ASC",
+      )
+      .all(sessionId) as Array<{ server_name: string; enabled_tools: string | null }>;
+    return rows.map((row) => ({
+      server: row.server_name,
+      tools: row.enabled_tools ? (JSON.parse(row.enabled_tools) as string[]) : null,
+    }));
+  }
+
+  setSessionMcpServer(
+    sessionId: string,
+    server: string,
+    enabled: boolean,
+    tools?: string[] | null,
+  ): SessionMcpServer[] {
+    if (!enabled) {
+      this.db
+        .prepare("DELETE FROM session_mcp_servers WHERE session_id = ? AND server_name = ?")
+        .run(sessionId, server);
+    } else {
+      const normalized =
+        tools === undefined || tools === null
+          ? null
+          : JSON.stringify([...new Set(tools.map((tool) => tool.trim()).filter(Boolean))]);
+      this.db
+        .prepare(
+          "INSERT OR REPLACE INTO session_mcp_servers (session_id, server_name, enabled_tools) VALUES (?, ?, ?)",
+        )
+        .run(sessionId, server, normalized);
+    }
+    return this.getSessionMcpServers(sessionId);
   }
 
   // ---- Usage ----

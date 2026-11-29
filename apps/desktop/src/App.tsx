@@ -115,6 +115,15 @@ function handleCoreEvent(
       dispatch({ type: "mcp.status", status: params.status });
       break;
     }
+    case "session.mcp.updated": {
+      const params = event.params as CoreEventMap["session.mcp.updated"];
+      dispatch({
+        type: "session.mcp.updated",
+        sessionId: params.sessionId,
+        servers: params.servers,
+      });
+      break;
+    }
     case "opencode.status": {
       const params = event.params as CoreEventMap["opencode.status"];
       dispatch({ type: "opencode.status", status: params.status });
@@ -200,6 +209,26 @@ export function App() {
     localStorage.setItem("jd.filePanelWidth", String(filePanelWidth));
   }, [filePanelWidth]);
 
+  const mcpCatalogKey = state.mcpServers
+    .map((server) => `${server.name}:${server.state}:${server.toolCount}`)
+    .join("|");
+
+  useEffect(() => {
+    if (state.mcpServers.length === 0) {
+      dispatch({ type: "mcp.tools.loaded", tools: [] });
+      return;
+    }
+    let cancelled = false;
+    void coreCall("mcp.tools.list", {})
+      .then(({ tools }) => {
+        if (!cancelled) dispatch({ type: "mcp.tools.loaded", tools });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [mcpCatalogKey, state.mcpServers.length]);
+
   const openSettings = useCallback((tab: SettingsTab) => {
     setSettingsTab(tab);
     setShowSettings(true);
@@ -207,13 +236,21 @@ export function App() {
 
   const activate = useCallback(async (session: Session) => {
     const seq = ++activationSeqRef.current;
-    const result = await coreCall("session.open", { sessionId: session.id });
+    const [result, sessionMcp] = await Promise.all([
+      coreCall("session.open", { sessionId: session.id }),
+      coreCall("session.mcp.get", { sessionId: session.id }).catch(() => ({ servers: [] })),
+    ]);
     if (activationSeqRef.current !== seq) return;
     dispatch({
       type: "session.activated",
       sessionId: session.id,
       messages: result.messages,
       usage: result.usage,
+    });
+    dispatch({
+      type: "session.mcp.updated",
+      sessionId: session.id,
+      servers: sessionMcp.servers,
     });
   }, []);
 
@@ -283,6 +320,10 @@ export function App() {
       });
       if (disposed) return;
       dispatch({ type: "mcp.servers.loaded", servers: mcpList.servers });
+
+      const mcpToolList = await coreCall("mcp.tools.list", {}).catch(() => ({ tools: [] }));
+      if (disposed) return;
+      dispatch({ type: "mcp.tools.loaded", tools: mcpToolList.tools });
 
       const openCodeStatus = await coreCall("opencode.status", {}).catch((err: unknown) => {
         console.error("[core] OpenCode status failed:", err);
@@ -582,9 +623,33 @@ export function App() {
   }, []);
 
   const refreshMcp = useCallback(async () => {
-    const { servers } = await coreCall("mcp.servers.list", {});
+    const [{ servers }, { tools }] = await Promise.all([
+      coreCall("mcp.servers.list", {}),
+      coreCall("mcp.tools.list", {}).catch(() => ({ tools: [] })),
+    ]);
     dispatch({ type: "mcp.servers.loaded", servers });
+    dispatch({ type: "mcp.tools.loaded", tools });
   }, []);
+
+  const setSessionMcp = useCallback(
+    async (server: string, enabled: boolean, tools?: string[] | null) => {
+      const sessionId = activeIdRef.current;
+      if (!sessionId) return;
+      try {
+        const result = await coreCall("session.mcp.set", {
+          sessionId,
+          server,
+          enabled,
+          ...(tools !== undefined ? { tools } : {}),
+        });
+        dispatch({ type: "session.mcp.updated", sessionId, servers: result.servers });
+      } catch (err) {
+        console.error("[core] failed to update session MCP:", err);
+        showError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [showError],
+  );
 
   const addMcpServer = useCallback(
     async (name: string, config: McpServerConfig) => {
@@ -821,6 +886,11 @@ export function App() {
           opencodeModel={state.opencodeModel}
           opencodeStatus={state.opencodeStatus}
           servers={state.mcpServers}
+          mcpTools={state.mcpTools}
+          sessionMcpServers={state.sessionMcpServers}
+          activeSessionId={state.activeId}
+          activeSessionBackend={activeBackend}
+          onSetSessionMcp={(server, enabled, tools) => setSessionMcp(server, enabled, tools)}
           onSelectProvider={(provider) => void useProvider(provider)}
           onSetPermissionMode={(mode) => void setPermissionMode(mode)}
           onSelectBackend={(backend) => void selectBackend(backend)}

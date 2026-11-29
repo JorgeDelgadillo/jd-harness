@@ -329,6 +329,22 @@ export interface McpServerStatus {
   authUrl: string | null;
 }
 
+/** Catalog metadata for a configured MCP tool (lives outside the conversation). */
+export interface McpToolInfo {
+  server: string;
+  /** Original tool name exposed by the MCP server. */
+  name: string;
+  /** Prefixed tool name used when disclosed into a Native request. */
+  prefixedName: string;
+  description: string;
+}
+
+/** Per-session MCP enablement record. `tools: null` discloses all tools from the server. */
+export interface SessionMcpServer {
+  server: string;
+  tools: string[] | null;
+}
+
 /** A form/URL prompt sent by a server mid-tool-call (MRTR). */
 export interface McpElicitationRequest {
   requestId: string;
@@ -430,11 +446,19 @@ export interface CoreRequestMap {
   "git.status": { sessionId: string };
   "git.diff": { sessionId: string; path: string; staged: boolean };
   "mcp.servers.list": Record<string, never>;
+  "mcp.tools.list": { server?: string };
   "mcp.server.add": { name: string; config: McpServerConfig };
   "mcp.server.remove": { name: string };
   "mcp.server.restart": { name: string };
   "mcp.server.authorize": { name: string };
   "mcp.elicitation.respond": McpElicitationResponse;
+  "session.mcp.get": { sessionId: string };
+  "session.mcp.set": {
+    sessionId: string;
+    server: string;
+    enabled: boolean;
+    tools?: string[] | null;
+  };
 }
 
 export type CoreMethod = keyof CoreRequestMap & string;
@@ -493,11 +517,14 @@ export interface CoreResultMap {
   "git.status": { status: GitStatus };
   "git.diff": GitDiff;
   "mcp.servers.list": { servers: McpServerStatus[] };
+  "mcp.tools.list": { tools: McpToolInfo[] };
   "mcp.server.add": { ok: true };
   "mcp.server.remove": { ok: true };
   "mcp.server.restart": { ok: true };
   "mcp.server.authorize": { ok: true };
   "mcp.elicitation.respond": { ok: true };
+  "session.mcp.get": { servers: SessionMcpServer[] };
+  "session.mcp.set": { servers: SessionMcpServer[] };
 }
 
 // ---------------------------------------------------------------------------
@@ -525,6 +552,7 @@ export interface CoreEventMap {
   "usage.updated": { sessionId: string; usage: SessionUsage };
   "secrets.missing": { key: string };
   "mcp.status": { status: McpServerStatus };
+  "session.mcp.updated": { sessionId: string; servers: SessionMcpServer[] };
   "opencode.status": { status: OpenCodeStatus };
   "mcp.elicitation.requested": { request: McpElicitationRequest };
   "mcp.elicitation.resolved": { requestId: string };
