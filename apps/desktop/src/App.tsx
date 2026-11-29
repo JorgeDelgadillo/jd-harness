@@ -209,6 +209,26 @@ export function App() {
     localStorage.setItem("jd.filePanelWidth", String(filePanelWidth));
   }, [filePanelWidth]);
 
+  const mcpCatalogKey = state.mcpServers
+    .map((server) => `${server.name}:${server.state}:${server.toolCount}`)
+    .join("|");
+
+  useEffect(() => {
+    if (state.mcpServers.length === 0) {
+      dispatch({ type: "mcp.tools.loaded", tools: [] });
+      return;
+    }
+    let cancelled = false;
+    void coreCall("mcp.tools.list", {})
+      .then(({ tools }) => {
+        if (!cancelled) dispatch({ type: "mcp.tools.loaded", tools });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [mcpCatalogKey, state.mcpServers.length]);
+
   const openSettings = useCallback((tab: SettingsTab) => {
     setSettingsTab(tab);
     setShowSettings(true);
@@ -870,7 +890,7 @@ export function App() {
           sessionMcpServers={state.sessionMcpServers}
           activeSessionId={state.activeId}
           activeSessionBackend={activeBackend}
-          onSetSessionMcp={(server, enabled, tools) => void setSessionMcp(server, enabled, tools)}
+          onSetSessionMcp={(server, enabled, tools) => setSessionMcp(server, enabled, tools)}
           onSelectProvider={(provider) => void useProvider(provider)}
           onSetPermissionMode={(mode) => void setPermissionMode(mode)}
           onSelectBackend={(backend) => void selectBackend(backend)}

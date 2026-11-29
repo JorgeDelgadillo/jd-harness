@@ -739,25 +739,43 @@ export class Engine {
               ),
             );
 
-      const allowed = entry.tools !== null ? new Set(entry.tools) : null;
-      const rawByPrefixed = new Map<string, string>();
-      if (allowed && typeof mcp.catalog === "function") {
-        for (const info of mcp.catalog(entry.server)) {
-          rawByPrefixed.set(info.prefixedName, info.name);
+      let allowedPrefixed: Set<string> | null = null;
+      if (entry.tools !== null) {
+        allowedPrefixed = new Set<string>();
+        const catalog = typeof mcp.catalog === "function" ? mcp.catalog(entry.server) : [];
+        if (catalog.length > 0) {
+          const prefixedByRaw = new Map<string, string>();
+          const knownPrefixed = new Set<string>();
+          for (const info of catalog) {
+            prefixedByRaw.set(info.name, info.prefixedName);
+            knownPrefixed.add(info.prefixedName);
+          }
+          for (const selected of entry.tools) {
+            const byRaw = prefixedByRaw.get(selected);
+            if (byRaw !== undefined) {
+              allowedPrefixed.add(byRaw);
+            } else if (knownPrefixed.has(selected)) {
+              allowedPrefixed.add(selected);
+            }
+          }
+        } else {
+          const requested = new Set(entry.tools);
+          for (const name of serverTools.keys()) {
+            const stripped = name.startsWith(`${entry.server}__`)
+              ? name.slice(entry.server.length + 2)
+              : name.startsWith(`${entry.server}_`)
+                ? name.slice(entry.server.length + 1)
+                : name;
+            if (requested.has(name) || requested.has(stripped)) {
+              allowedPrefixed.add(name);
+            }
+          }
         }
       }
 
       for (const [name, tool] of serverTools) {
-        if (allowed) {
-          const rawName = rawByPrefixed.get(name);
-          const stripped = name.startsWith(`${entry.server}__`)
-            ? name.slice(entry.server.length + 2)
-            : name.startsWith(`${entry.server}_`)
-              ? name.slice(entry.server.length + 1)
-              : name;
-          if (!allowed.has(name) && !allowed.has(stripped) && (!rawName || !allowed.has(rawName))) {
-            continue;
-          }
+        if (allowedPrefixed !== null && !allowedPrefixed.has(name)) {
+          continue;
         }
         if (!merged.has(name)) merged.set(name, tool);
       }

@@ -13,7 +13,11 @@ interface Props {
   sessionMcpServers?: SessionMcpServer[];
   activeSessionId?: string | null;
   activeSessionBackend?: AgentBackend;
-  onSetSessionMcp?: (server: string, enabled: boolean, tools?: string[] | null) => void;
+  onSetSessionMcp?: (
+    server: string,
+    enabled: boolean,
+    tools?: string[] | null,
+  ) => Promise<void> | void;
   onAdd: (name: string, config: McpServerConfig) => void;
   onRemove: (name: string) => void;
   onRestart: (name: string) => void;
@@ -56,6 +60,17 @@ export function McpPanel({
   const [clientMetadataUrl, setClientMetadataUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [authorizing, setAuthorizing] = useState<string | null>(null);
+  const [updatingServer, setUpdatingServer] = useState<string | null>(null);
+
+  const updateSessionMcp = async (server: string, enabled: boolean, tools?: string[] | null) => {
+    if (!onSetSessionMcp || updatingServer === server) return;
+    setUpdatingServer(server);
+    try {
+      await onSetSessionMcp(server, enabled, tools);
+    } finally {
+      setUpdatingServer((current) => (current === server ? null : current));
+    }
+  };
 
   const reset = () => {
     setName("");
@@ -174,8 +189,9 @@ export function McpPanel({
                           <input
                             type="checkbox"
                             checked={enabledInSession}
+                            disabled={updatingServer === server.name}
                             onChange={(event) =>
-                              onSetSessionMcp?.(server.name, event.target.checked, null)
+                              void updateSessionMcp(server.name, event.target.checked, null)
                             }
                           />
                           <span>Session</span>
@@ -219,6 +235,7 @@ export function McpPanel({
                             <input
                               type="checkbox"
                               checked={selected}
+                              disabled={updatingServer === server.name}
                               onChange={(event) => {
                                 const current =
                                   sessionEntry.tools ?? serverTools.map((entry) => entry.name);
@@ -227,10 +244,14 @@ export function McpPanel({
                                   : current.filter(
                                       (name) => name !== tool.name && name !== tool.prefixedName,
                                     );
-                                onSetSessionMcp?.(
+                                const allSelected = serverTools.every(
+                                  (entry) =>
+                                    next.includes(entry.name) || next.includes(entry.prefixedName),
+                                );
+                                void updateSessionMcp(
                                   server.name,
                                   next.length > 0,
-                                  next.length === serverTools.length ? null : next,
+                                  allSelected ? null : next,
                                 );
                               }}
                             />

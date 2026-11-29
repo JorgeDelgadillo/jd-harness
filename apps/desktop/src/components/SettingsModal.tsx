@@ -27,7 +27,11 @@ interface Props {
   sessionMcpServers?: SessionMcpServer[];
   activeSessionId?: string | null;
   activeSessionBackend?: AgentBackend;
-  onSetSessionMcp?: (server: string, enabled: boolean, tools?: string[] | null) => void;
+  onSetSessionMcp?: (
+    server: string,
+    enabled: boolean,
+    tools?: string[] | null,
+  ) => Promise<void> | void;
   onSelectProvider: (provider: string) => void;
   onSetPermissionMode: (mode: PermissionMode) => void;
   onSelectBackend: (backend: AgentBackend) => void;
