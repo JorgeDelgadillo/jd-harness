@@ -106,6 +106,15 @@ const MIGRATIONS: string[] = [
   ALTER TABLE sessions_v6 RENAME TO sessions;
   CREATE INDEX idx_sessions_project ON sessions (project_id, updated_at);
   `,
+  // v7 — per-session selective MCP server and tool disclosure (Phase 2).
+  `
+  CREATE TABLE session_mcp_servers (
+    session_id    TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    server_name   TEXT NOT NULL,
+    enabled_tools TEXT,
+    PRIMARY KEY (session_id, server_name)
+  );
+  `,
 ];
 
 export function openDatabase(path: string): Database.Database {
