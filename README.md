@@ -194,7 +194,7 @@ Toggle permission posture in the composer bar or **Settings → General** (persi
 | `docs/screenshots/`             | Application screenshots used in documentation                                                                                 |
 | `docs/DEVELOPMENT.md`           | Engineering standards: style, testing, and security                                                                           |
 | `AGENTS.md` / `CONTRIBUTING.md` | Agent working guide and contribution workflow                                                                                 |
-| `.opencode/skills/`             | Task-specific skills (`agent-core`, `mcp-client-integration`, `mcp-server-development`, `tauri-desktop`, `release-packaging`) |
+| `.agents/skills/`               | Task-specific skills (`agent-core`, `mcp-client-integration`, `mcp-server-development`, `tauri-desktop`, `release-packaging`) |
 
 > **Local planning docs:** `docs/plan/` is intentionally git-ignored and absent from clean clones. Use this README and `docs/design/` as the public reference.
 

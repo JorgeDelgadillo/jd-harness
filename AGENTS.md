@@ -29,8 +29,8 @@ issues, pull requests, and documentation. No exceptions.
 - `apps/desktop/` — React UI and Tauri 2 shell
 - `packages/` — contracts, core engine, providers, storage, MCP, OpenCode
 - `servers/` — reference MCP servers
-- `.opencode/skills/` — task-specific instructions (load with the skill
-  tool)
+- `.agents/skills/` — task-specific instructions (load with the skill
+  tool or read directly)
 - `.github/` — issue/PR templates and CI
 
 ## Before starting a task
@@ -43,7 +43,7 @@ issues, pull requests, and documentation. No exceptions.
    decisions. Never contradict an accepted decision; if it needs
    revisiting, propose a new decision entry instead of silently
    deviating.
-3. Load the matching skill from `.opencode/skills/` before working on a
+3. Load the matching skill from `.agents/skills/` before working on a
    subsystem (agent core, MCP, Tauri, releases). For external agent
    backends (OpenCode, Claude Code, Codex), read
    `docs/design/agent-backends.md` first.

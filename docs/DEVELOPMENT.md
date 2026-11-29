@@ -68,7 +68,7 @@ entry in the local `docs/plan/06-decisions.md` when that directory exists:
 ## Documentation
 
 - Code comments explain _why_, not _what_.
-- Behavioral changes update the relevant `.opencode/skills/` file in the
+- Behavioral changes update the relevant `.agents/skills/` file in the
   same change.
 - Plan docs under `docs/plan/` stay in sync with reality when the local
   directory exists; they are local and untracked, so update them whenever
