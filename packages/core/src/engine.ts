@@ -27,6 +27,7 @@ import {
   type SessionMcpServer,
   type SessionSearchHit,
   type SessionUsage,
+  type SkillInfo,
   type UsageBreakdown,
 } from "@jd/contracts";
 import type { LlmProvider } from "@jd/providers";
@@ -36,6 +37,7 @@ import type { Storage } from "@jd/storage";
 import { NativeRunner } from "./native-runner";
 import { OpenCodeRunner } from "./opencode-runner";
 import type { RunnerContext, TurnRunner } from "./runner";
+import { discoverSkills, loadSkillDocument } from "./skills";
 import { EngineError, type SecretsProvider, type Tool } from "./types";
 import { errorMessage, newId, openExternalUrl } from "./util";
 import {
@@ -582,6 +584,9 @@ export class Engine {
     for (const entry of this.deps.storage.getSessionMcpServers(source.id)) {
       this.deps.storage.setSessionMcpServer(session.id, entry.server, true, entry.tools);
     }
+    for (const skillId of this.deps.storage.getSessionSkills(source.id)) {
+      this.deps.storage.setSessionSkill(session.id, skillId, true);
+    }
     this.emit("session.created", { session });
     this.emit("session.updated", { session });
     return { session };
@@ -655,6 +660,32 @@ export class Engine {
     );
     this.emit("session.mcp.updated", { sessionId: session.id, servers });
     return { servers };
+  }
+
+  listSkills(params: { sessionId: string }): { skills: SkillInfo[]; activeSkillIds: string[] } {
+    const session = this.requireSession(params.sessionId);
+    const skills = discoverSkills(session.workdir);
+    const availableIds = new Set(skills.map((skill) => skill.id));
+    const activeSkillIds = this.deps.storage
+      .getSessionSkills(session.id)
+      .filter((id) => availableIds.has(id));
+    return { skills, activeSkillIds };
+  }
+
+  setSessionSkill(params: { sessionId: string; skillId: string; active: boolean }): {
+    activeSkillIds: string[];
+  } {
+    const session = this.requireSession(params.sessionId);
+    const skillId = params.skillId.trim();
+    if (skillId.length === 0) {
+      throw new EngineError("invalid_skill", "Skill id must not be empty");
+    }
+    if (params.active && !loadSkillDocument(session.workdir, skillId)) {
+      throw new EngineError("unknown_skill", `Unknown workspace skill: ${skillId}`);
+    }
+    const activeSkillIds = this.deps.storage.setSessionSkill(session.id, skillId, params.active);
+    this.emit("session.skills.updated", { sessionId: session.id, activeSkillIds });
+    return { activeSkillIds };
   }
 
   async mcpAdd(params: { name: string; config: McpServerConfig }): Promise<{ ok: true }> {

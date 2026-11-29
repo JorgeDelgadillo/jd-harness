@@ -115,6 +115,14 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (session_id, server_name)
   );
   `,
+  // v8 — per-session explicit lazy skill activation (Phase 3).
+  `
+  CREATE TABLE session_skills (
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    skill_id   TEXT NOT NULL,
+    PRIMARY KEY (session_id, skill_id)
+  );
+  `,
 ];
 
 export function openDatabase(path: string): Database.Database {

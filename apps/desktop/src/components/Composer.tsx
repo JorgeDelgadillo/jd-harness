@@ -1,5 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import type { AgentBackend, ModelInfo, PermissionMode, SessionExportFormat } from "@jd/contracts";
+import type {
+  AgentBackend,
+  ModelInfo,
+  PermissionMode,
+  SessionExportFormat,
+  SkillInfo,
+} from "@jd/contracts";
 import { Icon } from "./Icon";
 import { ModelPicker } from "./ModelPicker";
 
@@ -12,6 +18,9 @@ interface Props {
   opencodeModel: string;
   opencodeModels: ModelInfo[];
   permissionMode: PermissionMode;
+  skills?: SkillInfo[];
+  activeSkillIds?: string[];
+  onToggleSkill?: (skillId: string, active: boolean) => Promise<void> | void;
   onSend: (content: string) => void;
   onAbort: () => void;
   onSelectModel: (model: string) => void;
@@ -29,6 +38,9 @@ export function Composer({
   opencodeModel,
   opencodeModels,
   permissionMode,
+  skills = [],
+  activeSkillIds = [],
+  onToggleSkill,
   onSend,
   onAbort,
   onSelectModel,
@@ -38,7 +50,23 @@ export function Composer({
 }: Props) {
   const [text, setText] = useState("");
   const [exportOpen, setExportOpen] = useState(false);
+  const [skillsOpen, setSkillsOpen] = useState(false);
+  const [updatingSkills, setUpdatingSkills] = useState<ReadonlySet<string>>(() => new Set());
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const toggleSkill = async (skillId: string, active: boolean) => {
+    if (!onToggleSkill || updatingSkills.has(skillId)) return;
+    setUpdatingSkills((current) => new Set(current).add(skillId));
+    try {
+      await onToggleSkill(skillId, active);
+    } finally {
+      setUpdatingSkills((current) => {
+        const next = new Set(current);
+        next.delete(skillId);
+        return next;
+      });
+    }
+  };
 
   useLayoutEffect(() => {
     const textarea = textareaRef.current;
@@ -71,7 +99,10 @@ export function Composer({
           submit();
         }}
         onKeyDown={(event) => {
-          if (event.key === "Escape") setExportOpen(false);
+          if (event.key === "Escape") {
+            setExportOpen(false);
+            setSkillsOpen(false);
+          }
         }}
       >
         <textarea
@@ -138,6 +169,44 @@ export function Composer({
               </>
             )}
           </div>
+
+          {activeBackend === "native" && skills.length > 0 && onToggleSkill && (
+            <div className="export-control">
+              <button
+                type="button"
+                className="composer-control"
+                onClick={() => setSkillsOpen((value) => !value)}
+                aria-expanded={skillsOpen}
+              >
+                {activeSkillIds.length > 0 ? `Skills (${activeSkillIds.length})` : "Skills"}
+              </button>
+              {skillsOpen && (
+                <>
+                  <div className="menu-scrim" onClick={() => setSkillsOpen(false)} />
+                  <div className="export-menu" role="group" aria-label="Workspace skills">
+                    {skills.map((skill) => {
+                      const active = activeSkillIds.includes(skill.id);
+                      return (
+                        <label
+                          key={skill.id}
+                          className="flex cursor-pointer items-center gap-2 px-2 py-1 text-xs text-neutral-200 hover:bg-neutral-800"
+                          title={skill.description || skill.path}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={active}
+                            disabled={updatingSkills.has(skill.id)}
+                            onChange={(event) => void toggleSkill(skill.id, event.target.checked)}
+                          />
+                          <span>{skill.name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
 
           <div className="composer-model">
             {activeBackend === "native" ? (

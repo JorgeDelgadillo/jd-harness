@@ -13,6 +13,7 @@ import type {
   Session,
   SessionMcpServer,
   SessionUsage,
+  SkillInfo,
   ToolCallBlock,
   ToolCallInfo,
   ToolResultBlock,
@@ -52,6 +53,8 @@ export interface AppState {
   mcpServers: McpServerStatus[];
   mcpTools: McpToolInfo[];
   sessionMcpServers: SessionMcpServer[];
+  availableSkills: SkillInfo[];
+  activeSkillIds: string[];
   elicitation: McpElicitationRequest | null;
   usage: { inputTokens: number; outputTokens: number } | null;
 }
@@ -82,6 +85,8 @@ export const initialState: AppState = {
   mcpServers: [],
   mcpTools: [],
   sessionMcpServers: [],
+  availableSkills: [],
+  activeSkillIds: [],
   elicitation: null,
   usage: null,
 };
@@ -131,6 +136,13 @@ export type Action =
   | { type: "mcp.tools.loaded"; tools: McpToolInfo[] }
   | { type: "mcp.status"; status: McpServerStatus }
   | { type: "session.mcp.updated"; sessionId: string; servers: SessionMcpServer[] }
+  | {
+      type: "session.skills.loaded";
+      sessionId: string;
+      skills: SkillInfo[];
+      activeSkillIds: string[];
+    }
+  | { type: "session.skills.updated"; sessionId: string; activeSkillIds: string[] }
   | { type: "mcp.elicitation.requested"; request: McpElicitationRequest }
   | { type: "mcp.elicitation.resolved"; requestId: string }
   | { type: "permission.mode"; mode: PermissionMode }
@@ -190,6 +202,8 @@ export function reducer(state: AppState, action: Action): AppState {
         turnStatus: null,
         permission: null,
         sessionMcpServers: [],
+        availableSkills: [],
+        activeSkillIds: [],
         usage: null,
       };
 
@@ -205,6 +219,8 @@ export function reducer(state: AppState, action: Action): AppState {
         turnStatus: null,
         permission: null,
         sessionMcpServers: [],
+        availableSkills: [],
+        activeSkillIds: [],
         usage: null,
       };
 
@@ -411,6 +427,16 @@ export function reducer(state: AppState, action: Action): AppState {
     case "session.mcp.updated":
       return action.sessionId === state.activeId
         ? { ...state, sessionMcpServers: action.servers }
+        : state;
+
+    case "session.skills.loaded":
+      return action.sessionId === state.activeId
+        ? { ...state, availableSkills: action.skills, activeSkillIds: action.activeSkillIds }
+        : state;
+
+    case "session.skills.updated":
+      return action.sessionId === state.activeId
+        ? { ...state, activeSkillIds: action.activeSkillIds }
         : state;
 
     case "mcp.status": {

@@ -12,6 +12,7 @@ import {
   buildContextReport,
   buildProviderMessages,
   buildSystemPrompt,
+  estimateTokens,
   formatContextReport,
   historyTokenCount,
   splitForCompaction,
@@ -20,6 +21,12 @@ import {
 import type { EngineConfig } from "./engine";
 import { buildRememberRule, PermissionEngine } from "./permissions";
 import type { PermissionReply, RunnerContext, TurnRunner } from "./runner";
+import {
+  discoverSkills,
+  formatActiveSkillBlock,
+  formatSkillCatalogPrompt,
+  loadSkillDocument,
+} from "./skills";
 import { EngineError, type SecretsProvider, type Tool } from "./types";
 import { errorMessage, firstLine, newId, truncate } from "./util";
 
@@ -156,10 +163,41 @@ export class NativeRunner implements TurnRunner {
       }
     }
 
+    const availableSkills = discoverSkills(session.workdir);
+    const skillCatalogPrompt = formatSkillCatalogPrompt(availableSkills);
+    const activeSkillBlocks: string[] = [];
+    for (const skillId of storage.getSessionSkills(sessionId)) {
+      const loaded = loadSkillDocument(session.workdir, skillId);
+      if (loaded) activeSkillBlocks.push(formatActiveSkillBlock(loaded));
+    }
+
+    const baseSystem = buildSystemPrompt(session.workdir, [...tools.keys()], config.now());
+    const systemWithoutActiveSkills =
+      skillCatalogPrompt.length > 0 ? `${baseSystem}\n\n${skillCatalogPrompt}` : baseSystem;
+    const system =
+      activeSkillBlocks.length > 0
+        ? `${systemWithoutActiveSkills}\n\n${activeSkillBlocks.join("\n\n")}`
+        : systemWithoutActiveSkills;
+
+    const activeSkillTokens = activeSkillBlocks.reduce(
+      (sum, block) => sum + estimateTokens(block),
+      0,
+    );
+    const historyBudget = Math.max(
+      Math.floor(config.maxContextTokens * 0.25),
+      config.maxContextTokens - activeSkillTokens,
+    );
+
     const history = storage.listMessages(sessionId);
-    const { messages, taskStateMessageCount } = await this.buildContext(session, history, apiKey);
+    const { messages, taskStateMessageCount } = await this.buildContext(
+      session,
+      history,
+      apiKey,
+      historyBudget,
+    );
+
     const request: ProviderRequest = {
-      system: buildSystemPrompt(session.workdir, [...tools.keys()], config.now()),
+      system,
       model: config.model,
       messages,
       tools: toToolSchemas(tools),
@@ -172,11 +210,12 @@ export class NativeRunner implements TurnRunner {
         step,
         model: request.model,
         maxContextTokens: config.maxContextTokens,
-        system: request.system,
+        system: systemWithoutActiveSkills,
         tools: request.tools,
         nativeToolNames: this.ctx.getNativeToolNames(),
         messages: request.messages,
         taskStateMessageCount,
+        activeSkills: activeSkillBlocks,
       });
       emit("context.inspected", { report });
       emit("log", { level: "info", message: formatContextReport(report) });
@@ -269,12 +308,12 @@ export class NativeRunner implements TurnRunner {
     session: Session,
     history: Message[],
     apiKey: string,
+    maxContextTokens: number,
   ): Promise<{ messages: ProviderMessage[]; taskStateMessageCount: number }> {
-    const config = this.ctx.getConfig();
-    const plan = splitForCompaction(history, config.maxContextTokens);
+    const plan = splitForCompaction(history, maxContextTokens);
     if (!plan.needed) {
       return {
-        messages: buildProviderMessages(history, config.maxContextTokens),
+        messages: buildProviderMessages(history, maxContextTokens),
         taskStateMessageCount: 0,
       };
     }
@@ -306,7 +345,7 @@ export class NativeRunner implements TurnRunner {
         message: `Context compaction failed; falling back to trimming: ${errorMessage(err)}`,
       });
       return {
-        messages: buildProviderMessages(history, config.maxContextTokens),
+        messages: buildProviderMessages(history, maxContextTokens),
         taskStateMessageCount: 0,
       };
     }

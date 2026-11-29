@@ -357,6 +357,28 @@ export class Storage {
     return this.getSessionMcpServers(sessionId);
   }
 
+  // ---- Per-session active skills ----
+
+  getSessionSkills(sessionId: string): string[] {
+    const rows = this.db
+      .prepare("SELECT skill_id FROM session_skills WHERE session_id = ? ORDER BY skill_id ASC")
+      .all(sessionId) as Array<{ skill_id: string }>;
+    return rows.map((row) => row.skill_id);
+  }
+
+  setSessionSkill(sessionId: string, skillId: string, active: boolean): string[] {
+    if (!active) {
+      this.db
+        .prepare("DELETE FROM session_skills WHERE session_id = ? AND skill_id = ?")
+        .run(sessionId, skillId);
+    } else {
+      this.db
+        .prepare("INSERT OR IGNORE INTO session_skills (session_id, skill_id) VALUES (?, ?)")
+        .run(sessionId, skillId);
+    }
+    return this.getSessionSkills(sessionId);
+  }
+
   // ---- Usage ----
 
   appendUsage(

@@ -124,6 +124,15 @@ function handleCoreEvent(
       });
       break;
     }
+    case "session.skills.updated": {
+      const params = event.params as CoreEventMap["session.skills.updated"];
+      dispatch({
+        type: "session.skills.updated",
+        sessionId: params.sessionId,
+        activeSkillIds: params.activeSkillIds,
+      });
+      break;
+    }
     case "opencode.status": {
       const params = event.params as CoreEventMap["opencode.status"];
       dispatch({ type: "opencode.status", status: params.status });
@@ -236,9 +245,13 @@ export function App() {
 
   const activate = useCallback(async (session: Session) => {
     const seq = ++activationSeqRef.current;
-    const [result, sessionMcp] = await Promise.all([
+    const [result, sessionMcp, sessionSkills] = await Promise.all([
       coreCall("session.open", { sessionId: session.id }),
       coreCall("session.mcp.get", { sessionId: session.id }).catch(() => ({ servers: [] })),
+      coreCall("skills.list", { sessionId: session.id }).catch(() => ({
+        skills: [],
+        activeSkillIds: [],
+      })),
     ]);
     if (activationSeqRef.current !== seq) return;
     dispatch({
@@ -251,6 +264,12 @@ export function App() {
       type: "session.mcp.updated",
       sessionId: session.id,
       servers: sessionMcp.servers,
+    });
+    dispatch({
+      type: "session.skills.loaded",
+      sessionId: session.id,
+      skills: sessionSkills.skills,
+      activeSkillIds: sessionSkills.activeSkillIds,
     });
   }, []);
 
@@ -651,6 +670,25 @@ export function App() {
     [showError],
   );
 
+  const setSessionSkill = useCallback(
+    async (skillId: string, active: boolean) => {
+      const sessionId = activeIdRef.current;
+      if (!sessionId) return;
+      try {
+        const result = await coreCall("session.skills.set", { sessionId, skillId, active });
+        dispatch({
+          type: "session.skills.updated",
+          sessionId,
+          activeSkillIds: result.activeSkillIds,
+        });
+      } catch (err) {
+        console.error("[core] failed to update session skill:", err);
+        showError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [showError],
+  );
+
   const addMcpServer = useCallback(
     async (name: string, config: McpServerConfig) => {
       try {
@@ -806,6 +844,9 @@ export function App() {
               opencodeModel={state.opencodeModel}
               opencodeModels={state.opencodeModels}
               permissionMode={state.permissionMode}
+              skills={state.availableSkills}
+              activeSkillIds={state.activeSkillIds}
+              onToggleSkill={(skillId, active) => setSessionSkill(skillId, active)}
               onSend={(content) => void send(content)}
               onAbort={() => void abort()}
               onSelectModel={(model) => void selectModel(model)}

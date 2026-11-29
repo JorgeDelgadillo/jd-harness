@@ -116,6 +116,10 @@ export async function dispatchCommand(
       return engine.getSessionMcp(p as CoreRequestMap["session.mcp.get"]);
     case "session.mcp.set":
       return engine.setSessionMcp(p as CoreRequestMap["session.mcp.set"]);
+    case "skills.list":
+      return engine.listSkills(p as CoreRequestMap["skills.list"]);
+    case "session.skills.set":
+      return engine.setSessionSkill(p as CoreRequestMap["session.skills.set"]);
     default:
       throw new EngineError("unknown_method", `Unknown core method: ${method}`);
   }
