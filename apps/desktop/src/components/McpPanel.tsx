@@ -1,8 +1,19 @@
 import { useState } from "react";
-import type { McpServerConfig, McpServerStatus } from "@jd/contracts";
+import type {
+  AgentBackend,
+  McpServerConfig,
+  McpServerStatus,
+  McpToolInfo,
+  SessionMcpServer,
+} from "@jd/contracts";
 
 interface Props {
   servers: McpServerStatus[];
+  mcpTools?: McpToolInfo[];
+  sessionMcpServers?: SessionMcpServer[];
+  activeSessionId?: string | null;
+  activeSessionBackend?: AgentBackend;
+  onSetSessionMcp?: (server: string, enabled: boolean, tools?: string[] | null) => void;
   onAdd: (name: string, config: McpServerConfig) => void;
   onRemove: (name: string) => void;
   onRestart: (name: string) => void;
@@ -24,6 +35,11 @@ type Mode = "stdio" | "http";
 
 export function McpPanel({
   servers,
+  mcpTools = [],
+  sessionMcpServers = [],
+  activeSessionId = null,
+  activeSessionBackend = "native",
+  onSetSessionMcp,
   onAdd,
   onRemove,
   onRestart,
@@ -125,62 +141,126 @@ export function McpPanel({
             </p>
           )}
           <div className="flex flex-col gap-2">
-            {servers.map((server) => (
-              <div
-                key={server.name}
-                className="rounded-lg border border-neutral-800 bg-neutral-950/60 px-3 py-2"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs text-neutral-200">{server.name}</span>
-                  <span className="rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] uppercase text-neutral-400">
-                    {server.transport}
-                  </span>
-                  <span
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-medium uppercase ${STATE_STYLES[server.state]}`}
-                  >
-                    {server.state}
-                  </span>
-                  <span className="text-[10px] text-neutral-500">
-                    {server.toolCount} tool{server.toolCount === 1 ? "" : "s"}
-                  </span>
-                  <span className="ml-auto flex gap-1">
-                    {server.state === "auth_required" && (
+            {servers.map((server) => {
+              const sessionEntry = sessionMcpServers.find((item) => item.server === server.name);
+              const enabledInSession = sessionEntry !== undefined;
+              const serverTools = mcpTools.filter((tool) => tool.server === server.name);
+              const canToggleSession =
+                Boolean(activeSessionId) &&
+                activeSessionBackend === "native" &&
+                Boolean(onSetSessionMcp);
+
+              return (
+                <div
+                  key={server.name}
+                  className="rounded-lg border border-neutral-800 bg-neutral-950/60 px-3 py-2"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs text-neutral-200">{server.name}</span>
+                    <span className="rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] uppercase text-neutral-400">
+                      {server.transport}
+                    </span>
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-medium uppercase ${STATE_STYLES[server.state]}`}
+                    >
+                      {server.state}
+                    </span>
+                    <span className="text-[10px] text-neutral-500">
+                      {server.toolCount} tool{server.toolCount === 1 ? "" : "s"}
+                    </span>
+                    <span className="ml-auto flex items-center gap-1">
+                      {canToggleSession && (
+                        <label className="mr-1 flex cursor-pointer items-center gap-1 text-[11px] text-neutral-300">
+                          <input
+                            type="checkbox"
+                            checked={enabledInSession}
+                            onChange={(event) =>
+                              onSetSessionMcp?.(server.name, event.target.checked, null)
+                            }
+                          />
+                          <span>Session</span>
+                        </label>
+                      )}
+                      {server.state === "auth_required" && (
+                        <button
+                          className="rounded bg-amber-700 px-2 py-0.5 text-[11px] text-white hover:bg-amber-600"
+                          onClick={() => authorize(server.name)}
+                        >
+                          {authorizing === server.name ? "Waiting…" : "Authorize"}
+                        </button>
+                      )}
                       <button
-                        className="rounded bg-amber-700 px-2 py-0.5 text-[11px] text-white hover:bg-amber-600"
-                        onClick={() => authorize(server.name)}
+                        className="rounded px-2 py-0.5 text-[11px] text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
+                        onClick={() => onRestart(server.name)}
                       >
-                        {authorizing === server.name ? "Waiting…" : "Authorize"}
+                        restart
                       </button>
-                    )}
-                    <button
-                      className="rounded px-2 py-0.5 text-[11px] text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
-                      onClick={() => onRestart(server.name)}
-                    >
-                      restart
-                    </button>
-                    <button
-                      className="rounded px-2 py-0.5 text-[11px] text-red-400/80 hover:bg-red-900/40 hover:text-red-300"
-                      onClick={() => onRemove(server.name)}
-                    >
-                      remove
-                    </button>
-                  </span>
+                      <button
+                        className="rounded px-2 py-0.5 text-[11px] text-red-400/80 hover:bg-red-900/40 hover:text-red-300"
+                        onClick={() => onRemove(server.name)}
+                      >
+                        remove
+                      </button>
+                    </span>
+                  </div>
+                  {canToggleSession && enabledInSession && serverTools.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5 border-t border-neutral-800/80 pt-2">
+                      {serverTools.map((tool) => {
+                        const selected =
+                          sessionEntry.tools === null ||
+                          sessionEntry.tools.includes(tool.name) ||
+                          sessionEntry.tools.includes(tool.prefixedName);
+                        return (
+                          <label
+                            key={tool.prefixedName}
+                            className="flex cursor-pointer items-center gap-1 rounded bg-neutral-900 px-1.5 py-0.5 font-mono text-[10px] text-neutral-300"
+                            title={tool.description}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={selected}
+                              onChange={(event) => {
+                                const current =
+                                  sessionEntry.tools ?? serverTools.map((entry) => entry.name);
+                                const next = event.target.checked
+                                  ? [...new Set([...current, tool.name])]
+                                  : current.filter(
+                                      (name) => name !== tool.name && name !== tool.prefixedName,
+                                    );
+                                onSetSessionMcp?.(
+                                  server.name,
+                                  next.length > 0,
+                                  next.length === serverTools.length ? null : next,
+                                );
+                              }}
+                            />
+                            <span>{tool.name}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {server.error && (
+                    <p className="mt-1 truncate text-[11px] text-red-400" title={server.error}>
+                      {server.error}
+                    </p>
+                  )}
+                  {server.state === "auth_required" && server.authUrl && (
+                    <p className="mt-1 text-[11px] text-amber-300/90">
+                      Browser authorization needed.{" "}
+                      <a
+                        className="underline"
+                        href={server.authUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Open the authorization page
+                      </a>
+                    </p>
+                  )}
                 </div>
-                {server.error && (
-                  <p className="mt-1 truncate text-[11px] text-red-400" title={server.error}>
-                    {server.error}
-                  </p>
-                )}
-                {server.state === "auth_required" && server.authUrl && (
-                  <p className="mt-1 text-[11px] text-amber-300/90">
-                    Browser authorization needed.{" "}
-                    <a className="underline" href={server.authUrl} target="_blank" rel="noreferrer">
-                      Open the authorization page
-                    </a>
-                  </p>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 

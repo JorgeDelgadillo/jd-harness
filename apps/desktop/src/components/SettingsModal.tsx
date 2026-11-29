@@ -3,8 +3,10 @@ import type {
   AgentBackend,
   McpServerConfig,
   McpServerStatus,
+  McpToolInfo,
   OpenCodeStatus,
   PermissionMode,
+  SessionMcpServer,
 } from "@jd/contracts";
 import { McpPanel } from "./McpPanel";
 import { GeneralSettingsTab } from "./settings/GeneralSettingsTab";
@@ -21,6 +23,11 @@ interface Props {
   opencodeModel: string;
   opencodeStatus: OpenCodeStatus | null;
   servers: McpServerStatus[];
+  mcpTools?: McpToolInfo[];
+  sessionMcpServers?: SessionMcpServer[];
+  activeSessionId?: string | null;
+  activeSessionBackend?: AgentBackend;
+  onSetSessionMcp?: (server: string, enabled: boolean, tools?: string[] | null) => void;
   onSelectProvider: (provider: string) => void;
   onSetPermissionMode: (mode: PermissionMode) => void;
   onSelectBackend: (backend: AgentBackend) => void;
@@ -48,6 +55,11 @@ export function SettingsModal({
   opencodeModel,
   opencodeStatus,
   servers,
+  mcpTools = [],
+  sessionMcpServers = [],
+  activeSessionId = null,
+  activeSessionBackend = "native",
+  onSetSessionMcp,
   onSelectProvider,
   onSetPermissionMode,
   onSelectBackend,
@@ -147,6 +159,11 @@ export function SettingsModal({
               <McpPanel
                 embedded
                 servers={servers}
+                mcpTools={mcpTools}
+                sessionMcpServers={sessionMcpServers}
+                activeSessionId={activeSessionId}
+                activeSessionBackend={activeSessionBackend}
+                {...(onSetSessionMcp ? { onSetSessionMcp } : {})}
                 onAdd={onAddServer}
                 onRemove={onRemoveServer}
                 onRestart={onRestartServer}
