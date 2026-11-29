@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Message } from "@jd/contracts";
+import type { Message, Project, Session } from "@jd/contracts";
 import { initialState, reducer } from "./state";
 
 const active = { ...initialState, activeId: "s1" };
@@ -81,6 +81,95 @@ describe("desktop state", () => {
     );
     expect(state.streaming).toBeNull();
     expect(state.messages.map((item) => item.id)).toEqual(["m1"]);
+  });
+
+  it("keeps project selection and session activation scoped", () => {
+    const projectA: Project = {
+      id: "pa",
+      name: "A",
+      workdir: "/a",
+      createdAt: "t0",
+      updatedAt: "t0",
+    };
+    const projectB = { ...projectA, id: "pb", name: "B", workdir: "/b" };
+    const sessionA: Session = {
+      id: "sa",
+      projectId: "pa",
+      title: "A chat",
+      workdir: "/a",
+      backend: "native",
+      createdAt: "t0",
+      updatedAt: "t0",
+    };
+    const sessionB = { ...sessionA, id: "sb", projectId: "pb", workdir: "/b" };
+
+    let state = reducer(initialState, {
+      type: "projects.loaded",
+      projects: [projectA, projectB],
+      activeProjectId: projectA.id,
+    });
+    state = reducer(state, { type: "sessions.loaded", sessions: [sessionA, sessionB] });
+    state = reducer(state, { type: "project.selected", projectId: projectB.id });
+    expect(state.activeProjectId).toBe("pb");
+    expect(state.activeId).toBeNull();
+
+    state = reducer(state, {
+      type: "session.activated",
+      sessionId: "sb",
+      messages: [],
+      usage: { inputTokens: 0, outputTokens: 0, turns: 0 },
+    });
+    expect(state.activeProjectId).toBe("pb");
+    expect(state.activeId).toBe("sb");
+
+    state = reducer(state, { type: "project.deleted", projectId: "pb" });
+    expect(state.activeProjectId).toBeNull();
+    expect(state.activeId).toBeNull();
+    expect(state.sessions.map((session) => session.id)).toEqual(["sa"]);
+  });
+
+  it("clears turnActive and permission when switching or deleting projects", () => {
+    const projectA: Project = {
+      id: "pa",
+      name: "A",
+      workdir: "/a",
+      createdAt: "t0",
+      updatedAt: "t0",
+    };
+    const projectB = { ...projectA, id: "pb", name: "B", workdir: "/b" };
+    const sessionA: Session = {
+      id: "sa",
+      projectId: "pa",
+      title: "A chat",
+      workdir: "/a",
+      backend: "native",
+      createdAt: "t0",
+      updatedAt: "t0",
+    };
+    const permission = {
+      requestId: "req-1",
+      sessionId: "sa",
+      call: { callId: "c1", name: "shell", input: { command: "ls" } },
+    };
+
+    const busy = {
+      ...initialState,
+      projects: [projectA, projectB],
+      activeProjectId: "pa",
+      sessions: [sessionA],
+      activeId: "sa",
+      turnActive: true,
+      permission,
+    };
+
+    const switched = reducer(busy, { type: "project.selected", projectId: "pb" });
+    expect(switched.turnActive).toBe(false);
+    expect(switched.permission).toBeNull();
+
+    const deleted = reducer(busy, { type: "project.deleted", projectId: "pa" });
+    expect(deleted.turnActive).toBe(false);
+    expect(deleted.permission).toBeNull();
+    expect(deleted.activeId).toBeNull();
   });
 
   it("upserts tool calls by callId", () => {

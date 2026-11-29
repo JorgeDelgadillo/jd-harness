@@ -74,6 +74,38 @@ const MIGRATIONS: string[] = [
     cost_usd      REAL NOT NULL
   );
   `,
+  // v6 — explicit Project ownership; Session.workdir becomes derived.
+  `
+  CREATE TABLE projects (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL,
+    workdir    TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE sessions_v6 (
+    id                  TEXT PRIMARY KEY,
+    title               TEXT NOT NULL DEFAULT '',
+    project_id          TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    backend             TEXT NOT NULL DEFAULT 'native',
+    opencode_session_id TEXT,
+    created_at          TEXT NOT NULL,
+    updated_at          TEXT NOT NULL
+  );
+
+  INSERT INTO projects (id, name, workdir, created_at, updated_at)
+    SELECT lower(hex(randomblob(16))), workdir, workdir, MIN(created_at), MAX(updated_at)
+    FROM sessions GROUP BY workdir;
+
+  INSERT INTO sessions_v6
+    SELECT s.id, s.title, p.id, s.backend, s.opencode_session_id, s.created_at, s.updated_at
+    FROM sessions s JOIN projects p ON p.workdir = s.workdir;
+
+  DROP TABLE sessions;
+  ALTER TABLE sessions_v6 RENAME TO sessions;
+  CREATE INDEX idx_sessions_project ON sessions (project_id, updated_at);
+  `,
 ];
 
 export function openDatabase(path: string): Database.Database {
@@ -85,19 +117,26 @@ export function openDatabase(path: string): Database.Database {
 }
 
 function migrate(db: Database.Database): void {
-  db.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
-  const row = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
-    | { value: string }
-    | undefined;
-  const current = row ? Number(row.value) : 0;
+  // Table-rebuilding migrations require legacy foreign keys to be suspended
+  // for the duration of the transaction. Enforcement is always restored.
+  db.pragma("foreign_keys = OFF");
+  try {
+    db.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+    const row = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
+      | { value: string }
+      | undefined;
+    const current = row ? Number(row.value) : 0;
 
-  for (let version = current; version < MIGRATIONS.length; version++) {
-    const apply = db.transaction(() => {
-      db.exec(MIGRATIONS[version] as string);
-      db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)").run(
-        String(version + 1),
-      );
-    });
-    apply();
+    for (let version = current; version < MIGRATIONS.length; version++) {
+      const apply = db.transaction(() => {
+        db.exec(MIGRATIONS[version] as string);
+        db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)").run(
+          String(version + 1),
+        );
+      });
+      apply();
+    }
+  } finally {
+    db.pragma("foreign_keys = ON");
   }
 }

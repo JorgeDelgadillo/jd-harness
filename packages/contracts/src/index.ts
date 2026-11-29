@@ -50,9 +50,19 @@ export interface Message {
   usage: Usage | null;
 }
 
+export interface Project {
+  id: string;
+  name: string;
+  workdir: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Session {
   id: string;
+  projectId: string;
   title: string;
+  /** Derived from the owning project; never independently persisted. */
   workdir: string;
   backend: AgentBackend;
   createdAt: string;
@@ -352,7 +362,10 @@ export interface PermissionRequest {
 // ---------------------------------------------------------------------------
 
 export interface CoreRequestMap {
-  "session.create": { workdir?: string; title?: string };
+  "project.list": Record<string, never>;
+  "project.create": { name?: string; workdir: string };
+  "project.delete": { projectId: string };
+  "session.create": { projectId?: string; workdir?: string; title?: string };
   "session.list": Record<string, never>;
   "session.open": { sessionId: string };
   "session.delete": { sessionId: string };
@@ -401,6 +414,9 @@ export interface CoreRequestMap {
 export type CoreMethod = keyof CoreRequestMap & string;
 
 export interface CoreResultMap {
+  "project.list": { projects: Project[] };
+  "project.create": Project;
+  "project.delete": { ok: true };
   "session.create": Session;
   "session.list": { sessions: Session[] };
   "session.open": { messages: Message[]; usage: SessionUsage };
@@ -465,6 +481,8 @@ export interface CoreResultMap {
 export interface CoreEventMap {
   "core.ready": { version: string };
   "core.died": { exitCode: number | null };
+  "project.created": { project: Project };
+  "project.deleted": { projectId: string };
   "session.created": { session: Session };
   "session.updated": { session: Session };
   "session.history": { sessionId: string; messages: Message[] };

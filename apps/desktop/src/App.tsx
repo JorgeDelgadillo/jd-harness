@@ -6,6 +6,7 @@ import type {
   McpElicitationAction,
   McpServerConfig,
   PermissionMode,
+  Project,
   Session,
   SessionExportFormat,
   SessionSearchHit,
@@ -24,6 +25,7 @@ import { SidebarFooter } from "./components/SidebarFooter";
 import { SettingsModal, type SettingsTab } from "./components/SettingsModal";
 import { RightPanel } from "./components/RightPanel";
 import { Icon } from "./components/Icon";
+import { ProjectModal } from "./components/ProjectModal";
 
 function handleCoreEvent(
   event: CoreEvent,
@@ -32,6 +34,16 @@ function handleCoreEvent(
   onError: (message: string) => void,
 ): void {
   switch (event.event) {
+    case "project.created": {
+      const params = event.params as CoreEventMap["project.created"];
+      dispatch({ type: "project.created", project: params.project });
+      break;
+    }
+    case "project.deleted": {
+      const params = event.params as CoreEventMap["project.deleted"];
+      dispatch({ type: "project.deleted", projectId: params.projectId });
+      break;
+    }
     case "session.created": {
       const params = event.params as CoreEventMap["session.created"];
       dispatch({ type: "session.created", session: params.session });
@@ -135,6 +147,7 @@ function handleCoreEvent(
 export function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [showSettings, setShowSettings] = useState(false);
+  const [showProjectModal, setShowProjectModal] = useState(false);
   const [sidebarVisible, setSidebarVisible] = useState(
     () => typeof window === "undefined" || window.innerWidth >= 760,
   );
@@ -154,9 +167,14 @@ export function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fileRequest, setFileRequest] = useState<{ path: string; id: number } | null>(null);
   const fileRequestId = useRef(0);
+  const activationSeqRef = useRef(0);
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = state.activeId;
+  const activeProjectIdRef = useRef<string | null>(null);
+  activeProjectIdRef.current = state.activeProjectId;
   const activeSession = state.sessions.find((session) => session.id === state.activeId) ?? null;
+  const activeProject =
+    state.projects.find((project) => project.id === state.activeProjectId) ?? null;
   const activeBackend = activeSession?.backend ?? state.agentBackend;
 
   const showError = useCallback((message: string) => {
@@ -188,7 +206,9 @@ export function App() {
   }, []);
 
   const activate = useCallback(async (session: Session) => {
+    const seq = ++activationSeqRef.current;
     const result = await coreCall("session.open", { sessionId: session.id });
+    if (activationSeqRef.current !== seq) return;
     dispatch({
       type: "session.activated",
       sessionId: session.id,
@@ -216,6 +236,15 @@ export function App() {
       const { sessions } = await coreCall("session.list", {});
       if (disposed) return;
       dispatch({ type: "sessions.loaded", sessions });
+
+      const { projects } = await coreCall("project.list", {});
+      if (disposed) return;
+      const initialSession = sessions[0];
+      dispatch({
+        type: "projects.loaded",
+        projects,
+        activeProjectId: initialSession?.projectId ?? projects[0]?.id ?? null,
+      });
 
       const config = await coreCall("config.get", {});
       if (disposed) return;
@@ -284,8 +313,7 @@ export function App() {
         }
       }
 
-      const first = sessions[0];
-      if (first) void activate(first);
+      if (initialSession) void activate(initialSession);
     })();
     return () => {
       disposed = true;
@@ -294,10 +322,38 @@ export function App() {
   }, [activate, showError]);
 
   const createSession = useCallback(async () => {
-    const session = await coreCall("session.create", {});
+    const projectId = activeProjectIdRef.current;
+    if (!projectId) {
+      setShowProjectModal(true);
+      return;
+    }
+    const session = await coreCall("session.create", { projectId });
     dispatch({ type: "session.created", session });
     await activate(session);
   }, [activate]);
+
+  const selectProject = useCallback(
+    async (projectId: string) => {
+      activationSeqRef.current += 1;
+      dispatch({ type: "project.selected", projectId });
+      const first = state.sessions.find((session) => session.projectId === projectId);
+      if (first) await activate(first);
+    },
+    [activate, state.sessions],
+  );
+
+  const createProject = useCallback(async (input: { name?: string; workdir: string }) => {
+    const project = await coreCall("project.create", input);
+    activationSeqRef.current += 1;
+    dispatch({ type: "project.created", project });
+  }, []);
+
+  const deleteProject = useCallback(async (project: Project) => {
+    if (!window.confirm(`Delete ${project.name} and all of its chats?`)) return;
+    activationSeqRef.current += 1;
+    await coreCall("project.delete", { projectId: project.id });
+    dispatch({ type: "project.deleted", projectId: project.id });
+  }, []);
 
   const deleteSession = useCallback(async (session: Session) => {
     await coreCall("session.delete", { sessionId: session.id });
@@ -410,7 +466,7 @@ export function App() {
             dispatch({ type: "session.updated", session });
             setStatusMessage(`This session now uses ${backend}.`);
           } else {
-            const session = await coreCall("session.create", {});
+            const session = await coreCall("session.create", { projectId: active.projectId });
             dispatch({ type: "session.created", session });
             await activate(session);
             setStatusMessage(
@@ -593,6 +649,8 @@ export function App() {
     <div className="app-shell">
       {sidebarVisible && (
         <SessionSidebar
+          projects={state.projects}
+          activeProjectId={state.activeProjectId}
           sessions={state.sessions}
           activeId={state.activeId}
           width={sidebarWidth}
@@ -625,6 +683,9 @@ export function App() {
           onSearch={searchSessions}
           onCreate={() => void createSession()}
           onDelete={(session) => void deleteSession(session)}
+          onSelectProject={(projectId) => void selectProject(projectId)}
+          onAddProject={() => setShowProjectModal(true)}
+          onDeleteProject={(project) => void deleteProject(project)}
         />
       )}
 
@@ -639,8 +700,8 @@ export function App() {
               <Icon name="menu" />
             </button>
           )}
-          <div className="thread-breadcrumb">
-            <span>{activeSession ? workspaceName(activeSession.workdir) : "jd-harness"}</span>
+          <div className="thread-breadcrumb" title={activeProject?.workdir}>
+            <span>{activeProject?.name ?? "jd-harness"}</span>
             <h1>{activeSession?.title || "Welcome to jd-harness"}</h1>
           </div>
           <div className="thread-header-actions">
@@ -695,9 +756,17 @@ export function App() {
             <span className="brand-mark" aria-hidden="true">
               jd
             </span>
-            <h2>Start a focused work session</h2>
-            <p>Inspect files, run tools, and review changes from one workspace.</p>
-            <button onClick={() => void createSession()}>New session</button>
+            <h2>{activeProject ? "Start a focused work session" : "Add your first project"}</h2>
+            <p>
+              {activeProject
+                ? `Chats and agents will work inside ${activeProject.name}.`
+                : "Choose a workspace first so every chat has an explicit project boundary."}
+            </p>
+            <button
+              onClick={() => (activeProject ? void createSession() : setShowProjectModal(true))}
+            >
+              {activeProject ? "New chat" : "Add project"}
+            </button>
           </div>
         )}
 
@@ -774,13 +843,12 @@ export function App() {
           }
         />
       )}
+      {showProjectModal && (
+        <ProjectModal onCreate={createProject} onClose={() => setShowProjectModal(false)} />
+      )}
       {showUsage && <UsagePanel sessions={usageBreakdown} onClose={() => setShowUsage(false)} />}
     </div>
   );
-}
-
-function workspaceName(workdir: string): string {
-  return workdir.split(/[\\/]/).filter(Boolean).at(-1) ?? workdir;
 }
 
 function formatCompactTokens(usage: { inputTokens: number; outputTokens: number }): string {

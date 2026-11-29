@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { Session, SessionSearchHit } from "@jd/contracts";
+import type { Project, Session, SessionSearchHit } from "@jd/contracts";
 import { Icon } from "./Icon";
 import { ResizeHandle } from "./ResizeHandle";
 
 interface Props {
+  projects: Project[];
+  activeProjectId: string | null;
   sessions: Session[];
   activeId: string | null;
   width: number;
@@ -15,9 +17,14 @@ interface Props {
   onSearch: (query: string) => Promise<SessionSearchHit[]>;
   onCreate: () => void;
   onDelete: (session: Session) => void;
+  onSelectProject: (projectId: string) => void;
+  onAddProject: () => void;
+  onDeleteProject: (project: Project) => void;
 }
 
 export function SessionSidebar({
+  projects,
+  activeProjectId,
   sessions,
   activeId,
   width,
@@ -29,6 +36,9 @@ export function SessionSidebar({
   onSearch,
   onCreate,
   onDelete,
+  onSelectProject,
+  onAddProject,
+  onDeleteProject,
 }: Props) {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SessionSearchHit[]>([]);
@@ -62,6 +72,10 @@ export function SessionSidebar({
   }, [query, onSearch]);
 
   const searchingNow = query.trim().length > 0;
+  const activeProject = projects.find((project) => project.id === activeProjectId) ?? null;
+  const visibleSessions = activeProjectId
+    ? sessions.filter((session) => session.projectId === activeProjectId)
+    : [];
 
   return (
     <aside className="session-sidebar" aria-label="Sessions" style={{ width }}>
@@ -88,6 +102,36 @@ export function SessionSidebar({
         )}
       </div>
 
+      <div className="project-switcher">
+        <label>
+          <span>Project</span>
+          <select
+            aria-label="Active project"
+            value={activeProjectId ?? ""}
+            onChange={(event) => onSelectProject(event.target.value)}
+          >
+            {!activeProject && <option value="">Select a project</option>}
+            {projects.map((project) => (
+              <option key={project.id} value={project.id}>
+                {projectDisplayName(project)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button className="icon-button" onClick={onAddProject} aria-label="Add project">
+          <Icon name="plus" />
+        </button>
+        {activeProject && (
+          <button
+            className="icon-button project-delete"
+            onClick={() => onDeleteProject(activeProject)}
+            aria-label={`Delete ${projectDisplayName(activeProject)}`}
+          >
+            <Icon name="close" />
+          </button>
+        )}
+      </div>
+
       <div className="sidebar-tools">
         <label className="sidebar-search">
           <Icon name="search" />
@@ -98,7 +142,13 @@ export function SessionSidebar({
             placeholder="Search sessions"
           />
         </label>
-        <button className="new-session-button" onClick={onCreate} aria-label="New session">
+        <button
+          className="new-session-button"
+          onClick={onCreate}
+          aria-label="New session"
+          disabled={!activeProject}
+          title={activeProject ? "New chat in this project" : "Add a project first"}
+        >
           <Icon name="plus" />
         </button>
       </div>
@@ -124,7 +174,7 @@ export function SessionSidebar({
           </>
         ) : (
           <>
-            {sessions.map((session) => (
+            {visibleSessions.map((session) => (
               <div
                 key={session.id}
                 className={`session-row ${session.id === activeId ? "active" : ""}`}
@@ -159,10 +209,10 @@ export function SessionSidebar({
                 </button>
               </div>
             ))}
-            {sessions.length === 0 && (
+            {visibleSessions.length === 0 && (
               <div className="sidebar-empty">
-                <p>No sessions yet.</p>
-                <button onClick={onCreate}>Create your first session</button>
+                <p>{activeProject ? "No chats in this project." : "Add a project to start."}</p>
+                {activeProject && <button onClick={onCreate}>Create your first chat</button>}
               </div>
             )}
           </>
@@ -171,6 +221,10 @@ export function SessionSidebar({
       {footer && <div className="sidebar-footer">{footer}</div>}
     </aside>
   );
+}
+
+function projectDisplayName(project: Project): string {
+  return project.name === project.workdir ? workspaceName(project.workdir) : project.name;
 }
 
 function workspaceName(workdir: string): string {

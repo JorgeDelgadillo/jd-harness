@@ -3,6 +3,7 @@ import type {
   ContentBlock,
   Message,
   PermissionRule,
+  Project,
   Session,
   SessionUsage,
   Usage,
@@ -12,8 +13,17 @@ import type {
 import Database from "better-sqlite3";
 import { openDatabase } from "./db";
 
+interface ProjectRow {
+  id: string;
+  name: string;
+  workdir: string;
+  created_at: string;
+  updated_at: string;
+}
+
 interface SessionRow {
   id: string;
+  project_id: string;
   title: string;
   workdir: string;
   backend: string;
@@ -54,26 +64,85 @@ export class Storage {
     this.db.close();
   }
 
+  // ---- Projects ----
+
+  createProject(input: { id: string; name: string; workdir: string; now: string }): Project {
+    const existing = this.getProjectByWorkdir(input.workdir);
+    if (existing) return existing;
+    this.db
+      .prepare(
+        "INSERT INTO projects (id, name, workdir, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+      )
+      .run(input.id, input.name || input.workdir, input.workdir, input.now, input.now);
+    return this.getProject(input.id) as Project;
+  }
+
+  listProjects(): Project[] {
+    const rows = this.db
+      .prepare("SELECT * FROM projects ORDER BY updated_at DESC, name ASC")
+      .all() as ProjectRow[];
+    return rows.map(toProject);
+  }
+
+  getProject(id: string): Project | null {
+    const row = this.db.prepare("SELECT * FROM projects WHERE id = ?").get(id) as
+      | ProjectRow
+      | undefined;
+    return row ? toProject(row) : null;
+  }
+
+  getProjectByWorkdir(workdir: string): Project | null {
+    const row = this.db.prepare("SELECT * FROM projects WHERE workdir = ?").get(workdir) as
+      | ProjectRow
+      | undefined;
+    return row ? toProject(row) : null;
+  }
+
+  deleteProject(id: string): void {
+    this.db.prepare("DELETE FROM projects WHERE id = ?").run(id);
+  }
+
   // ---- Sessions ----
 
   createSession(input: {
     id: string;
-    workdir: string;
+    projectId?: string;
+    workdir?: string;
     title?: string;
     backend?: AgentBackend;
     now: string;
   }): Session {
     const now = input.now;
     const backend = input.backend ?? "native";
-    this.db
-      .prepare(
-        "INSERT INTO sessions (id, title, workdir, backend, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-      )
-      .run(input.id, input.title ?? "", input.workdir, backend, now, now);
+    const tx = this.db.transaction(() => {
+      let project = input.projectId ? this.getProject(input.projectId) : null;
+      if (input.projectId && !project) throw new Error(`Unknown project: ${input.projectId}`);
+      if (!project) {
+        if (!input.workdir) throw new Error("A projectId or workdir is required");
+        project = this.createProject({
+          id: `project-${input.id}`,
+          name: input.workdir,
+          workdir: input.workdir,
+          now,
+        });
+      }
+      if (input.workdir && project.workdir !== input.workdir) {
+        throw new Error("Session workdir does not match the owning project");
+      }
+      this.db
+        .prepare(
+          "INSERT INTO sessions (id, title, project_id, backend, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .run(input.id, input.title ?? "", project.id, backend, now, now);
+      this.db.prepare("UPDATE projects SET updated_at = ? WHERE id = ?").run(now, project.id);
+      return project;
+    });
+    const project = tx();
     return {
       id: input.id,
+      projectId: project.id,
       title: input.title ?? "",
-      workdir: input.workdir,
+      workdir: project.workdir,
       backend,
       createdAt: now,
       updatedAt: now,
@@ -82,15 +151,19 @@ export class Storage {
 
   listSessions(): Session[] {
     const rows = this.db
-      .prepare("SELECT * FROM sessions ORDER BY updated_at DESC")
+      .prepare(
+        "SELECT s.id, s.title, s.project_id, p.workdir, s.backend, s.created_at, s.updated_at FROM sessions s JOIN projects p ON p.id = s.project_id ORDER BY s.updated_at DESC",
+      )
       .all() as SessionRow[];
     return rows.map(toSession);
   }
 
   getSession(id: string): Session | null {
-    const row = this.db.prepare("SELECT * FROM sessions WHERE id = ?").get(id) as
-      | SessionRow
-      | undefined;
+    const row = this.db
+      .prepare(
+        "SELECT s.id, s.title, s.project_id, p.workdir, s.backend, s.created_at, s.updated_at FROM sessions s JOIN projects p ON p.id = s.project_id WHERE s.id = ?",
+      )
+      .get(id) as SessionRow | undefined;
     return row ? toSession(row) : null;
   }
 
@@ -149,6 +222,11 @@ export class Storage {
 
   private touch(id: string, now: string): void {
     this.db.prepare("UPDATE sessions SET updated_at = ? WHERE id = ?").run(now, id);
+    this.db
+      .prepare(
+        "UPDATE projects SET updated_at = ? WHERE id = (SELECT project_id FROM sessions WHERE id = ?)",
+      )
+      .run(now, id);
   }
 
   // ---- Messages ----
@@ -397,9 +475,20 @@ function escapeLike(value: string): string {
   return value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
 }
 
+function toProject(row: ProjectRow): Project {
+  return {
+    id: row.id,
+    name: row.name,
+    workdir: row.workdir,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
 function toSession(row: SessionRow): Session {
   return {
     id: row.id,
+    projectId: row.project_id,
     title: row.title,
     workdir: row.workdir,
     backend: row.backend === "opencode" ? "opencode" : "native",

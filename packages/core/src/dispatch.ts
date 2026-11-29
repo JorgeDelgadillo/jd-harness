@@ -10,6 +10,12 @@ export async function dispatchCommand(
 ): Promise<unknown> {
   const p = (params ?? {}) as Record<string, unknown>;
   switch (method) {
+    case "project.list":
+      return engine.listProjects();
+    case "project.create":
+      return engine.createProject(p as CoreRequestMap["project.create"]);
+    case "project.delete":
+      return engine.deleteProject(p as CoreRequestMap["project.delete"]);
     case "session.create":
       return engine.createSession(p as CoreRequestMap["session.create"]);
     case "session.list":
