@@ -1,6 +1,6 @@
 {
   "name": "@jd/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "jd-harness core engine: agent loop, permissions, native tools, and the stdio protocol.",
   "main": "dist/main.js",
