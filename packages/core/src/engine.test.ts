@@ -445,10 +445,29 @@ describe("engine golden paths", () => {
     expect(session.workdir).toBe(project.workdir);
     expect(engine.listProjects().projects.map((candidate) => candidate.id)).toContain(project.id);
     expect(() => engine.createSession({ projectId: "missing" })).toThrow(/unknown project/i);
+    expect(() => engine.createSession({ projectId: "" })).toThrow(/unknown project/i);
 
     engine.deleteProject({ projectId: project.id });
     expect(storage.getSession(session.id)).toBeNull();
     expect(engine.listProjects().projects).toEqual([]);
+  });
+
+  it("aborts active turns when deleting a project", async () => {
+    const { engine, events, storage } = setup([
+      [textDelta("working"), sleepEvent(5_000), messageDone(1, 1)],
+    ]);
+    const project = engine.createProject({ name: "Active", workdir: freshWorkdir() });
+    const session = engine.createSession({ projectId: project.id });
+
+    engine.sendMessage({ sessionId: session.id, content: "run" });
+    await waitFor(events, (e) => e.event === "message.delta", "delta");
+
+    engine.deleteProject({ projectId: project.id });
+    await waitFor(events, (e) => e.event === "turn.aborted", "turn.aborted");
+
+    expect(storage.getProject(project.id)).toBeNull();
+    expect(storage.getSession(session.id)).toBeNull();
+    expect(events.filter((e) => e.event === "log" && e.params["level"] === "error")).toEqual([]);
   });
 
   it("rejects files instead of project directories", () => {

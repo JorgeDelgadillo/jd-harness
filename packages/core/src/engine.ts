@@ -200,17 +200,23 @@ export class Engine {
   deleteProject(params: { projectId: string }): { ok: true } {
     const project = this.deps.storage.getProject(params.projectId);
     if (!project) throw new EngineError("unknown_project", `Unknown project: ${params.projectId}`);
+    for (const session of this.deps.storage.listSessions()) {
+      if (session.projectId === project.id) {
+        this.abortTurn({ sessionId: session.id });
+      }
+    }
     this.deps.storage.deleteProject(project.id);
     this.emit("project.deleted", { projectId: project.id });
     return { ok: true };
   }
 
   createSession(params: { projectId?: string; workdir?: string; title?: string }): Session {
-    const project = params.projectId
-      ? this.deps.storage.getProject(params.projectId)
-      : this.ensureProject(
-          canonicalProjectWorkdir(params.workdir ?? this.deps.defaultWorkdir ?? process.cwd()),
-        );
+    const project =
+      params.projectId !== undefined
+        ? this.deps.storage.getProject(params.projectId)
+        : this.ensureProject(
+            canonicalProjectWorkdir(params.workdir ?? this.deps.defaultWorkdir ?? process.cwd()),
+          );
     if (!project) {
       throw new EngineError("unknown_project", `Unknown project: ${params.projectId}`);
     }
