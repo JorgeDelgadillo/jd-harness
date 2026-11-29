@@ -51,16 +51,20 @@ export function Composer({
   const [text, setText] = useState("");
   const [exportOpen, setExportOpen] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
-  const [updatingSkill, setUpdatingSkill] = useState<string | null>(null);
+  const [updatingSkills, setUpdatingSkills] = useState<ReadonlySet<string>>(() => new Set());
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const toggleSkill = async (skillId: string, active: boolean) => {
-    if (!onToggleSkill || updatingSkill === skillId) return;
-    setUpdatingSkill(skillId);
+    if (!onToggleSkill || updatingSkills.has(skillId)) return;
+    setUpdatingSkills((current) => new Set(current).add(skillId));
     try {
       await onToggleSkill(skillId, active);
     } finally {
-      setUpdatingSkill((current) => (current === skillId ? null : current));
+      setUpdatingSkills((current) => {
+        const next = new Set(current);
+        next.delete(skillId);
+        return next;
+      });
     }
   };
 
@@ -179,7 +183,7 @@ export function Composer({
               {skillsOpen && (
                 <>
                   <div className="menu-scrim" onClick={() => setSkillsOpen(false)} />
-                  <div className="export-menu" role="menu" aria-label="Workspace skills">
+                  <div className="export-menu" role="group" aria-label="Workspace skills">
                     {skills.map((skill) => {
                       const active = activeSkillIds.includes(skill.id);
                       return (
@@ -191,7 +195,7 @@ export function Composer({
                           <input
                             type="checkbox"
                             checked={active}
-                            disabled={updatingSkill === skill.id}
+                            disabled={updatingSkills.has(skill.id)}
                             onChange={(event) => void toggleSkill(skill.id, event.target.checked)}
                           />
                           <span>{skill.name}</span>

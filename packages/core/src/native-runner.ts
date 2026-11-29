@@ -12,6 +12,7 @@ import {
   buildContextReport,
   buildProviderMessages,
   buildSystemPrompt,
+  estimateTokens,
   formatContextReport,
   historyTokenCount,
   splitForCompaction,
@@ -162,9 +163,6 @@ export class NativeRunner implements TurnRunner {
       }
     }
 
-    const history = storage.listMessages(sessionId);
-    const { messages, taskStateMessageCount } = await this.buildContext(session, history, apiKey);
-
     const availableSkills = discoverSkills(session.workdir);
     const skillCatalogPrompt = formatSkillCatalogPrompt(availableSkills);
     const activeSkillBlocks: string[] = [];
@@ -180,6 +178,23 @@ export class NativeRunner implements TurnRunner {
       activeSkillBlocks.length > 0
         ? `${systemWithoutActiveSkills}\n\n${activeSkillBlocks.join("\n\n")}`
         : systemWithoutActiveSkills;
+
+    const activeSkillTokens = activeSkillBlocks.reduce(
+      (sum, block) => sum + estimateTokens(block),
+      0,
+    );
+    const historyBudget = Math.max(
+      Math.floor(config.maxContextTokens * 0.25),
+      config.maxContextTokens - activeSkillTokens,
+    );
+
+    const history = storage.listMessages(sessionId);
+    const { messages, taskStateMessageCount } = await this.buildContext(
+      session,
+      history,
+      apiKey,
+      historyBudget,
+    );
 
     const request: ProviderRequest = {
       system,
@@ -293,12 +308,12 @@ export class NativeRunner implements TurnRunner {
     session: Session,
     history: Message[],
     apiKey: string,
+    maxContextTokens: number,
   ): Promise<{ messages: ProviderMessage[]; taskStateMessageCount: number }> {
-    const config = this.ctx.getConfig();
-    const plan = splitForCompaction(history, config.maxContextTokens);
+    const plan = splitForCompaction(history, maxContextTokens);
     if (!plan.needed) {
       return {
-        messages: buildProviderMessages(history, config.maxContextTokens),
+        messages: buildProviderMessages(history, maxContextTokens),
         taskStateMessageCount: 0,
       };
     }
@@ -330,7 +345,7 @@ export class NativeRunner implements TurnRunner {
         message: `Context compaction failed; falling back to trimming: ${errorMessage(err)}`,
       });
       return {
-        messages: buildProviderMessages(history, config.maxContextTokens),
+        messages: buildProviderMessages(history, maxContextTokens),
         taskStateMessageCount: 0,
       };
     }

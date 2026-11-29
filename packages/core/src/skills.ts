@@ -1,10 +1,20 @@
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import path from "node:path";
 import type { SkillInfo } from "@jd/contracts";
 
 const SKILLS_REL_DIR = path.join(".agents", "skills");
 const MAX_NAME_CHARS = 80;
 const MAX_DESCRIPTION_CHARS = 200;
+const MAX_FRONTMATTER_BYTES = 4096;
 const SKILL_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 
 export interface LoadedSkill extends SkillInfo {
@@ -53,19 +63,66 @@ function clampSingleLine(value: string, maxChars: number): string {
   return single.length <= maxChars ? single : `${single.slice(0, maxChars - 1)}…`;
 }
 
+function resolveSkillPaths(
+  rootReal: string,
+  skillId: string,
+): { skillDirReal: string; skillFileReal: string } | null {
+  if (!SKILL_ID_RE.test(skillId)) return null;
+  const skillDir = path.join(rootReal, SKILLS_REL_DIR, skillId);
+  const skillFile = path.join(skillDir, "SKILL.md");
+  if (!existsSync(skillFile)) return null;
+  try {
+    const skillDirReal = realpathSync(skillDir);
+    const skillFileReal = realpathSync(skillFile);
+    if (
+      !isInsideRoot(rootReal, skillDirReal) ||
+      !isInsideRoot(rootReal, skillFileReal) ||
+      !statSync(skillFileReal).isFile()
+    ) {
+      return null;
+    }
+    return { skillDirReal, skillFileReal };
+  } catch {
+    return null;
+  }
+}
+
+/** Read only the bounded prefix needed to extract YAML frontmatter metadata. */
+function readBoundedPrefix(filePath: string, maxBytes: number): string | null {
+  let fd: number | null = null;
+  try {
+    fd = openSync(filePath, "r");
+    const buffer = Buffer.alloc(maxBytes);
+    const bytesRead = readSync(fd, buffer, 0, maxBytes, 0);
+    return buffer.subarray(0, bytesRead).toString("utf8");
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) {
+      try {
+        closeSync(fd);
+      } catch {
+        // ignore close errors
+      }
+    }
+  }
+}
+
 function collectSupportingFiles(rootReal: string, skillDirReal: string, skillId: string): string[] {
   const results: string[] = [];
   for (const subdir of ["references", "scripts"]) {
     const dirPath = path.join(skillDirReal, subdir);
     if (!existsSync(dirPath)) continue;
     let dirReal: string;
+    let entries: string[];
     try {
       dirReal = realpathSync(dirPath);
       if (!isInsideRoot(rootReal, dirReal) || !statSync(dirReal).isDirectory()) continue;
+      entries = readdirSync(dirReal).sort();
     } catch {
       continue;
     }
-    for (const entry of readdirSync(dirReal).sort()) {
+    for (const entry of entries) {
       const fullPath = path.join(dirReal, entry);
       try {
         const entryReal = realpathSync(fullPath);
@@ -81,7 +138,8 @@ function collectSupportingFiles(rootReal: string, skillDirReal: string, skillId:
 
 /**
  * Discover available workspace skills under `<workdir>/.agents/skills/<id>/SKILL.md`.
- * Returns short metadata only; skill bodies and supporting files are never preloaded.
+ * Reads only bounded frontmatter metadata; skill bodies and supporting files
+ * are never read or enumerated during discovery.
  */
 export function discoverSkills(workdir: string): SkillInfo[] {
   let rootReal: string;
@@ -93,26 +151,29 @@ export function discoverSkills(workdir: string): SkillInfo[] {
   const skillsDir = path.join(rootReal, SKILLS_REL_DIR);
   if (!existsSync(skillsDir)) return [];
 
-  let skillsDirReal: string;
+  let entries: string[];
   try {
-    skillsDirReal = realpathSync(skillsDir);
+    const skillsDirReal = realpathSync(skillsDir);
     if (!isInsideRoot(rootReal, skillsDirReal) || !statSync(skillsDirReal).isDirectory()) {
       return [];
     }
+    entries = readdirSync(skillsDirReal).sort();
   } catch {
     return [];
   }
 
   const found: SkillInfo[] = [];
-  for (const id of readdirSync(skillsDirReal).sort()) {
-    if (!SKILL_ID_RE.test(id)) continue;
-    const loaded = loadSkillDocument(rootReal, id);
-    if (!loaded) continue;
+  for (const id of entries) {
+    const resolved = resolveSkillPaths(rootReal, id);
+    if (!resolved) continue;
+    const prefix = readBoundedPrefix(resolved.skillFileReal, MAX_FRONTMATTER_BYTES);
+    if (prefix === null) continue;
+    const { meta } = parseFrontmatter(prefix);
     found.push({
-      id: loaded.id,
-      name: loaded.name,
-      description: loaded.description,
-      path: loaded.path,
+      id,
+      name: clampSingleLine(meta["name"] ?? id, MAX_NAME_CHARS),
+      description: clampSingleLine(meta["description"] ?? "", MAX_DESCRIPTION_CHARS),
+      path: `.agents/skills/${id}/SKILL.md`,
     });
   }
   return found;
@@ -123,7 +184,6 @@ export function discoverSkills(workdir: string): SkillInfo[] {
  * Returns null if missing, malformed, or escaping `workdir` via symlinks.
  */
 export function loadSkillDocument(workdir: string, skillId: string): LoadedSkill | null {
-  if (!SKILL_ID_RE.test(skillId)) return null;
   let rootReal: string;
   try {
     rootReal = realpathSync(workdir);
@@ -131,29 +191,12 @@ export function loadSkillDocument(workdir: string, skillId: string): LoadedSkill
     return null;
   }
 
-  const skillDir = path.join(rootReal, SKILLS_REL_DIR, skillId);
-  const skillFile = path.join(skillDir, "SKILL.md");
-  if (!existsSync(skillFile)) return null;
-
-  let skillDirReal: string;
-  let skillFileReal: string;
-  try {
-    skillDirReal = realpathSync(skillDir);
-    skillFileReal = realpathSync(skillFile);
-    if (
-      !isInsideRoot(rootReal, skillDirReal) ||
-      !isInsideRoot(rootReal, skillFileReal) ||
-      !statSync(skillFileReal).isFile()
-    ) {
-      return null;
-    }
-  } catch {
-    return null;
-  }
+  const resolved = resolveSkillPaths(rootReal, skillId);
+  if (!resolved) return null;
 
   let raw: string;
   try {
-    raw = readFileSync(skillFileReal, "utf8");
+    raw = readFileSync(resolved.skillFileReal, "utf8");
   } catch {
     return null;
   }
@@ -168,7 +211,7 @@ export function loadSkillDocument(workdir: string, skillId: string): LoadedSkill
     description,
     path: `.agents/skills/${skillId}/SKILL.md`,
     body,
-    supportingFiles: collectSupportingFiles(rootReal, skillDirReal, skillId),
+    supportingFiles: collectSupportingFiles(rootReal, resolved.skillDirReal, skillId),
   };
 }
 
