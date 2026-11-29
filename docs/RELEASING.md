@@ -39,7 +39,7 @@ Every workspace `package.json`, `apps/desktop/src-tauri/tauri.conf.json`, `apps/
 | Platform                      | Runner           | Installer artifacts             |
 | ----------------------------- | ---------------- | ------------------------------- |
 | Linux x86_64                  | `ubuntu-22.04`   | `.deb`, `.AppImage`             |
-| macOS Apple Silicon (`arm64`) | `macos-14`       | `.dmg` (`aarch64-apple-darwin`) |
+| macOS Apple Silicon (`arm64`) | `macos-15`       | `.dmg` (`aarch64-apple-darwin`) |
 | macOS Intel (`x86_64`)        | `macos-15-intel` | `.dmg` (`x86_64-apple-darwin`)  |
 
 Every tagged release also attaches `SHA256SUMS.txt` covering all installer artifacts.

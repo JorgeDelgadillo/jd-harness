@@ -3,7 +3,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?$/;
+const SEMVER_RE =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
 
 const WORKSPACE_PACKAGES = [
   "package.json",
@@ -45,64 +46,75 @@ function resolveTargetVersion(input, current) {
   return normalized;
 }
 
-function updateJsonVersion(relPath, nextVersion) {
+function replaceVersionField(relPath, pattern, replacement) {
   const fullPath = path.join(root, relPath);
   const raw = readFileSync(fullPath, "utf8");
-  const updated = raw.replace(/"version":\s*"[^"]+"/, `"version": "${nextVersion}"`);
-  if (updated === raw) {
+  if (!pattern.test(raw)) {
     throw new Error(`Could not find version field in ${relPath}`);
   }
-  writeFileSync(fullPath, updated, "utf8");
+  const updated = raw.replace(pattern, replacement);
+  if (updated !== raw) {
+    writeFileSync(fullPath, updated, "utf8");
+    return true;
+  }
+  return false;
 }
 
 function main() {
   const rootPkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
   const nextVersion = resolveTargetVersion(process.argv[2], rootPkg.version);
 
-  if (nextVersion === rootPkg.version) {
-    console.log(`Repository is already at version ${nextVersion}`);
-    return;
-  }
-
+  let changed = false;
   for (const pkgPath of WORKSPACE_PACKAGES) {
-    updateJsonVersion(pkgPath, nextVersion);
+    if (replaceVersionField(pkgPath, /"version":\s*"[^"]+"/, `"version": "${nextVersion}"`)) {
+      changed = true;
+    }
   }
-  updateJsonVersion("apps/desktop/src-tauri/tauri.conf.json", nextVersion);
-
-  const cargoPath = path.join(root, "apps/desktop/src-tauri/Cargo.toml");
-  const cargoRaw = readFileSync(cargoPath, "utf8");
-  const cargoUpdated = cargoRaw.replace(/^version\s*=\s*"[^"]+"/m, `version = "${nextVersion}"`);
-  if (cargoUpdated === cargoRaw) {
-    throw new Error("Could not find version field in apps/desktop/src-tauri/Cargo.toml");
+  if (
+    replaceVersionField(
+      "apps/desktop/src-tauri/tauri.conf.json",
+      /"version":\s*"[^"]+"/,
+      `"version": "${nextVersion}"`,
+    )
+  ) {
+    changed = true;
   }
-  writeFileSync(cargoPath, cargoUpdated, "utf8");
-
-  const contractsPath = path.join(root, "packages/contracts/src/index.ts");
-  const contractsRaw = readFileSync(contractsPath, "utf8");
-  const contractsUpdated = contractsRaw.replace(
-    /CORE_VERSION\s*=\s*"[^"]+"/,
-    `CORE_VERSION = "${nextVersion}"`,
-  );
-  if (contractsUpdated === contractsRaw) {
-    throw new Error("Could not find CORE_VERSION in packages/contracts/src/index.ts");
+  if (
+    replaceVersionField(
+      "apps/desktop/src-tauri/Cargo.toml",
+      /^version\s*=\s*"[^"]+"/m,
+      `version = "${nextVersion}"`,
+    )
+  ) {
+    changed = true;
   }
-  writeFileSync(contractsPath, contractsUpdated, "utf8");
+  if (
+    replaceVersionField(
+      "packages/contracts/src/index.ts",
+      /CORE_VERSION\s*=\s*"[^"]+"/,
+      `CORE_VERSION = "${nextVersion}"`,
+    )
+  ) {
+    changed = true;
+  }
 
   // Keep Cargo.lock in sync with Cargo.toml when cargo is available.
-  try {
-    execFileSync(
-      "cargo",
-      [
-        "metadata",
-        "--manifest-path",
-        path.join(root, "apps/desktop/src-tauri/Cargo.toml"),
-        "--format-version",
-        "1",
-      ],
-      { stdio: "ignore" },
-    );
-  } catch {
-    console.warn("[bump-version] cargo not available; update Cargo.lock before committing");
+  if (changed) {
+    try {
+      execFileSync(
+        "cargo",
+        [
+          "metadata",
+          "--manifest-path",
+          path.join(root, "apps/desktop/src-tauri/Cargo.toml"),
+          "--format-version",
+          "1",
+        ],
+        { stdio: "ignore" },
+      );
+    } catch {
+      console.warn("[bump-version] cargo not available; update Cargo.lock before committing");
+    }
   }
 
   execFileSync(process.execPath, [path.join(root, "scripts/check-versions.mjs")], {

@@ -3,8 +3,10 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+const SEMVER_RE =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
 const CONVENTIONAL_RE = /^([a-z]+)(?:\(([^)]+)\))?(!)?:\s*(.+)$/;
+const BREAKING_FOOTER_RE = /^BREAKING[ -]CHANGE:\s*(.+)$/m;
 const SECTION_ORDER = [
   { key: "feat", title: "Features" },
   { key: "fix", title: "Fixes" },
@@ -21,7 +23,7 @@ function git(args) {
 }
 
 function findPreviousTag(currentTag) {
-  const raw = git(["tag", "--list", "v*", "--sort=-v:refname"]);
+  const raw = git(["tag", "--merged", "HEAD", "--list", "v*", "--sort=-v:refname"]);
   if (!raw) return null;
   const tags = raw.split("\n").filter(Boolean);
   return tags.find((tag) => tag !== currentTag) ?? null;
@@ -29,14 +31,15 @@ function findPreviousTag(currentTag) {
 
 function collectCommits(fromTag) {
   const range = fromTag ? `${fromTag}..HEAD` : "HEAD";
-  const raw = git(["log", range, "--no-merges", "--format=%h%x1f%s"]);
+  const raw = git(["log", range, "--no-merges", "--format=%h%x1f%s%x1f%b%x1e"]);
   if (!raw) return [];
   return raw
-    .split("\n")
+    .split("\x1e")
+    .map((record) => record.trim())
     .filter(Boolean)
-    .map((line) => {
-      const [hash, subject] = line.split("\x1f");
-      return { hash: hash ?? "", subject: subject ?? "" };
+    .map((record) => {
+      const [hash, subject, body] = record.split("\x1f");
+      return { hash: hash ?? "", subject: subject ?? "", body: (body ?? "").trim() };
     })
     .filter((entry) => !entry.subject.startsWith("chore(release):"));
 }
@@ -47,14 +50,25 @@ function buildSection(version, date, commits) {
 
   for (const commit of commits) {
     const match = CONVENTIONAL_RE.exec(commit.subject);
+    const footerMatch = BREAKING_FOOTER_RE.exec(commit.body);
+
     if (!match) {
-      groups.get("other").push(`- ${commit.subject} (\`${commit.hash}\`)`);
+      const line = `- ${commit.subject} (\`${commit.hash}\`)`;
+      groups.get("other").push(line);
+      if (footerMatch) {
+        breaking.push(`- ${footerMatch[1].trim()} (\`${commit.hash}\`)`);
+      }
       continue;
     }
+
     const [, type, scope, bang, description] = match;
     const prefix = scope ? `**${scope}:** ` : "";
     const line = `- ${prefix}${description} (\`${commit.hash}\`)`;
-    if (bang) breaking.push(line);
+    if (footerMatch) {
+      breaking.push(`- ${prefix}${footerMatch[1].trim()} (\`${commit.hash}\`)`);
+    } else if (bang) {
+      breaking.push(line);
+    }
     const bucket = groups.has(type) ? type : "other";
     groups.get(bucket).push(line);
   }
