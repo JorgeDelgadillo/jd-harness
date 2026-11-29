@@ -1,6 +1,6 @@
 {
   "name": "@jd/opencode",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "OpenCode backend host for jd-harness: local server lifecycle, models, sessions, prompts, events.",
   "main": "dist/index.js",

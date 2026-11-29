@@ -1,6 +1,6 @@
 [package]
 name = "jd-harness"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "jd-harness desktop shell (Tauri 2)"
 license-file = "../../../LICENSE"
