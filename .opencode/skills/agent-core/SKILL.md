@@ -43,6 +43,12 @@ Invariants:
   executes a tool without the gate — do not add one, not even
   "temporarily".
 
+## Project ownership
+
+Every session belongs to a Project through `projectId`; the session workdir is derived from that project rather than independently persisted. The desktop GUI must pass an explicit `projectId` for every new session, including backend switches and branches. `workdir` remains accepted for headless compatibility and is canonicalized to an existing absolute directory before creating or reusing a Project.
+
+Use `project.list`, `project.create`, and `project.delete` for project management. Unknown projects or invalid directories must fail without falling back to the core launch directory. The `JD_WORKDIR ?? process.cwd()` fallback is only for headless callers. Schema migrations preserve session ownership and restore foreign-key enforcement after table rebuilds.
+
 ## Context management
 
 - Track token usage per turn; compact history when it approaches the

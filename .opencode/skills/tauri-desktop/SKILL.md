@@ -17,6 +17,10 @@ apps/desktop/
 └── src-tauri/      # Rust shell: windowing, sidecar mgmt, keychain bridge
 ```
 
+## Project and session state
+
+Keep `activeProjectId` separate from `activeId`. The active project filters the sidebar chats; activating a chat also selects its owning project. Switching or creating a project clears the previous chat view before opening the selected project's chat or empty state. All GUI session creation paths pass `projectId`; never rely on the sidecar's launch directory.
+
 ## The sidecar contract
 
 - The Rust shell **starts and can restart** the Node core process; it
