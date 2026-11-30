@@ -289,6 +289,9 @@ export class OpenCodeRunner implements TurnRunner {
     const pending = this.permissions.get(params.requestId);
     if (!pending) return false;
     this.permissions.delete(params.requestId);
+    if (params.decision === "deny") {
+      this.recordMetric(pending.sessionId, "permission_denials");
+    }
     const decision = params.decision === "deny" ? "reject" : params.remember ? "always" : "once";
     const host = this.ctx.getHost();
     if (host) {
@@ -419,6 +422,7 @@ export class OpenCodeRunner implements TurnRunner {
           openCodeSessionId: state.openCodeSessionId,
           openCodeRequestId: event.requestId,
         });
+        this.recordMetric(state.sessionId, "permission_prompts");
         this.ctx.emit("permission.requested", {
           request: {
             requestId,
@@ -488,6 +492,20 @@ export class OpenCodeRunner implements TurnRunner {
       detail: call.detail,
     };
     this.ctx.emit("toolcall.updated", { call: info });
+  }
+
+  private recordMetric(
+    sessionId: string,
+    field: "permission_prompts" | "permission_denials",
+  ): void {
+    try {
+      this.ctx.storage.incrementSessionMetric(sessionId, field, this.ctx.getConfig().now());
+    } catch (err) {
+      this.ctx.emit("log", {
+        level: "warn",
+        message: `Failed to record session metric "${field}": ${errorMessage(err)}`,
+      });
+    }
   }
 
   private turnForSession(sessionId: string): OpenCodeTurnState | undefined {

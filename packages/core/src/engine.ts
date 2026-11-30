@@ -305,11 +305,12 @@ export class Engine {
   abortTurn(params: { sessionId: string }): { ok: true } {
     const turn = this.active.get(params.sessionId);
     if (!turn) return { ok: true };
-    if (!turn.abort.signal.aborted) {
-      this.deps.storage.incrementSessionMetric(params.sessionId, "aborts", this.deps.config.now());
-    }
+    const wasAborted = turn.abort.signal.aborted;
     turn.abort.abort();
     turn.runner.abortSession(params.sessionId);
+    if (!wasAborted) {
+      this.recordAbortMetric(params.sessionId);
+    }
     return { ok: true };
   }
 
@@ -843,12 +844,24 @@ export class Engine {
   abortBtwTurn(params: { threadId: string }): { ok: true } {
     const turn = this.activeBtw.get(params.threadId);
     if (!turn) return { ok: true };
-    if (!turn.abort.signal.aborted) {
-      this.deps.storage.incrementSessionMetric(turn.sessionId, "aborts", this.deps.config.now());
-    }
+    const wasAborted = turn.abort.signal.aborted;
     turn.abort.abort();
     this.nativeRunner.abortBtwThread(params.threadId);
+    if (!wasAborted) {
+      this.recordAbortMetric(turn.sessionId);
+    }
     return { ok: true };
+  }
+
+  private recordAbortMetric(sessionId: string): void {
+    try {
+      this.deps.storage.incrementSessionMetric(sessionId, "aborts", this.deps.config.now());
+    } catch (err) {
+      this.emit("log", {
+        level: "warn",
+        message: `Failed to record abort metric: ${errorMessage(err)}`,
+      });
+    }
   }
 
   async clearBtwThread(params: { threadId: string }): Promise<{ ok: true }> {

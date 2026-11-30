@@ -292,11 +292,7 @@ export class NativeRunner implements TurnRunner {
     if (!pending) return false;
     this.pendingPermissions.delete(params.requestId);
     if (params.decision === "deny") {
-      this.ctx.storage.incrementSessionMetric(
-        pending.sessionId,
-        "permission_denials",
-        this.ctx.getConfig().now(),
-      );
+      this.recordMetric(pending.sessionId, "permission_denials");
     }
     pending.resolve({ effect: params.decision, remember: params.remember });
     this.ctx.emit("permission.resolved", {
@@ -304,6 +300,20 @@ export class NativeRunner implements TurnRunner {
       decision: params.decision,
     });
     return true;
+  }
+
+  private recordMetric(
+    sessionId: string,
+    field: "compactions" | "retries" | "permission_prompts" | "permission_denials" | "aborts",
+  ): void {
+    try {
+      this.ctx.storage.incrementSessionMetric(sessionId, field, this.ctx.getConfig().now());
+    } catch (err) {
+      this.ctx.emit("log", {
+        level: "warn",
+        message: `Failed to record session metric "${field}": ${errorMessage(err)}`,
+      });
+    }
   }
 
   private async runModelStep(
@@ -420,7 +430,6 @@ export class NativeRunner implements TurnRunner {
           break;
         }
         if (attempt < MAX_PROVIDER_RETRIES && !emitted && isRetryableProviderError(err)) {
-          storage.incrementSessionMetric(sessionId, "retries", config.now());
           const delayMs = PROVIDER_RETRY_BASE_MS * 2 ** attempt;
           emit("log", {
             level: "warn",
@@ -431,6 +440,7 @@ export class NativeRunner implements TurnRunner {
             aborted = true;
             break;
           }
+          this.recordMetric(sessionId, "retries");
           continue;
         }
         throw err;
@@ -546,7 +556,7 @@ export class NativeRunner implements TurnRunner {
       const last = batch[batch.length - 1] as Message;
       const now = config.now();
       storage.setSummary(session.id, last.id, running, now);
-      storage.incrementSessionMetric(session.id, "compactions", now);
+      this.recordMetric(session.id, "compactions");
       batch = [];
       batchTokens = 0;
     };
@@ -883,7 +893,6 @@ export class NativeRunner implements TurnRunner {
           break;
         }
         if (attempt < MAX_PROVIDER_RETRIES && !emitted && isRetryableProviderError(err)) {
-          storage.incrementSessionMetric(sessionId, "retries", config.now());
           const delayMs = PROVIDER_RETRY_BASE_MS * 2 ** attempt;
           emit("log", {
             level: "warn",
@@ -894,6 +903,7 @@ export class NativeRunner implements TurnRunner {
             aborted = true;
             break;
           }
+          this.recordMetric(sessionId, "retries");
           continue;
         }
         throw err;
@@ -1093,11 +1103,7 @@ export class NativeRunner implements TurnRunner {
       call: { callId: call.callId, name: call.name, input: call.input },
     };
     return new Promise<PermissionDecision>((resolve) => {
-      this.ctx.storage.incrementSessionMetric(
-        sessionId,
-        "permission_prompts",
-        this.ctx.getConfig().now(),
-      );
+      this.recordMetric(sessionId, "permission_prompts");
       const wrapped = (decision: PermissionDecision) => {
         this.pendingPermissions.delete(requestId);
         resolve(decision);
