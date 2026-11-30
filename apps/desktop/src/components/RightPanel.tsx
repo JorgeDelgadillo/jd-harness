@@ -85,13 +85,14 @@ export function RightPanel({
         </button>
       </div>
       <div className="workspace-panel-body">
-        {tab === "btw" && showBtw ? (
-          btwContent
-        ) : tab === "changes" ? (
-          <ChangesView sessionId={sessionId} />
-        ) : (
-          <FilesView sessionId={sessionId} workdir={workdir} openRequest={fileRequest} />
+        {showBtw && (
+          <div style={{ display: tab === "btw" ? "contents" : "none" }}>{btwContent}</div>
         )}
+        {tab === "changes" ? (
+          <ChangesView sessionId={sessionId} />
+        ) : tab === "files" ? (
+          <FilesView sessionId={sessionId} workdir={workdir} openRequest={fileRequest} />
+        ) : null}
       </div>
     </aside>
   );

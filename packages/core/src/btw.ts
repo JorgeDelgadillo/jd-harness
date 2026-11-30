@@ -23,7 +23,6 @@ export const READ_ONLY_BTW_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 const MAX_MAIN_SNAPSHOT_CHARS = 6_000;
-const MAX_HANDOFF_INJECT_CHARS = 24_000;
 
 export type ParsedBtwCommand =
   | { kind: "open_or_send"; mode: BtwMode; prompt: string }
@@ -156,7 +155,8 @@ export function buildBtwSystemPrompt(input: {
 }
 
 /**
- * Render a BTW transcript into plain text for summarization or exact injection.
+ * Render a BTW transcript into plain text for summarization or exact injection,
+ * preserving text, tool calls, and tool results.
  */
 export function formatBtwTranscript(messages: BtwMessage[]): string {
   const lines: string[] = [];
@@ -165,6 +165,11 @@ export function formatBtwTranscript(messages: BtwMessage[]): string {
     for (const block of msg.content) {
       if (block.type === "text" && block.text.trim().length > 0) {
         parts.push(block.text.trim());
+      } else if (block.type === "tool_call") {
+        parts.push(`[Tool call ${block.name} (${block.callId})]: ${JSON.stringify(block.input)}`);
+      } else if (block.type === "tool_result") {
+        const status = block.isError ? " ERROR" : "";
+        parts.push(`[Tool result (${block.callId})${status}]: ${block.content}`);
       }
     }
     if (parts.length === 0) continue;
@@ -175,7 +180,7 @@ export function formatBtwTranscript(messages: BtwMessage[]): string {
 
 export function formatBtwInjectHandoff(thread: BtwThread, messages: BtwMessage[]): string {
   const label = thread.title.trim() || `BTW (${thread.mode})`;
-  const body = truncate(formatBtwTranscript(messages), MAX_HANDOFF_INJECT_CHARS);
+  const body = formatBtwTranscript(messages);
   return `[BTW Full Discussion — ${label}]\n\n${body}`;
 }
 

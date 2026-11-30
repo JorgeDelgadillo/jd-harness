@@ -623,7 +623,7 @@ export interface CoreResultMap {
   "session.artifact.read": ArtifactSlice;
   "btw.list": { threads: BtwThread[] };
   "btw.create": BtwThread;
-  "btw.open": { thread: BtwThread; messages: BtwMessage[] };
+  "btw.open": { thread: BtwThread; messages: BtwMessage[]; turnActive: boolean };
   "btw.send": { ok: true };
   "btw.abort": { ok: true };
   "btw.clear": { ok: true };

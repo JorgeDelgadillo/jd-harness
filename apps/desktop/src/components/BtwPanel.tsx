@@ -11,7 +11,7 @@ interface Props {
   turnActive: boolean;
   onCreate: (mode: BtwMode) => Promise<void> | void;
   onSelect: (threadId: string) => Promise<void> | void;
-  onSend: (content: string) => Promise<void> | void;
+  onSend: (content: string) => Promise<boolean> | boolean | Promise<void> | void;
   onAbort: () => Promise<void> | void;
   onClear: () => Promise<void> | void;
   onDismiss: () => Promise<void> | void;
@@ -50,10 +50,13 @@ export function BtwPanel({
   const activeThread = threads.find((t) => t.id === activeThreadId) ?? null;
 
   const submit = async () => {
-    const text = draft.trim();
+    const submitted = draft;
+    const text = submitted.trim();
     if (!text || turnActive) return;
-    setDraft("");
-    await onSend(text);
+    const result = await onSend(text);
+    if (result !== false) {
+      setDraft((current) => (current === submitted ? "" : current));
+    }
   };
 
   const handleSubmit = (event: FormEvent) => {

@@ -48,6 +48,7 @@ interface PermissionDecision {
 interface PendingPermission {
   sessionId: string;
   threadId?: string;
+  request: PermissionRequest;
   resolve: (decision: PermissionDecision) => void;
 }
 
@@ -135,11 +136,13 @@ export class NativeRunner implements TurnRunner {
   }
 
   abortSession(sessionId: string): void {
-    // Pending permission prompts resolve as "deny" so nothing hangs.
+    // Pending main-turn permission prompts resolve as "deny" so nothing hangs;
+    // BTW permission prompts are managed separately by abortBtwThread.
     for (const [requestId, pending] of this.pendingPermissions) {
-      if (pending.sessionId !== sessionId) continue;
+      if (pending.sessionId !== sessionId || pending.threadId !== undefined) continue;
       this.pendingPermissions.delete(requestId);
       pending.resolve({ effect: "deny", remember: false });
+      this.ctx.emit("permission.resolved", { requestId, decision: "deny" });
     }
   }
 
@@ -148,6 +151,15 @@ export class NativeRunner implements TurnRunner {
       if (pending.threadId !== threadId) continue;
       this.pendingPermissions.delete(requestId);
       pending.resolve({ effect: "deny", remember: false });
+      this.ctx.emit("permission.resolved", { requestId, decision: "deny" });
+    }
+  }
+
+  /** Re-emit any still-pending permission prompts when a session is reopened. */
+  replayPendingPermissions(sessionId: string): void {
+    for (const pending of this.pendingPermissions.values()) {
+      if (pending.sessionId !== sessionId) continue;
+      this.ctx.emit("permission.requested", { request: pending.request });
     }
   }
 
@@ -623,7 +635,15 @@ export class NativeRunner implements TurnRunner {
     const results: ToolResultBlock[] = [];
 
     for (const call of calls) {
-      if (abort.signal.aborted) break;
+      if (abort.signal.aborted) {
+        results.push({
+          type: "tool_result",
+          callId: call.callId,
+          content: "Tool call aborted by user.",
+          isError: true,
+        });
+        continue;
+      }
 
       const info: ToolCallInfo = {
         callId: call.callId,
@@ -920,7 +940,15 @@ export class NativeRunner implements TurnRunner {
     const results: ToolResultBlock[] = [];
 
     for (const call of calls) {
-      if (abort.signal.aborted) break;
+      if (abort.signal.aborted) {
+        results.push({
+          type: "tool_result",
+          callId: call.callId,
+          content: "Tool call aborted by user.",
+          isError: true,
+        });
+        continue;
+      }
 
       const info: ToolCallInfo = {
         callId: call.callId,
@@ -1029,7 +1057,7 @@ export class NativeRunner implements TurnRunner {
       emitCall();
     }
 
-    if (results.length > 0) {
+    if (results.length > 0 && storage.getBtwThread(threadId)) {
       const message: BtwMessage = {
         id: newId(),
         threadId,
@@ -1061,6 +1089,7 @@ export class NativeRunner implements TurnRunner {
       this.pendingPermissions.set(requestId, {
         sessionId,
         ...(threadId !== undefined ? { threadId } : {}),
+        request,
         resolve: wrapped,
       });
       this.ctx.emit("permission.requested", { request });

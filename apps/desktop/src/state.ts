@@ -169,10 +169,17 @@ export type Action =
       threads: BtwThread[];
       activeThreadId: string | null;
       messages: BtwMessage[];
+      turnActive: boolean;
     }
   | { type: "btw.created"; thread: BtwThread }
   | { type: "btw.updated"; thread: BtwThread }
-  | { type: "btw.activated"; threadId: string; messages: BtwMessage[] }
+  | {
+      type: "btw.activated";
+      sessionId: string;
+      threadId: string;
+      messages: BtwMessage[];
+      turnActive: boolean;
+    }
   | { type: "btw.deleted"; sessionId: string; threadId: string }
   | { type: "btw.cleared"; sessionId: string; threadId: string }
   | { type: "btw.turn.started"; sessionId: string; threadId: string }
@@ -515,18 +522,18 @@ export function reducer(state: AppState, action: Action): AppState {
           action.messages.map((m) => ({ sessionId: action.sessionId, content: m.content })),
         ),
         btwStreaming: null,
-        btwTurnActive: false,
+        btwTurnActive: action.turnActive,
       };
 
     case "btw.created": {
       if (action.thread.sessionId !== state.activeId) return state;
-      const exists = state.btwThreads.some((t) => t.id === action.thread.id);
+      if (state.btwThreads.some((t) => t.id === action.thread.id)) return state;
       return {
         ...state,
-        btwThreads: exists ? state.btwThreads : [action.thread, ...state.btwThreads],
+        btwThreads: [action.thread, ...state.btwThreads],
         activeBtwThreadId: action.thread.id,
-        btwMessages: exists ? state.btwMessages : [],
-        btwCalls: exists ? state.btwCalls : [],
+        btwMessages: [],
+        btwCalls: [],
         btwStreaming: null,
         btwTurnActive: false,
       };
@@ -540,18 +547,19 @@ export function reducer(state: AppState, action: Action): AppState {
       };
 
     case "btw.activated":
+      if (action.sessionId !== state.activeId) return state;
       return {
         ...state,
         activeBtwThreadId: action.threadId,
         btwMessages: action.messages,
         btwCalls: rebuildCallsFromBlocks(
           action.messages.map((m) => ({
-            sessionId: state.activeId ?? "",
+            sessionId: action.sessionId,
             content: m.content,
           })),
         ),
         btwStreaming: null,
-        btwTurnActive: false,
+        btwTurnActive: action.turnActive,
       };
 
     case "btw.deleted": {

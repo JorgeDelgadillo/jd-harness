@@ -246,6 +246,7 @@ export function App() {
   const [btwRequest, setBtwRequest] = useState<{ id: number } | null>(null);
   const btwRequestId = useRef(0);
   const activationSeqRef = useRef(0);
+  const btwSelectionSeqRef = useRef(0);
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = state.activeId;
   const activeBtwThreadIdRef = useRef<string | null>(null);
@@ -315,6 +316,7 @@ export function App() {
 
   const activate = useCallback(async (session: Session) => {
     const seq = ++activationSeqRef.current;
+    btwSelectionSeqRef.current += 1;
     const [result, sessionMcp, sessionSkills, btwList] = await Promise.all([
       coreCall("session.open", { sessionId: session.id }),
       coreCall("session.mcp.get", { sessionId: session.id }).catch(() => ({ servers: [] })),
@@ -326,10 +328,6 @@ export function App() {
         ? coreCall("btw.list", { sessionId: session.id }).catch(() => ({ threads: [] }))
         : Promise.resolve({ threads: [] }),
     ]);
-    const latestThread = btwList.threads[0] ?? null;
-    const latestBtw = latestThread
-      ? await coreCall("btw.open", { threadId: latestThread.id }).catch(() => null)
-      : null;
     if (activationSeqRef.current !== seq) return;
     dispatch({
       type: "session.activated",
@@ -349,12 +347,18 @@ export function App() {
       activeSkillIds: sessionSkills.activeSkillIds,
     });
     if (session.backend === "native") {
+      const latestThread = btwList.threads[0] ?? null;
+      const latestBtw = latestThread
+        ? await coreCall("btw.open", { threadId: latestThread.id }).catch(() => null)
+        : null;
+      if (activationSeqRef.current !== seq) return;
       dispatch({
         type: "btw.loaded",
         sessionId: session.id,
         threads: btwList.threads,
         activeThreadId: latestBtw ? latestBtw.thread.id : null,
         messages: latestBtw ? latestBtw.messages : [],
+        turnActive: latestBtw ? latestBtw.turnActive : false,
       });
     }
   }, []);
@@ -524,9 +528,20 @@ export function App() {
 
   const selectBtw = useCallback(
     async (threadId: string) => {
+      const sessionId = activeIdRef.current;
+      if (!sessionId) return;
+      const seq = ++btwSelectionSeqRef.current;
       try {
         const opened = await coreCall("btw.open", { threadId });
-        dispatch({ type: "btw.activated", threadId: opened.thread.id, messages: opened.messages });
+        if (activeIdRef.current !== sessionId || btwSelectionSeqRef.current !== seq) return;
+        if (opened.thread.sessionId !== sessionId) return;
+        dispatch({
+          type: "btw.activated",
+          sessionId,
+          threadId: opened.thread.id,
+          messages: opened.messages,
+          turnActive: opened.turnActive,
+        });
       } catch (err) {
         console.error("[core] failed to open BTW thread:", err);
         showError(err instanceof Error ? err.message : String(err));
@@ -596,10 +611,10 @@ export function App() {
   );
 
   const sendBtw = useCallback(
-    async (content: string) => {
-      if (await runBtwCommand(content)) return;
+    async (content: string): Promise<boolean> => {
+      if (await runBtwCommand(content)) return true;
       const sessionId = activeIdRef.current;
-      if (!sessionId) return;
+      if (!sessionId) return false;
       let threadId = activeBtwThreadIdRef.current;
       if (!threadId) {
         try {
@@ -608,16 +623,18 @@ export function App() {
           threadId = created.id;
         } catch (err) {
           showError(err instanceof Error ? err.message : String(err));
-          return;
+          return false;
         }
       }
       dispatch({ type: "btw.turn.started", sessionId, threadId });
       try {
         await coreCall("btw.send", { threadId, content });
+        return true;
       } catch (err) {
         dispatch({ type: "btw.turn.ended", sessionId, threadId });
         console.error("[core] BTW send failed:", err);
         showError(err instanceof Error ? err.message : String(err));
+        return false;
       }
     },
     [runBtwCommand, showError],
@@ -640,14 +657,24 @@ export function App() {
   }, [showError]);
 
   const dismissBtw = useCallback(async () => {
+    const sessionId = activeIdRef.current;
     const threadId = activeBtwThreadIdRef.current;
-    if (!threadId) return;
+    if (!sessionId || !threadId) return;
+    const seq = ++btwSelectionSeqRef.current;
     const nextThread = btwThreadsRef.current.find((t) => t.id !== threadId) ?? null;
     try {
       await coreCall("btw.delete", { threadId });
       if (nextThread) {
         const opened = await coreCall("btw.open", { threadId: nextThread.id });
-        dispatch({ type: "btw.activated", threadId: opened.thread.id, messages: opened.messages });
+        if (activeIdRef.current !== sessionId || btwSelectionSeqRef.current !== seq) return;
+        if (opened.thread.sessionId !== sessionId) return;
+        dispatch({
+          type: "btw.activated",
+          sessionId,
+          threadId: opened.thread.id,
+          messages: opened.messages,
+          turnActive: opened.turnActive,
+        });
       }
     } catch (err) {
       showError(err instanceof Error ? err.message : String(err));

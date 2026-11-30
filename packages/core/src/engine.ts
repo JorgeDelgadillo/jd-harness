@@ -135,6 +135,7 @@ interface ActiveTurn {
 interface ActiveBtwTurn {
   sessionId: string;
   abort: AbortController;
+  done: Promise<void>;
 }
 
 /**
@@ -273,6 +274,7 @@ export class Engine {
       sessionId: session.id,
       messages: result.messages,
     });
+    this.nativeRunner.replayPendingPermissions(session.id);
     return result;
   }
 
@@ -801,11 +803,17 @@ export class Engine {
     return thread;
   }
 
-  openBtwThread(params: { threadId: string }): { thread: BtwThread; messages: BtwMessage[] } {
+  openBtwThread(params: { threadId: string }): {
+    thread: BtwThread;
+    messages: BtwMessage[];
+    turnActive: boolean;
+  } {
     const thread = this.requireBtwThread(params.threadId);
+    this.nativeRunner.replayPendingPermissions(thread.sessionId);
     return {
       thread,
       messages: this.deps.storage.listBtwMessages(thread.id),
+      turnActive: this.activeBtw.has(thread.id),
     };
   }
 
@@ -819,8 +827,9 @@ export class Engine {
       );
     }
     const abort = new AbortController();
-    this.activeBtw.set(thread.id, { sessionId: session.id, abort });
-    void this.nativeRunner.runBtwTurn(session, thread, params.content, abort);
+    const done = this.nativeRunner.runBtwTurn(session, thread, params.content, abort);
+    this.activeBtw.set(thread.id, { sessionId: session.id, abort, done });
+    void done;
     return { ok: true };
   }
 
@@ -832,17 +841,25 @@ export class Engine {
     return { ok: true };
   }
 
-  clearBtwThread(params: { threadId: string }): { ok: true } {
+  async clearBtwThread(params: { threadId: string }): Promise<{ ok: true }> {
     const thread = this.requireBtwThread(params.threadId);
-    this.abortBtwTurn({ threadId: thread.id });
+    const running = this.activeBtw.get(thread.id);
+    if (running) {
+      this.abortBtwTurn({ threadId: thread.id });
+      await running.done;
+    }
     this.deps.storage.clearBtwMessages(thread.id, this.deps.config.now());
     this.emit("btw.cleared", { sessionId: thread.sessionId, threadId: thread.id });
     return { ok: true };
   }
 
-  deleteBtwThread(params: { threadId: string }): { ok: true } {
+  async deleteBtwThread(params: { threadId: string }): Promise<{ ok: true }> {
     const thread = this.requireBtwThread(params.threadId);
-    this.abortBtwTurn({ threadId: thread.id });
+    const running = this.activeBtw.get(thread.id);
+    if (running) {
+      this.abortBtwTurn({ threadId: thread.id });
+      await running.done;
+    }
     this.deps.storage.deleteBtwThread(thread.id);
     this.emit("btw.deleted", { sessionId: thread.sessionId, threadId: thread.id });
     return { ok: true };

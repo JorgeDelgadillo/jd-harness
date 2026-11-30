@@ -72,6 +72,14 @@ function makeEngine(options: {
   return { engine, provider, events, storage };
 }
 
+function at<T>(items: T[], index: number, label: string): T {
+  const item = items[index];
+  if (item === undefined) {
+    throw new Error(`Expected ${label} at index ${index}, but array length is ${items.length}`);
+  }
+  return item;
+}
+
 async function waitForEventCount(events: CoreEvent[], name: string, count: number) {
   const deadline = Date.now() + 5_000;
   while (events.filter((event) => event.event === name).length < count) {
@@ -141,7 +149,7 @@ describe("Phase 5 — BTW side conversations", () => {
     engine.sendMessage({ sessionId: session.id, content: "Main question 2" });
     await waitForEventCount(events, "turn.completed", 2);
 
-    const mainReq2 = provider.requests[3]!;
+    const mainReq2 = at(provider.requests, 3, "main provider request 2");
     const serializedMainReq2 = JSON.stringify(mainReq2);
     expect(serializedMainReq2).not.toContain("BTW_EXPLORATION_SECRET_456");
     expect(serializedMainReq2).not.toContain("BTW_FILE_CONTENT_123");
@@ -179,7 +187,7 @@ describe("Phase 5 — BTW side conversations", () => {
     engine.sendBtwMessage({ threadId: tangent.id, content: "Quick unrelated question" });
     await waitForEventCount(events, "btw.turn.completed", 1);
 
-    const tangentReq = provider.requests[1]!;
+    const tangentReq = at(provider.requests, 1, "tangent provider request");
     const serialized = JSON.stringify(tangentReq);
     expect(serialized).not.toContain("MAIN_USER_CANARY_DELTA");
     expect(serialized).not.toContain("MAIN_ASSISTANT_CANARY_ALPHA");
@@ -219,7 +227,7 @@ describe("Phase 5 — BTW side conversations", () => {
     await waitForEventCount(events, "btw.turn.completed", 1);
 
     // Schema boundary: mutating tools and MCP tools are NOT disclosed
-    const askToolNames = provider.requests[0]!.tools.map((t) => t.name);
+    const askToolNames = at(provider.requests, 0, "ask provider request").tools.map((t) => t.name);
     expect(askToolNames).toContain("read_file");
     expect(askToolNames).toContain("grep");
     expect(askToolNames).toContain("glob");
@@ -329,22 +337,71 @@ describe("Phase 5 — BTW side conversations", () => {
 
     const { threads } = second.engine.listBtwThreads({ sessionId: session.id });
     expect(threads).toHaveLength(1);
-    expect(threads[0]!.id).toBe(thread.id);
-    expect(threads[0]!.title).toBe("BTW persisted prompt");
+    const restored = at(threads, 0, "restored BTW thread");
+    expect(restored.id).toBe(thread.id);
+    expect(restored.title).toBe("BTW persisted prompt");
 
     const btwOpened = second.engine.openBtwThread({ threadId: thread.id });
+    expect(btwOpened.turnActive).toBe(false);
     expect(btwOpened.messages).toHaveLength(2);
     expect(JSON.stringify(btwOpened.messages)).toContain("BTW persisted reply.");
 
     // Clear and delete keep main session intact
-    second.engine.clearBtwThread({ threadId: thread.id });
+    await second.engine.clearBtwThread({ threadId: thread.id });
     expect(second.engine.openBtwThread({ threadId: thread.id }).messages).toHaveLength(0);
     expect(second.engine.openSession({ sessionId: session.id }).messages).toHaveLength(2);
 
-    second.engine.deleteBtwThread({ threadId: thread.id });
+    await second.engine.deleteBtwThread({ threadId: thread.id });
     expect(second.engine.listBtwThreads({ sessionId: session.id }).threads).toHaveLength(0);
     expect(second.engine.openSession({ sessionId: session.id }).messages).toHaveLength(2);
     second.storage.close();
+  });
+
+  it("emits permission.resolved on abort, waits for cleanup on clear, and preserves tool results in handoff", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "jd-btw-lifecycle-"));
+    writeFileSync(path.join(dir, "sample.txt"), "INSPECTED_PAYLOAD_XYZ", "utf8");
+    const { engine, events, storage } = makeEngine({
+      dbPath: ":memory:",
+      workdir: dir,
+      permissionMode: "ask",
+      script: [
+        // Turn 1: requests bash (triggers permission prompt) + read_file
+        [
+          toolCall("c-perm-1", "bash", { command: "echo hi" }),
+          toolCall("c-perm-2", "read_file", { path: "sample.txt" }),
+          messageDone(10, 4),
+        ],
+        // Turn 2 (after clear): read_file (auto-allowed) -> text
+        [toolCall("c-read-2", "read_file", { path: "sample.txt" }), messageDone(10, 4)],
+        [textDelta("Checked sample.txt."), messageDone(10, 4)],
+      ],
+    });
+
+    const session = engine.createSession({ workdir: dir });
+    const thread = engine.createBtwThread({ sessionId: session.id, mode: "aside" });
+    engine.sendBtwMessage({ threadId: thread.id, content: "Run bash" });
+    await waitForEventCount(events, "permission.requested", 1);
+
+    // While paused on permission, openBtwThread reports turnActive: true and replays permission
+    const reopened = engine.openBtwThread({ threadId: thread.id });
+    expect(reopened.turnActive).toBe(true);
+    expect(events.filter((e) => e.event === "permission.requested").length).toBeGreaterThanOrEqual(
+      2,
+    );
+
+    // Clearing while awaiting permission aborts, emits permission.resolved, waits, and leaves thread empty
+    await engine.clearBtwThread({ threadId: thread.id });
+    expect(events.some((e) => e.event === "permission.resolved")).toBe(true);
+    expect(engine.openBtwThread({ threadId: thread.id }).messages).toHaveLength(0);
+
+    // Next turn succeeds and inject handoff includes tool call & tool result content
+    engine.sendBtwMessage({ threadId: thread.id, content: "Read sample.txt" });
+    await waitForEventCount(events, "btw.turn.completed", 1);
+    const injected = await engine.handoffBtwThread({ threadId: thread.id, mode: "inject" });
+    const injectedText = JSON.stringify(injected.message.content);
+    expect(injectedText).toContain("read_file");
+    expect(injectedText).toContain("INSPECTED_PAYLOAD_XYZ");
+    storage.close();
   });
 
   it("rejects BTW creation on non-native sessions", () => {
