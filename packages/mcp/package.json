@@ -1,6 +1,6 @@
 {
   "name": "@jd/mcp",
-  "version": "0.2.0",
+  "version": "0.6.0",
   "private": true,
   "description": "MCP host for jd-harness: stdio clients, prefixed tool bridging, lifecycle status.",
   "main": "dist/index.js",

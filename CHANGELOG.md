@@ -3,6 +3,20 @@
 All notable changes to jd-harness are documented here.
 Generated from Conventional Commits.
 
+## v0.6.0 (2026-11-30)
+
+### Features
+
+- **hardening:** per-session operational metrics and critical E2E flows (Phase 6) (#9) (`ccef7d4`)
+- **btw:** isolated Native BTW side conversations and explicit handoff (Phase 5) (#8) (`3cc9f60`)
+- **core:** structured task state and selective artifact retrieval (Phase 4) (#7) (`f50af68`)
+- **skills:** lazy workspace skill registry and per-session activation (Phase 3) (#6) (`d03c1bc`)
+- **mcp:** selective per-session MCP server and tool exposure (Phase 2) (#5) (`e02f0a1`)
+
+### Other Changes
+
+- **skills:** move repository skills to agent-agnostic .agents/skills (`95503a2`)
+
 ## v0.2.0 (2026-11-29)
 
 ### Features

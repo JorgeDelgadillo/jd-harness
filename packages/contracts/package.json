@@ -1,6 +1,6 @@
 {
   "name": "@jd/contracts",
-  "version": "0.2.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Shared domain and protocol types for the jd-harness UI and core.",
   "main": "dist/index.js",
