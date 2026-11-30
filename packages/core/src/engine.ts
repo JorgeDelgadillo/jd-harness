@@ -582,8 +582,34 @@ export class Engine {
       title: `${source.title || "Session"} (branch)`,
       now,
     });
+    const artifactIdMap = new Map<string, string>();
+    for (const ref of this.deps.storage.listArtifacts(source.id)) {
+      const full = this.deps.storage.getArtifactContent(source.id, ref.id);
+      if (!full) continue;
+      const copiedId = newId();
+      this.deps.storage.saveArtifact({
+        id: copiedId,
+        sessionId: session.id,
+        toolName: full.ref.toolName,
+        content: full.content,
+        preview: full.ref.preview,
+        createdAt: full.ref.createdAt,
+      });
+      artifactIdMap.set(ref.id, copiedId);
+    }
     for (const message of messages.slice(0, index + 1)) {
-      this.deps.storage.appendMessage({ ...message, id: newId(), sessionId: session.id });
+      const content =
+        artifactIdMap.size === 0
+          ? message.content
+          : message.content.map((block) => {
+              if (block.type !== "tool_result") return block;
+              let rewritten = block.content;
+              for (const [oldId, copiedId] of artifactIdMap) {
+                rewritten = rewritten.replaceAll(`artifact id=${oldId}`, `artifact id=${copiedId}`);
+              }
+              return rewritten === block.content ? block : { ...block, content: rewritten };
+            });
+      this.deps.storage.appendMessage({ ...message, id: newId(), sessionId: session.id, content });
     }
     for (const entry of this.deps.storage.getSessionMcpServers(source.id)) {
       this.deps.storage.setSessionMcpServer(session.id, entry.server, true, entry.tools);
@@ -800,8 +826,11 @@ export class Engine {
    */
   private toolsForSession(sessionId: string): Map<string, Tool> {
     const merged = new Map(this.deps.tools);
-    if (!merged.has("read_artifact") && this.deps.storage.listArtifacts(sessionId).length > 0) {
-      merged.set("read_artifact", createReadArtifactTool(sessionId, this.deps.storage));
+    if (!merged.has("read_artifact") && this.deps.storage.hasArtifacts(sessionId)) {
+      merged.set(
+        "read_artifact",
+        createReadArtifactTool(sessionId, this.deps.storage, this.deps.config.toolResultCap),
+      );
     }
     const mcp = this.deps.mcp;
     if (!mcp) return merged;

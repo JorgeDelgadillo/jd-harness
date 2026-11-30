@@ -554,15 +554,22 @@ export class NativeRunner implements TurnRunner {
         info.result = truncate(result.content, config.toolCardCap);
         let modelContent = truncate(result.content, config.toolResultCap);
         if (result.content.length > config.toolResultCap && call.name !== "read_artifact") {
-          const ref = storage.saveArtifact({
-            id: newId(),
-            sessionId,
-            toolName: call.name,
-            content: result.content,
-            preview: modelContent,
-            createdAt: config.now(),
-          });
-          modelContent = formatArtifactReference(ref, modelContent);
+          try {
+            const ref = storage.saveArtifact({
+              id: newId(),
+              sessionId,
+              toolName: call.name,
+              content: result.content,
+              preview: modelContent,
+              createdAt: config.now(),
+            });
+            modelContent = formatArtifactReference(ref, modelContent);
+          } catch (artifactErr) {
+            emit("log", {
+              level: "warn",
+              message: `Failed to persist tool output artifact for ${call.name}: ${errorMessage(artifactErr)}`,
+            });
+          }
         }
         results.push({
           type: "tool_result",

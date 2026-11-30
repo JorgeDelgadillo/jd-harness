@@ -119,7 +119,17 @@ export function sliceArtifact(
  * slices or query matches from persisted large tool outputs without
  * reinserting the entire artifact into context.
  */
-export function createReadArtifactTool(sessionId: string, storage: Storage): Tool {
+export function createReadArtifactTool(
+  sessionId: string,
+  storage: Storage,
+  maxResultChars?: number,
+): Tool {
+  const effectiveMaxSlice =
+    maxResultChars !== undefined
+      ? Math.max(1, Math.min(MAX_ARTIFACT_SLICE_CHARS, maxResultChars - 160))
+      : MAX_ARTIFACT_SLICE_CHARS;
+  const effectiveDefaultSlice = Math.min(DEFAULT_ARTIFACT_SLICE_CHARS, effectiveMaxSlice);
+
   return {
     name: "read_artifact",
     description:
@@ -134,7 +144,7 @@ export function createReadArtifactTool(sessionId: string, storage: Storage): Too
         },
         limit: {
           type: "integer",
-          description: `Maximum characters to return (default ${DEFAULT_ARTIFACT_SLICE_CHARS}, max ${MAX_ARTIFACT_SLICE_CHARS}).`,
+          description: `Maximum characters to return (default ${effectiveDefaultSlice}, max ${effectiveMaxSlice}).`,
         },
         query: {
           type: "string",
@@ -154,9 +164,12 @@ export function createReadArtifactTool(sessionId: string, storage: Storage): Too
       if (!found) {
         return { content: `No artifact with id "${artifactId}" in this session`, isError: true };
       }
+      const requestedLimit =
+        typeof input["limit"] === "number" ? input["limit"] : effectiveDefaultSlice;
+      const boundedLimit = Math.max(1, Math.min(effectiveMaxSlice, Math.floor(requestedLimit)));
       const slice = sliceArtifact(found.ref, found.content, {
         ...(typeof input["offset"] === "number" ? { offset: input["offset"] } : {}),
-        ...(typeof input["limit"] === "number" ? { limit: input["limit"] } : {}),
+        limit: boundedLimit,
         ...(typeof input["query"] === "string" ? { query: input["query"] } : {}),
       });
       const header = `[artifact id=${slice.id} tool=${slice.toolName} offset=${slice.offset} returned=${slice.content.length}/${slice.totalChars} chars has_more=${slice.hasMore}]`;

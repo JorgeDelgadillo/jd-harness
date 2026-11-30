@@ -440,6 +440,13 @@ export class Storage {
     };
   }
 
+  hasArtifacts(sessionId: string): boolean {
+    const row = this.db
+      .prepare("SELECT 1 FROM session_artifacts WHERE session_id = ? LIMIT 1")
+      .get(sessionId);
+    return row !== undefined;
+  }
+
   listArtifacts(sessionId: string): ArtifactRef[] {
     const rows = this.db
       .prepare(
