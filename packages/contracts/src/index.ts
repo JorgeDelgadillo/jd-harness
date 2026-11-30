@@ -75,6 +75,22 @@ export interface SessionUsage {
   turns: number;
 }
 
+/** Per-session operational measurements for daily-driver evaluation (Phase 6). */
+export interface SessionMetrics {
+  sessionId: string;
+  turns: number;
+  inputTokens: number;
+  outputTokens: number;
+  compactions: number;
+  retries: number;
+  permissionPrompts: number;
+  permissionDenials: number;
+  aborts: number;
+  /** Total manual user interventions (permission prompts + turn aborts). */
+  manualInterventions: number;
+  updatedAt: string | null;
+}
+
 export interface ContextCategoryMetrics {
   tokens: number;
   chars: number;
@@ -549,6 +565,7 @@ export interface CoreRequestMap {
   "btw.clear": { threadId: string };
   "btw.delete": { threadId: string };
   "btw.handoff": { threadId: string; mode: BtwHandoffMode };
+  "session.metrics.get": { sessionId: string };
 }
 
 export type CoreMethod = keyof CoreRequestMap & string;
@@ -629,6 +646,7 @@ export interface CoreResultMap {
   "btw.clear": { ok: true };
   "btw.delete": { ok: true };
   "btw.handoff": { message: Message };
+  "session.metrics.get": { metrics: SessionMetrics };
 }
 
 // ---------------------------------------------------------------------------

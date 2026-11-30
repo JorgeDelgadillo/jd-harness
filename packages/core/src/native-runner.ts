@@ -291,6 +291,13 @@ export class NativeRunner implements TurnRunner {
     const pending = this.pendingPermissions.get(params.requestId);
     if (!pending) return false;
     this.pendingPermissions.delete(params.requestId);
+    if (params.decision === "deny") {
+      this.ctx.storage.incrementSessionMetric(
+        pending.sessionId,
+        "permission_denials",
+        this.ctx.getConfig().now(),
+      );
+    }
     pending.resolve({ effect: params.decision, remember: params.remember });
     this.ctx.emit("permission.resolved", {
       requestId: params.requestId,
@@ -413,6 +420,7 @@ export class NativeRunner implements TurnRunner {
           break;
         }
         if (attempt < MAX_PROVIDER_RETRIES && !emitted && isRetryableProviderError(err)) {
+          storage.incrementSessionMetric(sessionId, "retries", config.now());
           const delayMs = PROVIDER_RETRY_BASE_MS * 2 ** attempt;
           emit("log", {
             level: "warn",
@@ -536,7 +544,9 @@ export class NativeRunner implements TurnRunner {
       if (batch.length === 0) return;
       running = await this.summarizeBatch(session, running, batch, apiKey);
       const last = batch[batch.length - 1] as Message;
-      storage.setSummary(session.id, last.id, running, config.now());
+      const now = config.now();
+      storage.setSummary(session.id, last.id, running, now);
+      storage.incrementSessionMetric(session.id, "compactions", now);
       batch = [];
       batchTokens = 0;
     };
@@ -873,6 +883,7 @@ export class NativeRunner implements TurnRunner {
           break;
         }
         if (attempt < MAX_PROVIDER_RETRIES && !emitted && isRetryableProviderError(err)) {
+          storage.incrementSessionMetric(sessionId, "retries", config.now());
           const delayMs = PROVIDER_RETRY_BASE_MS * 2 ** attempt;
           emit("log", {
             level: "warn",
@@ -1082,6 +1093,11 @@ export class NativeRunner implements TurnRunner {
       call: { callId: call.callId, name: call.name, input: call.input },
     };
     return new Promise<PermissionDecision>((resolve) => {
+      this.ctx.storage.incrementSessionMetric(
+        sessionId,
+        "permission_prompts",
+        this.ctx.getConfig().now(),
+      );
       const wrapped = (decision: PermissionDecision) => {
         this.pendingPermissions.delete(requestId);
         resolve(decision);

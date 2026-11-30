@@ -10,6 +10,7 @@ import type {
   Project,
   Session,
   SessionMcpServer,
+  SessionMetrics,
   SessionUsage,
   TaskState,
   Usage,
@@ -660,6 +661,78 @@ export class Storage {
       this.db.prepare("UPDATE btw_threads SET updated_at = ? WHERE id = ?").run(now, threadId);
     });
     tx();
+  }
+
+  // ---- Operational session metrics (Phase 6) ----
+
+  incrementSessionMetric(
+    sessionId: string,
+    field: "compactions" | "retries" | "permission_prompts" | "permission_denials" | "aborts",
+    now: string,
+  ): void {
+    const column = (() => {
+      switch (field) {
+        case "compactions":
+          return "compactions";
+        case "retries":
+          return "retries";
+        case "permission_prompts":
+          return "permission_prompts";
+        case "permission_denials":
+          return "permission_denials";
+        case "aborts":
+          return "aborts";
+      }
+    })();
+    this.db
+      .prepare(
+        `INSERT INTO session_metrics (session_id, ${column}, updated_at)
+         VALUES (?, 1, ?)
+         ON CONFLICT(session_id) DO UPDATE SET
+           ${column} = ${column} + 1,
+           updated_at = excluded.updated_at`,
+      )
+      .run(sessionId, now);
+  }
+
+  getSessionMetrics(sessionId: string): SessionMetrics {
+    const usage = this.getSessionUsage(sessionId);
+    const row = this.db
+      .prepare(
+        `SELECT compactions, retries, permission_prompts, permission_denials, aborts, updated_at
+         FROM session_metrics
+         WHERE session_id = ?`,
+      )
+      .get(sessionId) as
+      | {
+          compactions: number;
+          retries: number;
+          permission_prompts: number;
+          permission_denials: number;
+          aborts: number;
+          updated_at: string;
+        }
+      | undefined;
+
+    const compactions = row?.compactions ?? 0;
+    const retries = row?.retries ?? 0;
+    const permissionPrompts = row?.permission_prompts ?? 0;
+    const permissionDenials = row?.permission_denials ?? 0;
+    const aborts = row?.aborts ?? 0;
+
+    return {
+      sessionId,
+      turns: usage.turns,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+      compactions,
+      retries,
+      permissionPrompts,
+      permissionDenials,
+      aborts,
+      manualInterventions: permissionPrompts + aborts,
+      updatedAt: row?.updated_at ?? null,
+    };
   }
 
   // ---- Usage ----
