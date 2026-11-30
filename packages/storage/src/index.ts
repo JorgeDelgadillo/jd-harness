@@ -1,5 +1,6 @@
 import type {
   AgentBackend,
+  ArtifactRef,
   ContentBlock,
   Message,
   PermissionRule,
@@ -7,6 +8,7 @@ import type {
   Session,
   SessionMcpServer,
   SessionUsage,
+  TaskState,
   Usage,
   UsageBreakdown,
   UsageModelBreakdown,
@@ -377,6 +379,130 @@ export class Storage {
         .run(sessionId, skillId);
     }
     return this.getSessionSkills(sessionId);
+  }
+
+  // ---- Structured task state ----
+
+  getTaskState(sessionId: string): TaskState | null {
+    const row = this.db
+      .prepare("SELECT state_json, updated_at FROM session_task_state WHERE session_id = ?")
+      .get(sessionId) as { state_json: string; updated_at: string } | undefined;
+    if (!row) return null;
+    const parsed = JSON.parse(row.state_json) as Omit<TaskState, "updatedAt">;
+    return { ...parsed, updatedAt: row.updated_at };
+  }
+
+  setTaskState(sessionId: string, state: TaskState): void {
+    const { updatedAt, ...rest } = state;
+    this.db
+      .prepare(
+        "INSERT OR REPLACE INTO session_task_state (session_id, state_json, updated_at) VALUES (?, ?, ?)",
+      )
+      .run(sessionId, JSON.stringify(rest), updatedAt);
+  }
+
+  // ---- Artifacts ----
+
+  saveArtifact(input: {
+    id: string;
+    sessionId: string;
+    toolName: string;
+    content: string;
+    preview: string;
+    createdAt: string;
+  }): ArtifactRef {
+    const totalChars = input.content.length;
+    const totalLines = input.content.length === 0 ? 0 : input.content.split("\n").length;
+    this.db
+      .prepare(
+        `INSERT INTO session_artifacts
+           (id, session_id, tool_name, content, total_chars, total_lines, preview, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.id,
+        input.sessionId,
+        input.toolName,
+        input.content,
+        totalChars,
+        totalLines,
+        input.preview,
+        input.createdAt,
+      );
+    return {
+      id: input.id,
+      sessionId: input.sessionId,
+      toolName: input.toolName,
+      totalChars,
+      totalLines,
+      preview: input.preview,
+      createdAt: input.createdAt,
+    };
+  }
+
+  listArtifacts(sessionId: string): ArtifactRef[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, session_id, tool_name, total_chars, total_lines, preview, created_at
+         FROM session_artifacts
+         WHERE session_id = ?
+         ORDER BY created_at ASC, rowid ASC`,
+      )
+      .all(sessionId) as Array<{
+      id: string;
+      session_id: string;
+      tool_name: string;
+      total_chars: number;
+      total_lines: number;
+      preview: string;
+      created_at: string;
+    }>;
+    return rows.map((row) => ({
+      id: row.id,
+      sessionId: row.session_id,
+      toolName: row.tool_name,
+      totalChars: row.total_chars,
+      totalLines: row.total_lines,
+      preview: row.preview,
+      createdAt: row.created_at,
+    }));
+  }
+
+  getArtifactContent(
+    sessionId: string,
+    artifactId: string,
+  ): { ref: ArtifactRef; content: string } | null {
+    const row = this.db
+      .prepare(
+        `SELECT id, session_id, tool_name, content, total_chars, total_lines, preview, created_at
+         FROM session_artifacts
+         WHERE session_id = ? AND id = ?`,
+      )
+      .get(sessionId, artifactId) as
+      | {
+          id: string;
+          session_id: string;
+          tool_name: string;
+          content: string;
+          total_chars: number;
+          total_lines: number;
+          preview: string;
+          created_at: string;
+        }
+      | undefined;
+    if (!row) return null;
+    return {
+      ref: {
+        id: row.id,
+        sessionId: row.session_id,
+        toolName: row.tool_name,
+        totalChars: row.total_chars,
+        totalLines: row.total_lines,
+        preview: row.preview,
+        createdAt: row.created_at,
+      },
+      content: row.content,
+    };
   }
 
   // ---- Usage ----

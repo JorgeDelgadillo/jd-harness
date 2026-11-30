@@ -354,6 +354,41 @@ export interface SkillInfo {
   path: string;
 }
 
+/** Structured, resumable task state complementing rolling summaries (Phase 4). */
+export interface TaskState {
+  goals: string[];
+  constraints: string[];
+  decisions: string[];
+  relevantFiles: string[];
+  checks: string[];
+  openErrors: string[];
+  nextSteps: string[];
+  updatedAt: string;
+}
+
+/** Metadata and bounded preview for a persisted large tool output. */
+export interface ArtifactRef {
+  id: string;
+  sessionId: string;
+  toolName: string;
+  totalChars: number;
+  totalLines: number;
+  preview: string;
+  createdAt: string;
+}
+
+/** Bounded slice returned by selective artifact retrieval. */
+export interface ArtifactSlice {
+  id: string;
+  toolName: string;
+  totalChars: number;
+  totalLines: number;
+  offset: number;
+  limit: number;
+  content: string;
+  hasMore: boolean;
+}
+
 /** A form/URL prompt sent by a server mid-tool-call (MRTR). */
 export interface McpElicitationRequest {
   requestId: string;
@@ -470,6 +505,16 @@ export interface CoreRequestMap {
   };
   "skills.list": { sessionId: string };
   "session.skills.set": { sessionId: string; skillId: string; active: boolean };
+  "session.taskState.get": { sessionId: string };
+  "session.taskState.set": { sessionId: string; taskState: Partial<Omit<TaskState, "updatedAt">> };
+  "session.artifacts.list": { sessionId: string };
+  "session.artifact.read": {
+    sessionId: string;
+    artifactId: string;
+    offset?: number;
+    limit?: number;
+    query?: string;
+  };
 }
 
 export type CoreMethod = keyof CoreRequestMap & string;
@@ -538,6 +583,10 @@ export interface CoreResultMap {
   "session.mcp.set": { servers: SessionMcpServer[] };
   "skills.list": { skills: SkillInfo[]; activeSkillIds: string[] };
   "session.skills.set": { activeSkillIds: string[] };
+  "session.taskState.get": { taskState: TaskState | null };
+  "session.taskState.set": { taskState: TaskState };
+  "session.artifacts.list": { artifacts: ArtifactRef[] };
+  "session.artifact.read": ArtifactSlice;
 }
 
 // ---------------------------------------------------------------------------
@@ -567,6 +616,7 @@ export interface CoreEventMap {
   "mcp.status": { status: McpServerStatus };
   "session.mcp.updated": { sessionId: string; servers: SessionMcpServer[] };
   "session.skills.updated": { sessionId: string; activeSkillIds: string[] };
+  "session.taskState.updated": { sessionId: string; taskState: TaskState };
   "opencode.status": { status: OpenCodeStatus };
   "mcp.elicitation.requested": { request: McpElicitationRequest };
   "mcp.elicitation.resolved": { requestId: string };
