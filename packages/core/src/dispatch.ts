@@ -120,6 +120,14 @@ export async function dispatchCommand(
       return engine.listSkills(p as CoreRequestMap["skills.list"]);
     case "session.skills.set":
       return engine.setSessionSkill(p as CoreRequestMap["session.skills.set"]);
+    case "session.taskState.get":
+      return engine.getTaskState(p as CoreRequestMap["session.taskState.get"]);
+    case "session.taskState.set":
+      return engine.setTaskState(p as CoreRequestMap["session.taskState.set"]);
+    case "session.artifacts.list":
+      return engine.listArtifacts(p as CoreRequestMap["session.artifacts.list"]);
+    case "session.artifact.read":
+      return engine.readArtifact(p as CoreRequestMap["session.artifact.read"]);
     default:
       throw new EngineError("unknown_method", `Unknown core method: ${method}`);
   }

@@ -3,6 +3,8 @@ import path from "node:path";
 import {
   CORE_VERSION,
   type AgentBackend,
+  type ArtifactRef,
+  type ArtifactSlice,
   type CoreEvent,
   type CoreEventMap,
   type CoreEventName,
@@ -28,12 +30,14 @@ import {
   type SessionSearchHit,
   type SessionUsage,
   type SkillInfo,
+  type TaskState,
   type UsageBreakdown,
 } from "@jd/contracts";
 import type { LlmProvider } from "@jd/providers";
 import type { OpenCodeHost } from "@jd/opencode";
 import type { McpHost } from "@jd/mcp";
 import type { Storage } from "@jd/storage";
+import { createReadArtifactTool, normalizeTaskState, sliceArtifact } from "./continuity";
 import { NativeRunner } from "./native-runner";
 import { OpenCodeRunner } from "./opencode-runner";
 import type { RunnerContext, TurnRunner } from "./runner";
@@ -149,7 +153,7 @@ export class Engine {
       getProvider: () => this.deps.provider,
       getConfig: () => this.deps.config,
       getTools: (sessionId) => this.toolsForSession(sessionId),
-      getNativeToolNames: () => new Set(this.deps.tools.keys()),
+      getNativeToolNames: () => new Set([...this.deps.tools.keys(), "read_artifact"]),
     });
     const openCodeRunner = new OpenCodeRunner({
       ...baseContext,
@@ -587,6 +591,10 @@ export class Engine {
     for (const skillId of this.deps.storage.getSessionSkills(source.id)) {
       this.deps.storage.setSessionSkill(session.id, skillId, true);
     }
+    const sourceTaskState = this.deps.storage.getTaskState(source.id);
+    if (sourceTaskState) {
+      this.deps.storage.setTaskState(session.id, { ...sourceTaskState, updatedAt: now });
+    }
     this.emit("session.created", { session });
     this.emit("session.updated", { session });
     return { session };
@@ -688,6 +696,45 @@ export class Engine {
     return { activeSkillIds };
   }
 
+  getTaskState(params: { sessionId: string }): { taskState: TaskState | null } {
+    const session = this.requireSession(params.sessionId);
+    return { taskState: this.deps.storage.getTaskState(session.id) };
+  }
+
+  setTaskState(params: { sessionId: string; taskState: Partial<Omit<TaskState, "updatedAt">> }): {
+    taskState: TaskState;
+  } {
+    const session = this.requireSession(params.sessionId);
+    const taskState = normalizeTaskState(params.taskState, this.deps.config.now());
+    this.deps.storage.setTaskState(session.id, taskState);
+    this.emit("session.taskState.updated", { sessionId: session.id, taskState });
+    return { taskState };
+  }
+
+  listArtifacts(params: { sessionId: string }): { artifacts: ArtifactRef[] } {
+    const session = this.requireSession(params.sessionId);
+    return { artifacts: this.deps.storage.listArtifacts(session.id) };
+  }
+
+  readArtifact(params: {
+    sessionId: string;
+    artifactId: string;
+    offset?: number;
+    limit?: number;
+    query?: string;
+  }): ArtifactSlice {
+    const session = this.requireSession(params.sessionId);
+    const found = this.deps.storage.getArtifactContent(session.id, params.artifactId);
+    if (!found) {
+      throw new EngineError("unknown_artifact", `No artifact with id: ${params.artifactId}`);
+    }
+    return sliceArtifact(found.ref, found.content, {
+      ...(params.offset !== undefined ? { offset: params.offset } : {}),
+      ...(params.limit !== undefined ? { limit: params.limit } : {}),
+      ...(params.query !== undefined ? { query: params.query } : {}),
+    });
+  }
+
   async mcpAdd(params: { name: string; config: McpServerConfig }): Promise<{ ok: true }> {
     try {
       await this.requireMcp().addServer(params.name, params.config);
@@ -753,6 +800,9 @@ export class Engine {
    */
   private toolsForSession(sessionId: string): Map<string, Tool> {
     const merged = new Map(this.deps.tools);
+    if (!merged.has("read_artifact") && this.deps.storage.listArtifacts(sessionId).length > 0) {
+      merged.set("read_artifact", createReadArtifactTool(sessionId, this.deps.storage));
+    }
     const mcp = this.deps.mcp;
     if (!mcp) return merged;
 

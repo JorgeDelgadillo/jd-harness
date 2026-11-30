@@ -134,15 +134,21 @@ describe("Native provider request baseline", () => {
     expect(provider.requests).toHaveLength(2);
     const first = provider.requests[0];
     const second = provider.requests[1];
-    expect(second?.tools).toEqual(first?.tools);
+    expect(second?.tools.map((tool) => tool.name)).toEqual([
+      ...(first?.tools.map((tool) => tool.name) ?? []),
+      "read_artifact",
+    ]);
 
     const lastMessage = second?.messages.at(-1);
     const result = lastMessage?.content[0];
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       type: "tool_result",
       callId: "call-1",
-      content: `${"x".repeat(40)}\n…[truncated 80 chars]`,
       isError: false,
     });
+    if (result?.type === "tool_result") {
+      expect(result.content).toContain(`${"x".repeat(40)}\n…[truncated 80 chars]`);
+      expect(result.content).toContain("total_chars=120");
+    }
   });
 });
