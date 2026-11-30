@@ -1,6 +1,6 @@
 {
   "name": "@jd/providers",
-  "version": "0.2.0",
+  "version": "0.6.0",
   "private": true,
   "description": "LLM provider interface and adapters (Anthropic first) for jd-harness.",
   "main": "dist/index.js",
