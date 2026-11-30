@@ -73,9 +73,28 @@ fn core_entry(app: &AppHandle) -> String {
     CORE_ENTRY_DEFAULT.to_string()
 }
 
-/// Node is a runtime dependency (documented). Finder-launched macOS apps
-/// get a minimal PATH, so probe the usual install locations too.
-fn node_binary() -> String {
+/// Prefer the Node runtime bundled alongside the packaged core (same ABI as
+/// the packaged better-sqlite3 prebuild). Fall back to host Node in dev or
+/// when running against a custom `JD_CORE_ENTRY`.
+fn node_binary(app: &AppHandle, entry: &str) -> String {
+    let bin_name = if cfg!(windows) { "node.exe" } else { "node" };
+    if !cfg!(dev) {
+        if let Some(core_dir) = std::path::Path::new(entry)
+            .parent()
+            .and_then(|p| p.parent())
+        {
+            let sibling = core_dir.join("bin").join(bin_name);
+            if sibling.exists() {
+                return sibling.to_string_lossy().into_owned();
+            }
+        }
+        if let Ok(resource_dir) = app.path().resource_dir() {
+            let packaged = resource_dir.join("core").join("bin").join(bin_name);
+            if packaged.exists() {
+                return packaged.to_string_lossy().into_owned();
+            }
+        }
+    }
     for candidate in [
         "/opt/homebrew/bin/node",
         "/usr/local/bin/node",
@@ -177,7 +196,7 @@ fn spawn_core(app: &AppHandle, state: &Arc<CoreState>) -> Result<(), String> {
             "core entry not found: {entry}. Run `pnpm build:packages` first, or set {CORE_ENTRY_ENV}."
         ));
     }
-    let node = node_binary();
+    let node = node_binary(app, &entry);
     let workdir = default_workdir(app);
     eprintln!(
         "[shell] starting core: {entry} (node: {node}, workdir: {})",

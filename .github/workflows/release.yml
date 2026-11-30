@@ -100,7 +100,8 @@ jobs:
             patchelf \
             pkg-config \
             wget \
-            xdg-utils
+            xdg-utils \
+            xvfb
       - run: pnpm install --frozen-lockfile
       - name: Build Tauri installers
         env:
@@ -129,6 +130,52 @@ jobs:
           fi
           find "${BUNDLE_DIR}" -maxdepth 2 -type f \( -name "*.deb" -o -name "*.AppImage" -o -name "*.dmg" \) -exec cp {} release-assets/ \;
           ls -la release-assets
+      - name: Smoke-test Linux installers (.AppImage and .deb)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          WORK_TMP=$(mktemp -d)
+          trap 'rm -rf "${WORK_TMP}"' EXIT
+
+          APPIMAGE=$(ls release-assets/*.AppImage | head -n 1)
+          chmod +x "${APPIMAGE}"
+          (cd "${WORK_TMP}" && "${GITHUB_WORKSPACE}/${APPIMAGE}" --appimage-extract >/dev/null)
+          APP_CORE="${WORK_TMP}/squashfs-root/usr/lib/jd-harness/core"
+          test -x "${APP_CORE}/bin/node"
+          node scripts/smoke-core-stdio.mjs "${APP_CORE}/dist/main.js" "${APP_CORE}/bin/node"
+
+          # Launch the actual AppImage AppRun under Xvfb and verify the Rust shell boots core cleanly
+          SMOKE_HOME="${WORK_TMP}/home"
+          mkdir -p "${SMOKE_HOME}"
+          LOG_FILE="${WORK_TMP}/appimage.log"
+          set +e
+          timeout 12s env JD_HOME="${SMOKE_HOME}" WEBKIT_DISABLE_DMABUF_RENDERER=1 \
+            xvfb-run -a "${WORK_TMP}/squashfs-root/AppRun" >"${LOG_FILE}" 2>&1
+          set -e
+          cat "${LOG_FILE}"
+          grep -q "\[shell\] starting core:" "${LOG_FILE}"
+          grep -q "\[core\] ready" "${LOG_FILE}"
+          if grep -Eqi "LIBFFI|NODE_MODULE_VERSION|failed to spawn" "${LOG_FILE}"; then
+            echo "AppImage runtime smoke detected fatal startup error"
+            exit 1
+          fi
+
+          DEB=$(ls release-assets/*.deb | head -n 1)
+          dpkg-deb -x "${DEB}" "${WORK_TMP}/deb-root"
+          DEB_CORE="${WORK_TMP}/deb-root/usr/lib/jd-harness/core"
+          test -x "${DEB_CORE}/bin/node"
+          node scripts/smoke-core-stdio.mjs "${DEB_CORE}/dist/main.js" "${DEB_CORE}/bin/node"
+      - name: Smoke-test macOS installer (.dmg)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          MOUNT_DIR=$(mktemp -d)
+          trap 'hdiutil detach "${MOUNT_DIR}" -quiet || true; rmdir "${MOUNT_DIR}" || true' EXIT
+          DMG=$(ls release-assets/*.dmg | head -n 1)
+          hdiutil attach -nobrowse -readonly -mountpoint "${MOUNT_DIR}" "${DMG}"
+          APP_CORE="${MOUNT_DIR}/jd-harness.app/Contents/Resources/core"
+          test -x "${APP_CORE}/bin/node"
+          node scripts/smoke-core-stdio.mjs "${APP_CORE}/dist/main.js" "${APP_CORE}/bin/node"
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ matrix.id }}

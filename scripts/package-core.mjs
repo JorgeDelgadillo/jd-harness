@@ -7,9 +7,12 @@
  */
 import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
+  realpathSync,
   rmSync,
   statSync,
   unlinkSync,
@@ -90,6 +93,20 @@ if (existsSync(prebuilds)) {
   for (const entry of readdirSync(prebuilds)) {
     if (entry !== keep) rmSync(path.join(prebuilds, entry), { force: true });
   }
+}
+
+// Bundle the exact Node binary used to install/build native addons
+// (better-sqlite3) so packaged installers are self-contained and never fail
+// with ABI/NODE_MODULE_VERSION or host-library mismatches.
+const bundledBinDir = path.join(target, "bin");
+mkdirSync(bundledBinDir, { recursive: true });
+const nodeBinaryName = process.platform === "win32" ? "node.exe" : "node";
+const bundledNodePath = path.join(bundledBinDir, nodeBinaryName);
+const hostNodePath = realpathSync(process.execPath);
+console.log(`[package-core] bundling Node runtime from ${hostNodePath}`);
+copyFileSync(hostNodePath, bundledNodePath);
+if (process.platform !== "win32") {
+  chmodSync(bundledNodePath, 0o755);
 }
 
 // Keep the resource directory tracked even after a clean package run;

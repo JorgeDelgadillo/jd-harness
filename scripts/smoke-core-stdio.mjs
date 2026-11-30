@@ -4,9 +4,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 
+const coreEntry = process.argv[2] ?? "packages/core/dist/main.js";
+const nodeBin = process.argv[3] ?? process.execPath;
 const home = mkdtempSync(path.join(tmpdir(), "jd-smoke-home-"));
 const workdir = mkdtempSync(path.join(tmpdir(), "jd-smoke-work-"));
-const core = spawn(process.execPath, ["packages/core/dist/main.js"], {
+const core = spawn(nodeBin, [coreEntry], {
   env: { ...process.env, JD_HOME: home, JD_WORKDIR: workdir },
   stdio: ["pipe", "pipe", "inherit"],
 });
