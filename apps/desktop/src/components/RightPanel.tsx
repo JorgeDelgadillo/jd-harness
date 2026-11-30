@@ -1,21 +1,23 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ResizeHandle } from "./ResizeHandle";
 import { FilesView } from "./FilesView";
 import { ChangesView } from "./ChangesView";
 import { Icon } from "./Icon";
 
-export type RightPanelTab = "files" | "changes";
+export type RightPanelTab = "files" | "changes" | "btw";
 
 interface Props {
   sessionId: string | null;
   workdir: string | null;
   width: number;
   fileRequest: { path: string; id: number } | null;
+  btwRequest?: { id: number } | null;
+  btwContent?: ReactNode;
   onWidthChange: (width: number) => void;
   onClose: () => void;
 }
 
-const TABS: Array<{ id: RightPanelTab; label: string }> = [
+const BASE_TABS: Array<{ id: RightPanelTab; label: string }> = [
   { id: "files", label: "Files" },
   { id: "changes", label: "Changes" },
 ];
@@ -25,10 +27,14 @@ export function RightPanel({
   workdir,
   width,
   fileRequest,
+  btwRequest,
+  btwContent,
   onWidthChange,
   onClose,
 }: Props) {
-  const [tab, setTab] = useState<RightPanelTab>(() => readTab());
+  const showBtw = btwContent !== undefined && btwContent !== null;
+  const [tab, setTab] = useState<RightPanelTab>(() => readTab(showBtw));
+  const tabs = showBtw ? [...BASE_TABS, { id: "btw" as const, label: "BTW" }] : BASE_TABS;
 
   useEffect(() => {
     try {
@@ -39,8 +45,16 @@ export function RightPanel({
   }, [tab]);
 
   useEffect(() => {
+    if (!showBtw && tab === "btw") setTab("files");
+  }, [showBtw, tab]);
+
+  useEffect(() => {
     if (fileRequest) setTab("files");
   }, [fileRequest]);
+
+  useEffect(() => {
+    if (btwRequest && showBtw) setTab("btw");
+  }, [btwRequest, showBtw]);
 
   return (
     <aside className="workspace-panel" aria-label="Workspace context" style={{ width }}>
@@ -53,7 +67,7 @@ export function RightPanel({
         onChange={onWidthChange}
       />
       <div className="workspace-panel-header">
-        {TABS.map((entry) => (
+        {tabs.map((entry) => (
           <button
             key={entry.id}
             className={`workspace-tab ${tab === entry.id ? "active" : ""}`}
@@ -71,19 +85,25 @@ export function RightPanel({
         </button>
       </div>
       <div className="workspace-panel-body">
-        {tab === "files" ? (
-          <FilesView sessionId={sessionId} workdir={workdir} openRequest={fileRequest} />
-        ) : (
-          <ChangesView sessionId={sessionId} />
+        {showBtw && (
+          <div style={{ display: tab === "btw" ? "contents" : "none" }}>{btwContent}</div>
         )}
+        {tab === "changes" ? (
+          <ChangesView sessionId={sessionId} />
+        ) : tab === "files" ? (
+          <FilesView sessionId={sessionId} workdir={workdir} openRequest={fileRequest} />
+        ) : null}
       </div>
     </aside>
   );
 }
 
-function readTab(): RightPanelTab {
+function readTab(allowBtw: boolean): RightPanelTab {
   try {
-    return localStorage.getItem("jd.rightPanelTab") === "changes" ? "changes" : "files";
+    const stored = localStorage.getItem("jd.rightPanelTab");
+    if (stored === "changes") return "changes";
+    if (stored === "btw" && allowBtw) return "btw";
+    return "files";
   } catch {
     return "files";
   }

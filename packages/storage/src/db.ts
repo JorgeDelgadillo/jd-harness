@@ -144,6 +144,30 @@ const MIGRATIONS: string[] = [
 
   CREATE INDEX idx_artifacts_session ON session_artifacts (session_id, created_at);
   `,
+  // v10 — parent-linked BTW side conversations isolated from main transcripts (Phase 5).
+  `
+  CREATE TABLE btw_threads (
+    id         TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    mode       TEXT NOT NULL CHECK (mode IN ('aside', 'tangent', 'ask')),
+    title      TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE INDEX idx_btw_threads_session ON btw_threads (session_id, updated_at);
+
+  CREATE TABLE btw_messages (
+    id         TEXT PRIMARY KEY,
+    thread_id  TEXT NOT NULL REFERENCES btw_threads(id) ON DELETE CASCADE,
+    role       TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+    content    TEXT NOT NULL,
+    usage      TEXT,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE INDEX idx_btw_messages_thread ON btw_messages (thread_id, created_at);
+  `,
 ];
 
 export function openDatabase(path: string): Database.Database {

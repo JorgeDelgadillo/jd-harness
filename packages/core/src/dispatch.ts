@@ -128,6 +128,22 @@ export async function dispatchCommand(
       return engine.listArtifacts(p as CoreRequestMap["session.artifacts.list"]);
     case "session.artifact.read":
       return engine.readArtifact(p as CoreRequestMap["session.artifact.read"]);
+    case "btw.list":
+      return engine.listBtwThreads(p as CoreRequestMap["btw.list"]);
+    case "btw.create":
+      return engine.createBtwThread(p as CoreRequestMap["btw.create"]);
+    case "btw.open":
+      return engine.openBtwThread(p as CoreRequestMap["btw.open"]);
+    case "btw.send":
+      return engine.sendBtwMessage(p as CoreRequestMap["btw.send"]);
+    case "btw.abort":
+      return engine.abortBtwTurn(p as CoreRequestMap["btw.abort"]);
+    case "btw.clear":
+      return engine.clearBtwThread(p as CoreRequestMap["btw.clear"]);
+    case "btw.delete":
+      return engine.deleteBtwThread(p as CoreRequestMap["btw.delete"]);
+    case "btw.handoff":
+      return engine.handoffBtwThread(p as CoreRequestMap["btw.handoff"]);
     default:
       throw new EngineError("unknown_method", `Unknown core method: ${method}`);
   }

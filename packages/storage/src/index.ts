@@ -1,6 +1,9 @@
 import type {
   AgentBackend,
   ArtifactRef,
+  BtwMessage,
+  BtwMode,
+  BtwThread,
   ContentBlock,
   Message,
   PermissionRule,
@@ -510,6 +513,153 @@ export class Storage {
       },
       content: row.content,
     };
+  }
+
+  // ---- BTW side conversations (Phase 5) ----
+
+  createBtwThread(input: {
+    id: string;
+    sessionId: string;
+    mode: BtwMode;
+    title?: string;
+    now: string;
+  }): BtwThread {
+    const title = input.title ?? "";
+    this.db
+      .prepare(
+        `INSERT INTO btw_threads (id, session_id, mode, title, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(input.id, input.sessionId, input.mode, title, input.now, input.now);
+    return {
+      id: input.id,
+      sessionId: input.sessionId,
+      mode: input.mode,
+      title,
+      createdAt: input.now,
+      updatedAt: input.now,
+    };
+  }
+
+  getBtwThread(threadId: string): BtwThread | null {
+    const row = this.db
+      .prepare(
+        `SELECT id, session_id, mode, title, created_at, updated_at
+         FROM btw_threads
+         WHERE id = ?`,
+      )
+      .get(threadId) as
+      | {
+          id: string;
+          session_id: string;
+          mode: BtwMode;
+          title: string;
+          created_at: string;
+          updated_at: string;
+        }
+      | undefined;
+    return row
+      ? {
+          id: row.id,
+          sessionId: row.session_id,
+          mode: row.mode,
+          title: row.title,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+        }
+      : null;
+  }
+
+  listBtwThreads(sessionId: string): BtwThread[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, session_id, mode, title, created_at, updated_at
+         FROM btw_threads
+         WHERE session_id = ?
+         ORDER BY updated_at DESC, rowid DESC`,
+      )
+      .all(sessionId) as Array<{
+      id: string;
+      session_id: string;
+      mode: BtwMode;
+      title: string;
+      created_at: string;
+      updated_at: string;
+    }>;
+    return rows.map((row) => ({
+      id: row.id,
+      sessionId: row.session_id,
+      mode: row.mode,
+      title: row.title,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    }));
+  }
+
+  setBtwThreadTitle(threadId: string, title: string, now: string): void {
+    this.db
+      .prepare("UPDATE btw_threads SET title = ?, updated_at = ? WHERE id = ?")
+      .run(title, now, threadId);
+  }
+
+  deleteBtwThread(threadId: string): void {
+    this.db.prepare("DELETE FROM btw_threads WHERE id = ?").run(threadId);
+  }
+
+  appendBtwMessage(message: BtwMessage): void {
+    const tx = this.db.transaction(() => {
+      this.db
+        .prepare(
+          `INSERT INTO btw_messages (id, thread_id, role, content, usage, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          message.id,
+          message.threadId,
+          message.role,
+          JSON.stringify(message.content),
+          message.usage ? JSON.stringify(message.usage) : null,
+          message.createdAt,
+        );
+      this.db
+        .prepare("UPDATE btw_threads SET updated_at = ? WHERE id = ?")
+        .run(message.createdAt, message.threadId);
+    });
+    tx();
+  }
+
+  listBtwMessages(threadId: string): BtwMessage[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, thread_id, role, content, usage, created_at
+         FROM btw_messages
+         WHERE thread_id = ?
+         ORDER BY created_at ASC, rowid ASC`,
+      )
+      .all(threadId) as Array<{
+      id: string;
+      thread_id: string;
+      role: "user" | "assistant";
+      content: string;
+      usage: string | null;
+      created_at: string;
+    }>;
+    return rows.map((row) => ({
+      id: row.id,
+      threadId: row.thread_id,
+      role: row.role,
+      content: JSON.parse(row.content) as ContentBlock[],
+      usage: row.usage ? (JSON.parse(row.usage) as Usage) : null,
+      createdAt: row.created_at,
+    }));
+  }
+
+  clearBtwMessages(threadId: string, now: string): void {
+    const tx = this.db.transaction(() => {
+      this.db.prepare("DELETE FROM btw_messages WHERE thread_id = ?").run(threadId);
+      this.db.prepare("UPDATE btw_threads SET updated_at = ? WHERE id = ?").run(now, threadId);
+    });
+    tx();
   }
 
   // ---- Usage ----

@@ -5,6 +5,10 @@ import {
   type AgentBackend,
   type ArtifactRef,
   type ArtifactSlice,
+  type BtwHandoffMode,
+  type BtwMessage,
+  type BtwMode,
+  type BtwThread,
   type CoreEvent,
   type CoreEventMap,
   type CoreEventName,
@@ -37,6 +41,7 @@ import type { LlmProvider } from "@jd/providers";
 import type { OpenCodeHost } from "@jd/opencode";
 import type { McpHost } from "@jd/mcp";
 import type { Storage } from "@jd/storage";
+import { formatBtwInjectHandoff, formatBtwSummaryHandoff } from "./btw";
 import { createReadArtifactTool, normalizeTaskState, sliceArtifact } from "./continuity";
 import { NativeRunner } from "./native-runner";
 import { OpenCodeRunner } from "./opencode-runner";
@@ -127,6 +132,12 @@ interface ActiveTurn {
   runner: TurnRunner;
 }
 
+interface ActiveBtwTurn {
+  sessionId: string;
+  abort: AbortController;
+  done: Promise<void>;
+}
+
 /**
  * The agent engine. Owns sessions, backend runner routing, and the event
  * stream. Transport-agnostic: the stdio protocol, tests, and (later) a
@@ -135,6 +146,7 @@ interface ActiveTurn {
 export class Engine {
   private readonly listeners = new Set<(event: CoreEvent) => void>();
   private readonly active = new Map<string, ActiveTurn>();
+  private readonly activeBtw = new Map<string, ActiveBtwTurn>();
   private readonly runners = new Map<AgentBackend, TurnRunner>();
   private readonly nativeRunner: NativeRunner;
 
@@ -153,7 +165,11 @@ export class Engine {
       getProvider: () => this.deps.provider,
       getConfig: () => this.deps.config,
       getTools: (sessionId) => this.toolsForSession(sessionId),
+      getBaseNativeTools: () => new Map(this.deps.tools),
       getNativeToolNames: () => new Set([...this.deps.tools.keys(), "read_artifact"]),
+      onBtwTurnFinished: (threadId) => {
+        this.activeBtw.delete(threadId);
+      },
     });
     const openCodeRunner = new OpenCodeRunner({
       ...baseContext,
@@ -215,6 +231,7 @@ export class Engine {
     for (const session of this.deps.storage.listSessions()) {
       if (session.projectId === project.id) {
         this.abortTurn({ sessionId: session.id });
+        this.abortBtwForSession(session.id);
       }
     }
     this.deps.storage.deleteProject(project.id);
@@ -257,11 +274,13 @@ export class Engine {
       sessionId: session.id,
       messages: result.messages,
     });
+    this.nativeRunner.replayPendingPermissions(session.id);
     return result;
   }
 
   deleteSession(params: { sessionId: string }): { ok: true } {
     this.abortTurn(params);
+    this.abortBtwForSession(params.sessionId);
     this.deps.storage.deleteSession(params.sessionId);
     return { ok: true };
   }
@@ -759,6 +778,157 @@ export class Engine {
       ...(params.limit !== undefined ? { limit: params.limit } : {}),
       ...(params.query !== undefined ? { query: params.query } : {}),
     });
+  }
+
+  // ---- BTW side conversations (Phase 5, Native-only) ----
+
+  listBtwThreads(params: { sessionId: string }): { threads: BtwThread[] } {
+    const session = this.requireSession(params.sessionId);
+    return { threads: this.deps.storage.listBtwThreads(session.id) };
+  }
+
+  createBtwThread(params: { sessionId: string; mode: BtwMode; title?: string }): BtwThread {
+    const session = this.requireNativeSession(params.sessionId);
+    if (params.mode !== "aside" && params.mode !== "tangent" && params.mode !== "ask") {
+      throw new EngineError("invalid_btw_mode", `Unsupported BTW mode: ${String(params.mode)}`);
+    }
+    const thread = this.deps.storage.createBtwThread({
+      id: newId(),
+      sessionId: session.id,
+      mode: params.mode,
+      ...(params.title !== undefined ? { title: params.title } : {}),
+      now: this.deps.config.now(),
+    });
+    this.emit("btw.created", { thread });
+    return thread;
+  }
+
+  openBtwThread(params: { threadId: string }): {
+    thread: BtwThread;
+    messages: BtwMessage[];
+    turnActive: boolean;
+  } {
+    const thread = this.requireBtwThread(params.threadId);
+    this.nativeRunner.replayPendingPermissions(thread.sessionId);
+    return {
+      thread,
+      messages: this.deps.storage.listBtwMessages(thread.id),
+      turnActive: this.activeBtw.has(thread.id),
+    };
+  }
+
+  sendBtwMessage(params: { threadId: string; content: string }): { ok: true } {
+    const thread = this.requireBtwThread(params.threadId);
+    const session = this.requireNativeSession(thread.sessionId);
+    if (this.activeBtw.has(thread.id)) {
+      throw new EngineError(
+        "turn_in_progress",
+        "A BTW turn is already running in this thread. Abort it first.",
+      );
+    }
+    const abort = new AbortController();
+    let resolveDone!: () => void;
+    const done = new Promise<void>((resolve) => {
+      resolveDone = resolve;
+    });
+    this.activeBtw.set(thread.id, { sessionId: session.id, abort, done });
+    void this.nativeRunner.runBtwTurn(session, thread, params.content, abort).finally(resolveDone);
+    return { ok: true };
+  }
+
+  abortBtwTurn(params: { threadId: string }): { ok: true } {
+    const turn = this.activeBtw.get(params.threadId);
+    if (!turn) return { ok: true };
+    turn.abort.abort();
+    this.nativeRunner.abortBtwThread(params.threadId);
+    return { ok: true };
+  }
+
+  async clearBtwThread(params: { threadId: string }): Promise<{ ok: true }> {
+    const thread = this.requireBtwThread(params.threadId);
+    const running = this.activeBtw.get(thread.id);
+    if (running) {
+      this.abortBtwTurn({ threadId: thread.id });
+      await running.done;
+    }
+    this.deps.storage.clearBtwMessages(thread.id, this.deps.config.now());
+    this.emit("btw.cleared", { sessionId: thread.sessionId, threadId: thread.id });
+    return { ok: true };
+  }
+
+  async deleteBtwThread(params: { threadId: string }): Promise<{ ok: true }> {
+    const thread = this.requireBtwThread(params.threadId);
+    const running = this.activeBtw.get(thread.id);
+    if (running) {
+      this.abortBtwTurn({ threadId: thread.id });
+      await running.done;
+    }
+    this.deps.storage.deleteBtwThread(thread.id);
+    this.emit("btw.deleted", { sessionId: thread.sessionId, threadId: thread.id });
+    return { ok: true };
+  }
+
+  async handoffBtwThread(params: {
+    threadId: string;
+    mode: BtwHandoffMode;
+  }): Promise<{ message: Message }> {
+    const thread = this.requireBtwThread(params.threadId);
+    const session = this.requireNativeSession(thread.sessionId);
+    if (params.mode !== "summarize" && params.mode !== "inject") {
+      throw new EngineError(
+        "invalid_handoff_mode",
+        `Unsupported BTW handoff mode: ${String(params.mode)}`,
+      );
+    }
+    const messages = this.deps.storage.listBtwMessages(thread.id);
+    if (messages.length === 0) {
+      throw new EngineError("btw_empty", "Nothing to hand off from an empty BTW thread.");
+    }
+
+    const text =
+      params.mode === "summarize"
+        ? formatBtwSummaryHandoff(
+            thread,
+            await this.nativeRunner.summarizeBtwThread(session, thread, messages),
+          )
+        : formatBtwInjectHandoff(thread, messages);
+
+    const handoffMessage: Message = {
+      id: newId(),
+      sessionId: session.id,
+      role: "user",
+      content: [{ type: "text", text }],
+      createdAt: this.deps.config.now(),
+      usage: null,
+    };
+    this.deps.storage.appendMessage(handoffMessage);
+    this.emit("message.completed", { sessionId: session.id, message: handoffMessage });
+    return { message: handoffMessage };
+  }
+
+  private abortBtwForSession(sessionId: string): void {
+    for (const [threadId, turn] of this.activeBtw) {
+      if (turn.sessionId !== sessionId) continue;
+      turn.abort.abort();
+      this.nativeRunner.abortBtwThread(threadId);
+    }
+  }
+
+  private requireNativeSession(sessionId: string): Session {
+    const session = this.requireSession(sessionId);
+    if (session.backend !== "native") {
+      throw new EngineError(
+        "unsupported_backend",
+        "BTW side conversations are only supported for Native sessions.",
+      );
+    }
+    return session;
+  }
+
+  private requireBtwThread(threadId: string): BtwThread {
+    const thread = this.deps.storage.getBtwThread(threadId);
+    if (!thread) throw new EngineError("unknown_btw_thread", `No BTW thread with id: ${threadId}`);
+    return thread;
   }
 
   async mcpAdd(params: { name: string; config: McpServerConfig }): Promise<{ ok: true }> {

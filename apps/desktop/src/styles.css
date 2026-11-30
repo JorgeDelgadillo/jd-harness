@@ -1151,6 +1151,259 @@ a:focus-visible {
   color: var(--muted);
 }
 
+/* BTW side panel (Phase 5) */
+.btw-panel {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.btw-toolbar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.btw-new-group {
+  display: flex;
+  gap: 6px;
+}
+
+.btw-mode-btn,
+.btw-action-btn {
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--text);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.btw-mode-btn:hover,
+.btw-action-btn:hover {
+  background: var(--hover);
+}
+
+.btw-mode-btn:disabled,
+.btw-action-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.btw-thread-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.btw-thread-select {
+  min-width: 0;
+  flex: 1;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.btw-mode-badge {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: var(--raised);
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+
+.btw-thread-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.btw-transcript {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.btw-empty {
+  padding: 12px 4px;
+  color: var(--muted);
+}
+
+.btw-empty-title {
+  margin: 0 0 6px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.btw-empty-desc,
+.btw-mode-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.btw-message {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.btw-message-user {
+  background: var(--raised);
+}
+
+.btw-message-assistant {
+  background: transparent;
+}
+
+.btw-message-role {
+  margin-bottom: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.btw-message-body p {
+  margin: 0 0 6px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.btw-message-body p:last-child {
+  margin-bottom: 0;
+}
+
+.btw-calls {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.btw-call {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--raised);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.btw-call-denied,
+.btw-call-failed {
+  color: var(--danger);
+}
+
+.btw-handoff-bar {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.btw-handoff-primary,
+.btw-handoff-secondary {
+  flex: 1;
+  min-height: 30px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.btw-handoff-primary {
+  border: 0;
+  background: var(--accent);
+  color: #08251c;
+  font-weight: 600;
+}
+
+.btw-handoff-secondary {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+}
+
+.btw-handoff-primary:disabled,
+.btw-handoff-secondary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.btw-composer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.btw-composer textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 48px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.btw-composer-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.btw-send-btn,
+.btw-stop-btn {
+  min-height: 28px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.btw-send-btn {
+  background: var(--accent);
+  color: #08251c;
+  font-weight: 600;
+}
+
+.btw-send-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.btw-stop-btn {
+  background: #482827;
+  color: var(--danger);
+}
+
 @media (hover: none) {
   .session-delete {
     visibility: visible;

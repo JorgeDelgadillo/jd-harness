@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type {
   AgentBackend,
+  BtwHandoffMode,
+  BtwMode,
   CoreEvent,
   CoreEventMap,
   McpElicitationAction,
@@ -13,6 +15,7 @@ import type {
   UsageBreakdown,
 } from "@jd/contracts";
 import { coreCall, onCoreEvent, shell } from "./api";
+import { parseBtwCommand } from "./btwCommand";
 import { initialState, reducer, type Action } from "./state";
 import { SessionSidebar } from "./components/SessionSidebar";
 import { Chat } from "./components/Chat";
@@ -24,6 +27,7 @@ import { UsagePanel } from "./components/UsagePanel";
 import { SidebarFooter } from "./components/SidebarFooter";
 import { SettingsModal, type SettingsTab } from "./components/SettingsModal";
 import { RightPanel } from "./components/RightPanel";
+import { BtwPanel } from "./components/BtwPanel";
 import { Icon } from "./components/Icon";
 import { ProjectModal } from "./components/ProjectModal";
 
@@ -133,6 +137,60 @@ function handleCoreEvent(
       });
       break;
     }
+    case "btw.created": {
+      const params = event.params as CoreEventMap["btw.created"];
+      dispatch({ type: "btw.created", thread: params.thread });
+      break;
+    }
+    case "btw.updated": {
+      const params = event.params as CoreEventMap["btw.updated"];
+      dispatch({ type: "btw.updated", thread: params.thread });
+      break;
+    }
+    case "btw.deleted": {
+      const params = event.params as CoreEventMap["btw.deleted"];
+      dispatch({ type: "btw.deleted", sessionId: params.sessionId, threadId: params.threadId });
+      break;
+    }
+    case "btw.cleared": {
+      const params = event.params as CoreEventMap["btw.cleared"];
+      dispatch({ type: "btw.cleared", sessionId: params.sessionId, threadId: params.threadId });
+      break;
+    }
+    case "btw.turn.started": {
+      const params = event.params as CoreEventMap["btw.turn.started"];
+      dispatch({
+        type: "btw.turn.started",
+        sessionId: params.sessionId,
+        threadId: params.threadId,
+      });
+      break;
+    }
+    case "btw.turn.completed":
+    case "btw.turn.aborted": {
+      const params = event.params as CoreEventMap["btw.turn.completed"];
+      dispatch({
+        type: "btw.turn.ended",
+        sessionId: params.sessionId,
+        threadId: params.threadId,
+      });
+      break;
+    }
+    case "btw.message.delta": {
+      const params = event.params as CoreEventMap["btw.message.delta"];
+      dispatch({ type: "btw.message.delta", ...params });
+      break;
+    }
+    case "btw.message.completed": {
+      const params = event.params as CoreEventMap["btw.message.completed"];
+      dispatch({ type: "btw.message.completed", ...params });
+      break;
+    }
+    case "btw.toolcall.updated": {
+      const params = event.params as CoreEventMap["btw.toolcall.updated"];
+      dispatch({ type: "btw.toolcall.updated", ...params });
+      break;
+    }
     case "opencode.status": {
       const params = event.params as CoreEventMap["opencode.status"];
       dispatch({ type: "opencode.status", status: params.status });
@@ -185,9 +243,18 @@ export function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fileRequest, setFileRequest] = useState<{ path: string; id: number } | null>(null);
   const fileRequestId = useRef(0);
+  const [btwRequest, setBtwRequest] = useState<{ id: number } | null>(null);
+  const btwRequestId = useRef(0);
   const activationSeqRef = useRef(0);
+  const btwSelectionSeqRef = useRef(0);
+  const btwTurnEventSeqRef = useRef<Map<string, number>>(new Map());
+  const btwTurnStateRef = useRef<Map<string, boolean>>(new Map());
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = state.activeId;
+  const activeBtwThreadIdRef = useRef<string | null>(null);
+  activeBtwThreadIdRef.current = state.activeBtwThreadId;
+  const btwThreadsRef = useRef(state.btwThreads);
+  btwThreadsRef.current = state.btwThreads;
   const activeProjectIdRef = useRef<string | null>(null);
   activeProjectIdRef.current = state.activeProjectId;
   const activeSession = state.sessions.find((session) => session.id === state.activeId) ?? null;
@@ -204,6 +271,12 @@ export function App() {
     fileRequestId.current += 1;
     setShowPanel(true);
     setFileRequest({ path, id: fileRequestId.current });
+  }, []);
+
+  const openBtwPanel = useCallback(() => {
+    btwRequestId.current += 1;
+    setShowPanel(true);
+    setBtwRequest({ id: btwRequestId.current });
   }, []);
 
   useEffect(() => {
@@ -245,13 +318,17 @@ export function App() {
 
   const activate = useCallback(async (session: Session) => {
     const seq = ++activationSeqRef.current;
-    const [result, sessionMcp, sessionSkills] = await Promise.all([
+    const btwSeq = ++btwSelectionSeqRef.current;
+    const [result, sessionMcp, sessionSkills, btwList] = await Promise.all([
       coreCall("session.open", { sessionId: session.id }),
       coreCall("session.mcp.get", { sessionId: session.id }).catch(() => ({ servers: [] })),
       coreCall("skills.list", { sessionId: session.id }).catch(() => ({
         skills: [],
         activeSkillIds: [],
       })),
+      session.backend === "native"
+        ? coreCall("btw.list", { sessionId: session.id }).catch(() => ({ threads: [] }))
+        : Promise.resolve({ threads: [] }),
     ]);
     if (activationSeqRef.current !== seq) return;
     dispatch({
@@ -271,6 +348,40 @@ export function App() {
       skills: sessionSkills.skills,
       activeSkillIds: sessionSkills.activeSkillIds,
     });
+    if (session.backend === "native") {
+      dispatch({
+        type: "btw.threads.merged",
+        sessionId: session.id,
+        threads: btwList.threads,
+      });
+      const latestThread = btwList.threads[0] ?? null;
+      const turnSeqBefore = latestThread
+        ? (btwTurnEventSeqRef.current.get(latestThread.id) ?? 0)
+        : 0;
+      let latestBtw = latestThread
+        ? await coreCall("btw.open", { threadId: latestThread.id }).catch(() => null)
+        : null;
+      if (activationSeqRef.current !== seq || btwSelectionSeqRef.current !== btwSeq) return;
+      if (latestBtw && (btwTurnEventSeqRef.current.get(latestBtw.thread.id) ?? 0) > turnSeqBefore) {
+        latestBtw = await coreCall("btw.open", { threadId: latestBtw.thread.id }).catch(
+          () => latestBtw,
+        );
+        if (activationSeqRef.current !== seq || btwSelectionSeqRef.current !== btwSeq) return;
+      }
+      const resolvedTurnActive = latestBtw
+        ? (btwTurnEventSeqRef.current.get(latestBtw.thread.id) ?? 0) > turnSeqBefore
+          ? (btwTurnStateRef.current.get(latestBtw.thread.id) ?? latestBtw.turnActive)
+          : latestBtw.turnActive
+        : false;
+      dispatch({
+        type: "btw.loaded",
+        sessionId: session.id,
+        threads: btwList.threads,
+        activeThreadId: latestBtw ? latestBtw.thread.id : null,
+        messages: latestBtw ? latestBtw.messages : [],
+        turnActive: resolvedTurnActive,
+      });
+    }
   }, []);
 
   useEffect(() => {
@@ -281,6 +392,29 @@ export function App() {
         if (event.event === "core.died") {
           dispatch({ type: "core.died" });
           return;
+        }
+        if (event.event === "btw.turn.started") {
+          const params = event.params as CoreEventMap["btw.turn.started"];
+          btwTurnEventSeqRef.current.set(
+            params.threadId,
+            (btwTurnEventSeqRef.current.get(params.threadId) ?? 0) + 1,
+          );
+          btwTurnStateRef.current.set(params.threadId, true);
+        } else if (event.event === "btw.turn.completed" || event.event === "btw.turn.aborted") {
+          const params = event.params as CoreEventMap["btw.turn.completed"];
+          btwTurnEventSeqRef.current.set(
+            params.threadId,
+            (btwTurnEventSeqRef.current.get(params.threadId) ?? 0) + 1,
+          );
+          btwTurnStateRef.current.set(params.threadId, false);
+        } else if (event.event === "btw.message.completed") {
+          const params = event.params as CoreEventMap["btw.message.completed"];
+          btwTurnEventSeqRef.current.set(
+            params.threadId,
+            (btwTurnEventSeqRef.current.get(params.threadId) ?? 0) + 1,
+          );
+        } else if (event.event === "btw.created") {
+          btwSelectionSeqRef.current += 1;
         }
         handleCoreEvent(event, activeIdRef.current, dispatch, showError);
       });
@@ -420,10 +554,212 @@ export function App() {
     dispatch({ type: "session.deleted", sessionId: session.id });
   }, []);
 
+  const createBtw = useCallback(
+    async (mode: BtwMode) => {
+      const sessionId = activeIdRef.current;
+      if (!sessionId) return;
+      btwSelectionSeqRef.current += 1;
+      try {
+        const thread = await coreCall("btw.create", { sessionId, mode });
+        dispatch({ type: "btw.created", thread });
+        openBtwPanel();
+      } catch (err) {
+        console.error("[core] failed to create BTW thread:", err);
+        showError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [openBtwPanel, showError],
+  );
+
+  const selectBtw = useCallback(
+    async (threadId: string) => {
+      const sessionId = activeIdRef.current;
+      if (!sessionId) return;
+      const seq = ++btwSelectionSeqRef.current;
+      const turnSeqBefore = btwTurnEventSeqRef.current.get(threadId) ?? 0;
+      try {
+        let opened = await coreCall("btw.open", { threadId });
+        if (activeIdRef.current !== sessionId || btwSelectionSeqRef.current !== seq) return;
+        if (opened.thread.sessionId !== sessionId) return;
+        if ((btwTurnEventSeqRef.current.get(opened.thread.id) ?? 0) > turnSeqBefore) {
+          opened = await coreCall("btw.open", { threadId: opened.thread.id });
+          if (activeIdRef.current !== sessionId || btwSelectionSeqRef.current !== seq) return;
+          if (opened.thread.sessionId !== sessionId) return;
+        }
+        const turnActive =
+          (btwTurnEventSeqRef.current.get(opened.thread.id) ?? 0) > turnSeqBefore
+            ? (btwTurnStateRef.current.get(opened.thread.id) ?? opened.turnActive)
+            : opened.turnActive;
+        dispatch({
+          type: "btw.activated",
+          sessionId,
+          threadId: opened.thread.id,
+          messages: opened.messages,
+          turnActive,
+        });
+      } catch (err) {
+        console.error("[core] failed to open BTW thread:", err);
+        showError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [showError],
+  );
+
+  const handoffBtw = useCallback(
+    async (mode: BtwHandoffMode) => {
+      const threadId = activeBtwThreadIdRef.current;
+      if (!threadId) {
+        showError("No active BTW thread to hand off.");
+        return;
+      }
+      try {
+        await coreCall("btw.handoff", { threadId, mode });
+        setStatusMessage(
+          mode === "summarize"
+            ? "BTW summary added to the main session."
+            : "Full BTW discussion injected into the main session.",
+        );
+        window.setTimeout(() => setStatusMessage(null), 5000);
+      } catch (err) {
+        console.error("[core] failed to hand off BTW thread:", err);
+        showError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [showError],
+  );
+
+  const runBtwCommand = useCallback(
+    async (raw: string): Promise<boolean> => {
+      const parsed = parseBtwCommand(raw);
+      if (!parsed) return false;
+      const sessionId = activeIdRef.current;
+      if (!sessionId) return true;
+      if (parsed.kind === "handoff") {
+        await handoffBtw(parsed.mode);
+        return true;
+      }
+      openBtwPanel();
+      const existing = btwThreadsRef.current.find((t) => t.id === activeBtwThreadIdRef.current);
+      let threadId = existing && existing.mode === parsed.mode ? existing.id : null;
+      if (!threadId) {
+        btwSelectionSeqRef.current += 1;
+        try {
+          const created = await coreCall("btw.create", { sessionId, mode: parsed.mode });
+          dispatch({ type: "btw.created", thread: created });
+          threadId = created.id;
+        } catch (err) {
+          showError(err instanceof Error ? err.message : String(err));
+          return true;
+        }
+      }
+      if (parsed.prompt.length > 0) {
+        if (btwTurnStateRef.current.get(threadId) === true) {
+          showError("A BTW turn is already running in this thread. Abort it first.");
+          return true;
+        }
+        try {
+          await coreCall("btw.send", { threadId, content: parsed.prompt });
+        } catch (err) {
+          showError(err instanceof Error ? err.message : String(err));
+        }
+      }
+      return true;
+    },
+    [handoffBtw, openBtwPanel, showError],
+  );
+
+  const sendBtw = useCallback(
+    async (content: string): Promise<boolean> => {
+      if (await runBtwCommand(content)) return true;
+      const sessionId = activeIdRef.current;
+      if (!sessionId) return false;
+      let threadId = activeBtwThreadIdRef.current;
+      if (!threadId) {
+        btwSelectionSeqRef.current += 1;
+        try {
+          const created = await coreCall("btw.create", { sessionId, mode: "aside" });
+          dispatch({ type: "btw.created", thread: created });
+          threadId = created.id;
+        } catch (err) {
+          showError(err instanceof Error ? err.message : String(err));
+          return false;
+        }
+      }
+      if (btwTurnStateRef.current.get(threadId) === true) {
+        showError("A BTW turn is already running in this thread. Abort it first.");
+        return false;
+      }
+      try {
+        await coreCall("btw.send", { threadId, content });
+        return true;
+      } catch (err) {
+        console.error("[core] BTW send failed:", err);
+        showError(err instanceof Error ? err.message : String(err));
+        return false;
+      }
+    },
+    [runBtwCommand, showError],
+  );
+
+  const abortBtw = useCallback(async () => {
+    const threadId = activeBtwThreadIdRef.current;
+    if (!threadId) return;
+    await coreCall("btw.abort", { threadId });
+  }, []);
+
+  const clearBtw = useCallback(async () => {
+    const threadId = activeBtwThreadIdRef.current;
+    if (!threadId) return;
+    try {
+      await coreCall("btw.clear", { threadId });
+    } catch (err) {
+      showError(err instanceof Error ? err.message : String(err));
+    }
+  }, [showError]);
+
+  const dismissBtw = useCallback(async () => {
+    const sessionId = activeIdRef.current;
+    const threadId = activeBtwThreadIdRef.current;
+    if (!sessionId || !threadId) return;
+    const seq = ++btwSelectionSeqRef.current;
+    const nextThread = btwThreadsRef.current.find((t) => t.id !== threadId) ?? null;
+    try {
+      await coreCall("btw.delete", { threadId });
+      if (nextThread) {
+        const turnSeqBefore = btwTurnEventSeqRef.current.get(nextThread.id) ?? 0;
+        let opened = await coreCall("btw.open", { threadId: nextThread.id });
+        if (activeIdRef.current !== sessionId || btwSelectionSeqRef.current !== seq) return;
+        if (opened.thread.sessionId !== sessionId) return;
+        if ((btwTurnEventSeqRef.current.get(opened.thread.id) ?? 0) > turnSeqBefore) {
+          opened = await coreCall("btw.open", { threadId: opened.thread.id });
+          if (activeIdRef.current !== sessionId || btwSelectionSeqRef.current !== seq) return;
+          if (opened.thread.sessionId !== sessionId) return;
+        }
+        const turnActive =
+          (btwTurnEventSeqRef.current.get(opened.thread.id) ?? 0) > turnSeqBefore
+            ? (btwTurnStateRef.current.get(opened.thread.id) ?? opened.turnActive)
+            : opened.turnActive;
+        dispatch({
+          type: "btw.activated",
+          sessionId,
+          threadId: opened.thread.id,
+          messages: opened.messages,
+          turnActive,
+        });
+      }
+    } catch (err) {
+      showError(err instanceof Error ? err.message : String(err));
+    }
+  }, [showError]);
+
   const send = useCallback(
     async (content: string) => {
       const sessionId = activeIdRef.current;
       if (!sessionId) return;
+      if (activeBackend === "native" && parseBtwCommand(content)) {
+        await runBtwCommand(content);
+        return;
+      }
       dispatch({ type: "turn.started" });
       try {
         await coreCall("message.send", { sessionId, content });
@@ -433,7 +769,7 @@ export function App() {
         showError(err instanceof Error ? err.message : String(err));
       }
     },
-    [showError],
+    [activeBackend, runBtwCommand, showError],
   );
 
   const abort = useCallback(async () => {
@@ -808,6 +1144,15 @@ export function App() {
             <h1>{activeSession?.title || "Welcome to jd-harness"}</h1>
           </div>
           <div className="thread-header-actions">
+            {state.activeId && activeBackend === "native" && (
+              <button
+                className="header-usage"
+                onClick={openBtwPanel}
+                title="Open BTW side conversation (/btw, /btw:tangent, /btw:ask)"
+              >
+                BTW{state.btwThreads.length > 0 ? ` (${state.btwThreads.length})` : ""}
+              </button>
+            )}
             {state.activeId && (
               <button className="header-usage" onClick={() => void openUsage()}>
                 {state.usage ? formatCompactTokens(state.usage) : "Usage"}
@@ -893,6 +1238,26 @@ export function App() {
           width={filePanelWidth}
           onWidthChange={setFilePanelWidth}
           fileRequest={fileRequest}
+          btwRequest={btwRequest}
+          btwContent={
+            state.activeId && activeBackend === "native" ? (
+              <BtwPanel
+                threads={state.btwThreads}
+                activeThreadId={state.activeBtwThreadId}
+                messages={state.btwMessages}
+                calls={state.btwCalls}
+                streaming={state.btwStreaming}
+                turnActive={state.btwTurnActive}
+                onCreate={createBtw}
+                onSelect={selectBtw}
+                onSend={sendBtw}
+                onAbort={abortBtw}
+                onClear={clearBtw}
+                onDismiss={dismissBtw}
+                onHandoff={handoffBtw}
+              />
+            ) : null
+          }
           onClose={() => setShowPanel(false)}
         />
       )}
