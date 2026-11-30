@@ -73,9 +73,31 @@ fn core_entry(app: &AppHandle) -> String {
     CORE_ENTRY_DEFAULT.to_string()
 }
 
-/// Node is a runtime dependency (documented). Finder-launched macOS apps
-/// get a minimal PATH, so probe the usual install locations too.
-fn node_binary() -> String {
+/// Prefer the Node runtime bundled alongside the packaged core (same ABI as
+/// the packaged better-sqlite3 prebuild). Fall back to host Node in dev or
+/// when running against a custom `JD_CORE_ENTRY`.
+fn node_binary(app: &AppHandle, entry: &str) -> String {
+    let bin_name = if cfg!(windows) { "node.exe" } else { "node" };
+    let custom_entry = std::env::var(CORE_ENTRY_ENV).is_ok();
+    if !cfg!(dev) {
+        if let Some(core_dir) = std::path::Path::new(entry)
+            .parent()
+            .and_then(|p| p.parent())
+        {
+            let sibling = core_dir.join("bin").join(bin_name);
+            if sibling.exists() {
+                return sibling.to_string_lossy().into_owned();
+            }
+        }
+        if !custom_entry {
+            if let Ok(resource_dir) = app.path().resource_dir() {
+                let packaged = resource_dir.join("core").join("bin").join(bin_name);
+                if packaged.exists() {
+                    return packaged.to_string_lossy().into_owned();
+                }
+            }
+        }
+    }
     for candidate in [
         "/opt/homebrew/bin/node",
         "/usr/local/bin/node",
@@ -117,6 +139,78 @@ fn default_workdir(app: &AppHandle) -> PathBuf {
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
 }
 
+/// Strip AppImage-injected library paths before spawning host binaries
+/// (such as `/usr/bin/node` or `xdg-open`) so they link against the host's
+/// system libraries instead of the older libraries bundled inside the AppImage.
+fn strip_appdir_entries(value: &str, appdir: &str, sep: char) -> Option<String> {
+    let prefix = appdir.trim_end_matches('/');
+    if prefix.is_empty() {
+        return Some(value.to_string());
+    }
+    let kept: Vec<&str> = value
+        .split(sep)
+        .filter(|entry| {
+            let trimmed = entry.trim();
+            !trimmed.is_empty() && trimmed != prefix && !trimmed.starts_with(&format!("{prefix}/"))
+        })
+        .collect();
+    if kept.is_empty() {
+        None
+    } else {
+        Some(kept.join(&sep.to_string()))
+    }
+}
+
+/// `LD_PRELOAD` accepts both ASCII whitespace and `:` as separators (`ld.so(8)`).
+fn strip_appdir_preload(value: &str, appdir: &str) -> Option<String> {
+    let prefix = appdir.trim_end_matches('/');
+    if prefix.is_empty() {
+        return Some(value.to_string());
+    }
+    let kept: Vec<&str> = value
+        .split(|c: char| c.is_ascii_whitespace() || c == ':')
+        .filter(|entry| {
+            !entry.is_empty() && *entry != prefix && !entry.starts_with(&format!("{prefix}/"))
+        })
+        .collect();
+    if kept.is_empty() {
+        None
+    } else {
+        Some(kept.join(" "))
+    }
+}
+
+fn sanitize_host_command(command: &mut Command) {
+    let Ok(appdir) = std::env::var("APPDIR") else {
+        return;
+    };
+    if appdir.trim().is_empty() {
+        return;
+    }
+
+    if let Ok(ld_library_path) = std::env::var("LD_LIBRARY_PATH") {
+        match strip_appdir_entries(&ld_library_path, &appdir, ':') {
+            Some(cleaned) => {
+                command.env("LD_LIBRARY_PATH", cleaned);
+            }
+            None => {
+                command.env_remove("LD_LIBRARY_PATH");
+            }
+        }
+    }
+
+    if let Ok(ld_preload) = std::env::var("LD_PRELOAD") {
+        match strip_appdir_preload(&ld_preload, &appdir) {
+            Some(cleaned) => {
+                command.env("LD_PRELOAD", cleaned);
+            }
+            None => {
+                command.env_remove("LD_PRELOAD");
+            }
+        }
+    }
+}
+
 fn spawn_core(app: &AppHandle, state: &Arc<CoreState>) -> Result<(), String> {
     let entry = core_entry(app);
     if !std::path::Path::new(&entry).exists() {
@@ -124,18 +218,21 @@ fn spawn_core(app: &AppHandle, state: &Arc<CoreState>) -> Result<(), String> {
             "core entry not found: {entry}. Run `pnpm build:packages` first, or set {CORE_ENTRY_ENV}."
         ));
     }
-    let node = node_binary();
+    let node = node_binary(app, &entry);
     let workdir = default_workdir(app);
     eprintln!(
         "[shell] starting core: {entry} (node: {node}, workdir: {})",
         workdir.display()
     );
-    let mut child = Command::new(&node)
+    let mut command = Command::new(&node);
+    command
         .arg(&entry)
         .current_dir(&workdir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
+        .stderr(Stdio::inherit());
+    sanitize_host_command(&mut command);
+    let mut child = command
         .spawn()
         .map_err(|e| format!("failed to spawn node {entry}: {e}"))?;
 
@@ -394,6 +491,7 @@ fn open_external(url: String) -> Result<(), String> {
     let mut command = {
         let mut command = Command::new("xdg-open");
         command.arg(&url);
+        sanitize_host_command(&mut command);
         command
     };
     #[cfg(target_os = "windows")]
@@ -437,7 +535,7 @@ fn stop_children() {
 
 #[cfg(test)]
 mod tests {
-    use super::validate_external_url;
+    use super::{strip_appdir_entries, strip_appdir_preload, validate_external_url};
 
     #[test]
     fn accepts_http_and_https() {
@@ -450,6 +548,31 @@ mod tests {
         assert!(validate_external_url("file:///etc/passwd").is_err());
         assert!(validate_external_url("https://example.com/\nevil").is_err());
         assert!(validate_external_url("javascript:alert(1)").is_err());
+    }
+
+    #[test]
+    fn strips_appimage_library_paths_and_preserves_host_paths() {
+        let appdir = "/tmp/.mount_jdharnoGBMoO";
+        assert_eq!(
+            strip_appdir_entries("/tmp/.mount_jdharnoGBMoO/usr/lib", appdir, ':'),
+            None
+        );
+        assert_eq!(
+            strip_appdir_entries(
+                "/tmp/.mount_jdharnoGBMoO/usr/lib:/opt/custom/lib:/tmp/.mount_jdharnoGBMoO/lib",
+                appdir,
+                ':'
+            ),
+            Some("/opt/custom/lib".to_string())
+        );
+        assert_eq!(
+            strip_appdir_preload("/opt/host.so:/tmp/.mount_jdharnoGBMoO/lib/x.so", appdir),
+            Some("/opt/host.so".to_string())
+        );
+        assert_eq!(
+            strip_appdir_preload("/tmp/.mount_jdharnoGBMoO/lib/x.so /opt/host.so", appdir),
+            Some("/opt/host.so".to_string())
+        );
     }
 }
 

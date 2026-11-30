@@ -43,7 +43,7 @@
     },
     "linux": {
       "deb": {
-        "depends": ["nodejs"]
+        "depends": []
       }
     },
     "macOS": {
