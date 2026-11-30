@@ -349,6 +349,11 @@ export function App() {
       activeSkillIds: sessionSkills.activeSkillIds,
     });
     if (session.backend === "native") {
+      dispatch({
+        type: "btw.threads.merged",
+        sessionId: session.id,
+        threads: btwList.threads,
+      });
       const latestThread = btwList.threads[0] ?? null;
       const turnSeqBefore = latestThread
         ? (btwTurnEventSeqRef.current.get(latestThread.id) ?? 0)

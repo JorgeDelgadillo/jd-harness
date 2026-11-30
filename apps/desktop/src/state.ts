@@ -166,6 +166,11 @@ export type Action =
     }
   | { type: "session.skills.updated"; sessionId: string; activeSkillIds: string[] }
   | {
+      type: "btw.threads.merged";
+      sessionId: string;
+      threads: BtwThread[];
+    }
+  | {
       type: "btw.loaded";
       sessionId: string;
       threads: BtwThread[];
@@ -529,11 +534,20 @@ export function reducer(state: AppState, action: Action): AppState {
         ? { ...state, activeSkillIds: action.activeSkillIds }
         : state;
 
-    case "btw.loaded":
+    case "btw.threads.merged": {
       if (action.sessionId !== state.activeId) return state;
+      const seen = new Set(state.btwThreads.map((t) => t.id));
+      const added = action.threads.filter((t) => !seen.has(t.id));
+      return added.length > 0 ? { ...state, btwThreads: [...state.btwThreads, ...added] } : state;
+    }
+
+    case "btw.loaded": {
+      if (action.sessionId !== state.activeId) return state;
+      const seen = new Set(action.threads.map((t) => t.id));
+      const merged = [...state.btwThreads.filter((t) => !seen.has(t.id)), ...action.threads];
       return {
         ...state,
-        btwThreads: action.threads,
+        btwThreads: merged,
         activeBtwThreadId: action.activeThreadId,
         btwMessages: action.messages,
         btwCalls: rebuildCallsFromBlocks(
@@ -542,6 +556,7 @@ export function reducer(state: AppState, action: Action): AppState {
         btwStreaming: null,
         btwTurnActive: action.turnActive,
       };
+    }
 
     case "btw.created": {
       if (action.thread.sessionId !== state.activeId) return state;
