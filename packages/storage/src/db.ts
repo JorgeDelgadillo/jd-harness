@@ -123,6 +123,27 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (session_id, skill_id)
   );
   `,
+  // v9 — structured task state and bounded artifact references (Phase 4).
+  `
+  CREATE TABLE session_task_state (
+    session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+    state_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE session_artifacts (
+    id          TEXT PRIMARY KEY,
+    session_id  TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    tool_name   TEXT NOT NULL,
+    content     TEXT NOT NULL,
+    total_chars INTEGER NOT NULL,
+    total_lines INTEGER NOT NULL,
+    preview     TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+  );
+
+  CREATE INDEX idx_artifacts_session ON session_artifacts (session_id, created_at);
+  `,
 ];
 
 export function openDatabase(path: string): Database.Database {

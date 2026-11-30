@@ -10,6 +10,7 @@ type ToolInput = Record<string, unknown>;
  */
 export const DEFAULT_RULES: PermissionRule[] = [
   { tool: "read_file", pattern: null, effect: "allow", scope: "global", createdAt: "" },
+  { tool: "read_artifact", pattern: null, effect: "allow", scope: "global", createdAt: "" },
   { tool: "grep", pattern: null, effect: "allow", scope: "global", createdAt: "" },
   { tool: "glob", pattern: null, effect: "allow", scope: "global", createdAt: "" },
   { tool: "web_fetch", pattern: null, effect: "ask", scope: "global", createdAt: "" },

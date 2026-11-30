@@ -18,6 +18,7 @@ import {
   splitForCompaction,
   toToolSchemas,
 } from "./context";
+import { formatArtifactReference, formatTaskStatePrompt, isTaskStateEmpty } from "./continuity";
 import type { EngineConfig } from "./engine";
 import { buildRememberRule, PermissionEngine } from "./permissions";
 import type { PermissionReply, RunnerContext, TurnRunner } from "./runner";
@@ -171,21 +172,28 @@ export class NativeRunner implements TurnRunner {
       if (loaded) activeSkillBlocks.push(formatActiveSkillBlock(loaded));
     }
 
-    const baseSystem = buildSystemPrompt(session.workdir, [...tools.keys()], config.now());
-    const systemWithoutActiveSkills =
-      skillCatalogPrompt.length > 0 ? `${baseSystem}\n\n${skillCatalogPrompt}` : baseSystem;
-    const system =
-      activeSkillBlocks.length > 0
-        ? `${systemWithoutActiveSkills}\n\n${activeSkillBlocks.join("\n\n")}`
-        : systemWithoutActiveSkills;
+    const taskState = storage.getTaskState(sessionId);
+    const taskStateBlock =
+      taskState && !isTaskStateEmpty(taskState) ? formatTaskStatePrompt(taskState) : "";
 
-    const activeSkillTokens = activeSkillBlocks.reduce(
-      (sum, block) => sum + estimateTokens(block),
-      0,
-    );
+    const baseSystem = buildSystemPrompt(session.workdir, [...tools.keys()], config.now());
+    const systemWithoutDynamicSections =
+      skillCatalogPrompt.length > 0 ? `${baseSystem}\n\n${skillCatalogPrompt}` : baseSystem;
+    const dynamicSections = [
+      ...(taskStateBlock.length > 0 ? [taskStateBlock] : []),
+      ...activeSkillBlocks,
+    ];
+    const system =
+      dynamicSections.length > 0
+        ? `${systemWithoutDynamicSections}\n\n${dynamicSections.join("\n\n")}`
+        : systemWithoutDynamicSections;
+
+    const dynamicTokens =
+      (taskStateBlock.length > 0 ? estimateTokens(taskStateBlock) : 0) +
+      activeSkillBlocks.reduce((sum, block) => sum + estimateTokens(block), 0);
     const historyBudget = Math.max(
       Math.floor(config.maxContextTokens * 0.25),
-      config.maxContextTokens - activeSkillTokens,
+      config.maxContextTokens - dynamicTokens,
     );
 
     const history = storage.listMessages(sessionId);
@@ -210,12 +218,13 @@ export class NativeRunner implements TurnRunner {
         step,
         model: request.model,
         maxContextTokens: config.maxContextTokens,
-        system: systemWithoutActiveSkills,
+        system: systemWithoutDynamicSections,
         tools: request.tools,
         nativeToolNames: this.ctx.getNativeToolNames(),
         messages: request.messages,
         taskStateMessageCount,
         activeSkills: activeSkillBlocks,
+        extraTaskState: taskStateBlock.length > 0 ? [taskStateBlock] : [],
       });
       emit("context.inspected", { report });
       emit("log", { level: "info", message: formatContextReport(report) });
@@ -543,10 +552,29 @@ export class NativeRunner implements TurnRunner {
         info.state = result.isError ? "failed" : "done";
         info.isError = result.isError;
         info.result = truncate(result.content, config.toolCardCap);
+        let modelContent = truncate(result.content, config.toolResultCap);
+        if (result.content.length > config.toolResultCap && call.name !== "read_artifact") {
+          try {
+            const ref = storage.saveArtifact({
+              id: newId(),
+              sessionId,
+              toolName: call.name,
+              content: result.content,
+              preview: modelContent,
+              createdAt: config.now(),
+            });
+            modelContent = formatArtifactReference(ref, modelContent);
+          } catch (artifactErr) {
+            emit("log", {
+              level: "warn",
+              message: `Failed to persist tool output artifact for ${call.name}: ${errorMessage(artifactErr)}`,
+            });
+          }
+        }
         results.push({
           type: "tool_result",
           callId: call.callId,
-          content: truncate(result.content, config.toolResultCap),
+          content: modelContent,
           isError: result.isError,
         });
       } catch (err) {
