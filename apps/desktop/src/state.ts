@@ -45,6 +45,7 @@ export interface AppState {
   streaming: StreamingState | null;
   turnStatus: TurnStatusInfo | null;
   permission: PermissionRequest | null;
+  permissionQueue: PermissionRequest[];
   needsApiKey: boolean;
   provider: string;
   model: string;
@@ -83,6 +84,7 @@ export const initialState: AppState = {
   streaming: null,
   turnStatus: null,
   permission: null,
+  permissionQueue: [],
   needsApiKey: false,
   provider: "",
   model: "",
@@ -268,6 +270,7 @@ export function reducer(state: AppState, action: Action): AppState {
         turnActive: false,
         turnStatus: null,
         permission: null,
+        permissionQueue: [],
         sessionMcpServers: [],
         availableSkills: [],
         activeSkillIds: [],
@@ -286,6 +289,7 @@ export function reducer(state: AppState, action: Action): AppState {
         turnActive: false,
         turnStatus: null,
         permission: null,
+        permissionQueue: [],
         sessionMcpServers: [],
         availableSkills: [],
         activeSkillIds: [],
@@ -297,18 +301,21 @@ export function reducer(state: AppState, action: Action): AppState {
       const activeSessionDeleted = state.sessions.some(
         (session) => session.id === state.activeId && session.projectId === action.projectId,
       );
-      const permissionDeleted =
-        state.permission !== null &&
-        state.sessions.some(
-          (session) =>
-            session.id === state.permission?.sessionId && session.projectId === action.projectId,
-        );
+      const deletedSessionIds = new Set(
+        state.sessions
+          .filter((session) => session.projectId === action.projectId)
+          .map((session) => session.id),
+      );
+      const remainingPermissions = state.permissionQueue.filter(
+        (req) => !deletedSessionIds.has(req.sessionId),
+      );
       return {
         ...state,
         projects: state.projects.filter((project) => project.id !== action.projectId),
         sessions: state.sessions.filter((session) => session.projectId !== action.projectId),
         activeProjectId: state.activeProjectId === action.projectId ? null : state.activeProjectId,
-        ...(permissionDeleted ? { permission: null } : {}),
+        permissionQueue: remainingPermissions,
+        permission: remainingPermissions[0] ?? null,
         ...(activeSessionDeleted
           ? {
               activeId: null,
@@ -343,11 +350,14 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case "session.deleted": {
       const isActive = state.activeId === action.sessionId;
-      const permissionDeleted = state.permission?.sessionId === action.sessionId;
+      const remainingPermissions = state.permissionQueue.filter(
+        (req) => req.sessionId !== action.sessionId,
+      );
       return {
         ...state,
         sessions: state.sessions.filter((s) => s.id !== action.sessionId),
-        ...(permissionDeleted ? { permission: null } : {}),
+        permissionQueue: remainingPermissions,
+        permission: remainingPermissions[0] ?? null,
         ...(isActive
           ? {
               activeId: null,
@@ -376,6 +386,7 @@ export function reducer(state: AppState, action: Action): AppState {
         turnActive: false,
         turnStatus: null,
         permission: null,
+        permissionQueue: [],
         ...EMPTY_BTW_STATE,
         usage: {
           inputTokens: action.usage.inputTokens,
@@ -439,11 +450,18 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, calls };
     }
 
-    case "permission.requested":
-      return { ...state, permission: action.request };
+    case "permission.requested": {
+      const exists = state.permissionQueue.some(
+        (req) => req.requestId === action.request.requestId,
+      );
+      const nextQueue = exists ? state.permissionQueue : [...state.permissionQueue, action.request];
+      return { ...state, permissionQueue: nextQueue, permission: nextQueue[0] ?? null };
+    }
 
-    case "permission.resolved":
-      return { ...state, permission: null };
+    case "permission.resolved": {
+      const nextQueue = state.permissionQueue.filter((req) => req.requestId !== action.requestId);
+      return { ...state, permissionQueue: nextQueue, permission: nextQueue[0] ?? null };
+    }
 
     case "turn.started":
       return { ...state, turnActive: true, streaming: null, turnStatus: null };

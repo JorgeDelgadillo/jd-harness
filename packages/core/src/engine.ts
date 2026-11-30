@@ -827,9 +827,12 @@ export class Engine {
       );
     }
     const abort = new AbortController();
-    const done = this.nativeRunner.runBtwTurn(session, thread, params.content, abort);
+    let resolveDone!: () => void;
+    const done = new Promise<void>((resolve) => {
+      resolveDone = resolve;
+    });
     this.activeBtw.set(thread.id, { sessionId: session.id, abort, done });
-    void done;
+    void this.nativeRunner.runBtwTurn(session, thread, params.content, abort).finally(resolveDone);
     return { ok: true };
   }
 

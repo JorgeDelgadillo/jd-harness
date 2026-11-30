@@ -247,6 +247,8 @@ export function App() {
   const btwRequestId = useRef(0);
   const activationSeqRef = useRef(0);
   const btwSelectionSeqRef = useRef(0);
+  const btwTurnEventSeqRef = useRef<Map<string, number>>(new Map());
+  const btwTurnStateRef = useRef<Map<string, boolean>>(new Map());
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = state.activeId;
   const activeBtwThreadIdRef = useRef<string | null>(null);
@@ -348,17 +350,25 @@ export function App() {
     });
     if (session.backend === "native") {
       const latestThread = btwList.threads[0] ?? null;
+      const turnSeqBefore = latestThread
+        ? (btwTurnEventSeqRef.current.get(latestThread.id) ?? 0)
+        : 0;
       const latestBtw = latestThread
         ? await coreCall("btw.open", { threadId: latestThread.id }).catch(() => null)
         : null;
       if (activationSeqRef.current !== seq) return;
+      const resolvedTurnActive = latestBtw
+        ? (btwTurnEventSeqRef.current.get(latestBtw.thread.id) ?? 0) > turnSeqBefore
+          ? (btwTurnStateRef.current.get(latestBtw.thread.id) ?? latestBtw.turnActive)
+          : latestBtw.turnActive
+        : false;
       dispatch({
         type: "btw.loaded",
         sessionId: session.id,
         threads: btwList.threads,
         activeThreadId: latestBtw ? latestBtw.thread.id : null,
         messages: latestBtw ? latestBtw.messages : [],
-        turnActive: latestBtw ? latestBtw.turnActive : false,
+        turnActive: resolvedTurnActive,
       });
     }
   }, []);
@@ -371,6 +381,21 @@ export function App() {
         if (event.event === "core.died") {
           dispatch({ type: "core.died" });
           return;
+        }
+        if (event.event === "btw.turn.started") {
+          const params = event.params as CoreEventMap["btw.turn.started"];
+          btwTurnEventSeqRef.current.set(
+            params.threadId,
+            (btwTurnEventSeqRef.current.get(params.threadId) ?? 0) + 1,
+          );
+          btwTurnStateRef.current.set(params.threadId, true);
+        } else if (event.event === "btw.turn.completed" || event.event === "btw.turn.aborted") {
+          const params = event.params as CoreEventMap["btw.turn.completed"];
+          btwTurnEventSeqRef.current.set(
+            params.threadId,
+            (btwTurnEventSeqRef.current.get(params.threadId) ?? 0) + 1,
+          );
+          btwTurnStateRef.current.set(params.threadId, false);
         }
         handleCoreEvent(event, activeIdRef.current, dispatch, showError);
       });
@@ -531,16 +556,21 @@ export function App() {
       const sessionId = activeIdRef.current;
       if (!sessionId) return;
       const seq = ++btwSelectionSeqRef.current;
+      const turnSeqBefore = btwTurnEventSeqRef.current.get(threadId) ?? 0;
       try {
         const opened = await coreCall("btw.open", { threadId });
         if (activeIdRef.current !== sessionId || btwSelectionSeqRef.current !== seq) return;
         if (opened.thread.sessionId !== sessionId) return;
+        const turnActive =
+          (btwTurnEventSeqRef.current.get(opened.thread.id) ?? 0) > turnSeqBefore
+            ? (btwTurnStateRef.current.get(opened.thread.id) ?? opened.turnActive)
+            : opened.turnActive;
         dispatch({
           type: "btw.activated",
           sessionId,
           threadId: opened.thread.id,
           messages: opened.messages,
-          turnActive: opened.turnActive,
+          turnActive,
         });
       } catch (err) {
         console.error("[core] failed to open BTW thread:", err);
@@ -665,15 +695,20 @@ export function App() {
     try {
       await coreCall("btw.delete", { threadId });
       if (nextThread) {
+        const turnSeqBefore = btwTurnEventSeqRef.current.get(nextThread.id) ?? 0;
         const opened = await coreCall("btw.open", { threadId: nextThread.id });
         if (activeIdRef.current !== sessionId || btwSelectionSeqRef.current !== seq) return;
         if (opened.thread.sessionId !== sessionId) return;
+        const turnActive =
+          (btwTurnEventSeqRef.current.get(opened.thread.id) ?? 0) > turnSeqBefore
+            ? (btwTurnStateRef.current.get(opened.thread.id) ?? opened.turnActive)
+            : opened.turnActive;
         dispatch({
           type: "btw.activated",
           sessionId,
           threadId: opened.thread.id,
           messages: opened.messages,
-          turnActive: opened.turnActive,
+          turnActive,
         });
       }
     } catch (err) {
