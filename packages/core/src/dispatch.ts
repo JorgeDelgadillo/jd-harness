@@ -144,6 +144,8 @@ export async function dispatchCommand(
       return engine.deleteBtwThread(p as CoreRequestMap["btw.delete"]);
     case "btw.handoff":
       return engine.handoffBtwThread(p as CoreRequestMap["btw.handoff"]);
+    case "session.metrics.get":
+      return engine.getSessionMetrics(p as CoreRequestMap["session.metrics.get"]);
     default:
       throw new EngineError("unknown_method", `Unknown core method: ${method}`);
   }

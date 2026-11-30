@@ -31,6 +31,7 @@ import {
   type Session,
   type SessionExportFormat,
   type SessionMcpServer,
+  type SessionMetrics,
   type SessionSearchHit,
   type SessionUsage,
   type SkillInfo,
@@ -304,8 +305,12 @@ export class Engine {
   abortTurn(params: { sessionId: string }): { ok: true } {
     const turn = this.active.get(params.sessionId);
     if (!turn) return { ok: true };
+    const wasAborted = turn.abort.signal.aborted;
     turn.abort.abort();
     turn.runner.abortSession(params.sessionId);
+    if (!wasAborted) {
+      this.recordAbortMetric(params.sessionId);
+    }
     return { ok: true };
   }
 
@@ -839,9 +844,24 @@ export class Engine {
   abortBtwTurn(params: { threadId: string }): { ok: true } {
     const turn = this.activeBtw.get(params.threadId);
     if (!turn) return { ok: true };
+    const wasAborted = turn.abort.signal.aborted;
     turn.abort.abort();
     this.nativeRunner.abortBtwThread(params.threadId);
+    if (!wasAborted) {
+      this.recordAbortMetric(turn.sessionId);
+    }
     return { ok: true };
+  }
+
+  private recordAbortMetric(sessionId: string): void {
+    try {
+      this.deps.storage.incrementSessionMetric(sessionId, "aborts", this.deps.config.now());
+    } catch (err) {
+      this.emit("log", {
+        level: "warn",
+        message: `Failed to record abort metric: ${errorMessage(err)}`,
+      });
+    }
   }
 
   async clearBtwThread(params: { threadId: string }): Promise<{ ok: true }> {
@@ -904,6 +924,11 @@ export class Engine {
     this.deps.storage.appendMessage(handoffMessage);
     this.emit("message.completed", { sessionId: session.id, message: handoffMessage });
     return { message: handoffMessage };
+  }
+
+  getSessionMetrics(params: { sessionId: string }): { metrics: SessionMetrics } {
+    const session = this.requireSession(params.sessionId);
+    return { metrics: this.deps.storage.getSessionMetrics(session.id) };
   }
 
   private abortBtwForSession(sessionId: string): void {

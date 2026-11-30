@@ -291,12 +291,29 @@ export class NativeRunner implements TurnRunner {
     const pending = this.pendingPermissions.get(params.requestId);
     if (!pending) return false;
     this.pendingPermissions.delete(params.requestId);
+    if (params.decision === "deny") {
+      this.recordMetric(pending.sessionId, "permission_denials");
+    }
     pending.resolve({ effect: params.decision, remember: params.remember });
     this.ctx.emit("permission.resolved", {
       requestId: params.requestId,
       decision: params.decision,
     });
     return true;
+  }
+
+  private recordMetric(
+    sessionId: string,
+    field: "compactions" | "retries" | "permission_prompts" | "permission_denials" | "aborts",
+  ): void {
+    try {
+      this.ctx.storage.incrementSessionMetric(sessionId, field, this.ctx.getConfig().now());
+    } catch (err) {
+      this.ctx.emit("log", {
+        level: "warn",
+        message: `Failed to record session metric "${field}": ${errorMessage(err)}`,
+      });
+    }
   }
 
   private async runModelStep(
@@ -423,6 +440,7 @@ export class NativeRunner implements TurnRunner {
             aborted = true;
             break;
           }
+          this.recordMetric(sessionId, "retries");
           continue;
         }
         throw err;
@@ -536,7 +554,9 @@ export class NativeRunner implements TurnRunner {
       if (batch.length === 0) return;
       running = await this.summarizeBatch(session, running, batch, apiKey);
       const last = batch[batch.length - 1] as Message;
-      storage.setSummary(session.id, last.id, running, config.now());
+      const now = config.now();
+      storage.setSummary(session.id, last.id, running, now);
+      this.recordMetric(session.id, "compactions");
       batch = [];
       batchTokens = 0;
     };
@@ -883,6 +903,7 @@ export class NativeRunner implements TurnRunner {
             aborted = true;
             break;
           }
+          this.recordMetric(sessionId, "retries");
           continue;
         }
         throw err;
@@ -1082,6 +1103,7 @@ export class NativeRunner implements TurnRunner {
       call: { callId: call.callId, name: call.name, input: call.input },
     };
     return new Promise<PermissionDecision>((resolve) => {
+      this.recordMetric(sessionId, "permission_prompts");
       const wrapped = (decision: PermissionDecision) => {
         this.pendingPermissions.delete(requestId);
         resolve(decision);

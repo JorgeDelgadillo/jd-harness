@@ -168,6 +168,18 @@ const MIGRATIONS: string[] = [
 
   CREATE INDEX idx_btw_messages_thread ON btw_messages (thread_id, created_at);
   `,
+  // v11 — per-session operational metrics for daily-driver hardening (Phase 6).
+  `
+  CREATE TABLE session_metrics (
+    session_id         TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+    compactions        INTEGER NOT NULL DEFAULT 0,
+    retries            INTEGER NOT NULL DEFAULT 0,
+    permission_prompts INTEGER NOT NULL DEFAULT 0,
+    permission_denials INTEGER NOT NULL DEFAULT 0,
+    aborts             INTEGER NOT NULL DEFAULT 0,
+    updated_at         TEXT NOT NULL
+  );
+  `,
 ];
 
 export function openDatabase(path: string): Database.Database {

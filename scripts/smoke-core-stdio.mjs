@@ -74,6 +74,28 @@ try {
     throw new Error("created session missing from session.list");
   }
 
+  // Exercise Phase 4-6 wire commands over real stdio transport
+  const taskState = await call("session.taskState.set", {
+    sessionId: session.id,
+    taskState: { goals: ["smoke goal"] },
+  });
+  if (taskState?.taskState?.goals?.[0] !== "smoke goal") {
+    throw new Error("session.taskState.set failed to persist goals");
+  }
+
+  const btw = await call("btw.create", { sessionId: session.id, mode: "ask" });
+  if (!btw?.id) throw new Error("btw.create returned no id");
+  const btwList = await call("btw.list", { sessionId: session.id });
+  if (!btwList?.threads?.some((t) => t.id === btw.id)) {
+    throw new Error("created BTW thread missing from btw.list");
+  }
+  await call("btw.delete", { threadId: btw.id });
+
+  const metrics = await call("session.metrics.get", { sessionId: session.id });
+  if (metrics?.metrics?.sessionId !== session.id || metrics?.metrics?.manualInterventions !== 0) {
+    throw new Error("session.metrics.get returned unexpected shape");
+  }
+
   await call("session.delete", { sessionId: session.id });
   console.log("SMOKE CORE STDIO: PASS");
 } catch (error) {

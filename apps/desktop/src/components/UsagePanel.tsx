@@ -1,7 +1,8 @@
-import type { UsageBreakdown } from "@jd/contracts";
+import type { SessionMetrics, UsageBreakdown } from "@jd/contracts";
 
 interface Props {
   sessions: UsageBreakdown[];
+  activeMetrics?: SessionMetrics | null;
   onClose: () => void;
 }
 
@@ -15,7 +16,7 @@ function formatTokens(value: number): string {
   return value >= 1000 ? `${(value / 1000).toFixed(1)}k` : String(value);
 }
 
-export function UsagePanel({ sessions, onClose }: Props) {
+export function UsagePanel({ sessions, activeMetrics, onClose }: Props) {
   const totals = sessions.reduce(
     (acc, session) => ({
       turns: acc.turns + session.turns,
@@ -43,6 +44,39 @@ export function UsagePanel({ sessions, onClose }: Props) {
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-3">
+          {activeMetrics && (
+            <div
+              className="mb-3 rounded-lg border border-neutral-800 bg-neutral-950/80 px-3 py-2.5"
+              aria-label="Active session metrics"
+            >
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
+                Active session metrics
+              </div>
+              <div className="mt-1.5 grid grid-cols-3 gap-2 text-[11px] text-neutral-300">
+                <div>
+                  <span className="text-neutral-500">Turns:</span> {activeMetrics.turns}
+                </div>
+                <div>
+                  <span className="text-neutral-500">Compactions:</span> {activeMetrics.compactions}
+                </div>
+                <div>
+                  <span className="text-neutral-500">Retries:</span> {activeMetrics.retries}
+                </div>
+                <div>
+                  <span className="text-neutral-500">Manual interventions:</span>{" "}
+                  {activeMetrics.manualInterventions}
+                </div>
+                <div>
+                  <span className="text-neutral-500">Permissions:</span>{" "}
+                  {activeMetrics.permissionPrompts} ({activeMetrics.permissionDenials} denied)
+                </div>
+                <div>
+                  <span className="text-neutral-500">Aborts:</span> {activeMetrics.aborts}
+                </div>
+              </div>
+            </div>
+          )}
+
           {sessions.length === 0 && (
             <p className="py-6 text-center text-xs text-neutral-500">
               No usage recorded yet. Send a message to populate the log.

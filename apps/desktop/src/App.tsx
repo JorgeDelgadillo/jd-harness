@@ -11,6 +11,7 @@ import type {
   Project,
   Session,
   SessionExportFormat,
+  SessionMetrics,
   SessionSearchHit,
   UsageBreakdown,
 } from "@jd/contracts";
@@ -239,6 +240,7 @@ export function App() {
   );
   const [showUsage, setShowUsage] = useState(false);
   const [usageBreakdown, setUsageBreakdown] = useState<UsageBreakdown[]>([]);
+  const [activeMetrics, setActiveMetrics] = useState<SessionMetrics | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fileRequest, setFileRequest] = useState<{ path: string; id: number } | null>(null);
@@ -937,8 +939,14 @@ export function App() {
   const openUsage = useCallback(async () => {
     const sessionId = activeIdRef.current;
     try {
-      const result = await coreCall("usage.get", sessionId ? { sessionId } : {});
+      const [result, metricsRes] = await Promise.all([
+        coreCall("usage.get", sessionId ? { sessionId } : {}),
+        sessionId
+          ? coreCall("session.metrics.get", { sessionId }).catch(() => null)
+          : Promise.resolve(null),
+      ]);
       setUsageBreakdown(result.sessions);
+      setActiveMetrics(metricsRes ? metricsRes.metrics : null);
       setShowUsage(true);
     } catch (err) {
       console.error("[core] failed to load usage:", err);
@@ -1154,7 +1162,11 @@ export function App() {
               </button>
             )}
             {state.activeId && (
-              <button className="header-usage" onClick={() => void openUsage()}>
+              <button
+                className="header-usage"
+                aria-label="Usage and session metrics"
+                onClick={() => void openUsage()}
+              >
                 {state.usage ? formatCompactTokens(state.usage) : "Usage"}
               </button>
             )}
@@ -1322,7 +1334,13 @@ export function App() {
       {showProjectModal && (
         <ProjectModal onCreate={createProject} onClose={() => setShowProjectModal(false)} />
       )}
-      {showUsage && <UsagePanel sessions={usageBreakdown} onClose={() => setShowUsage(false)} />}
+      {showUsage && (
+        <UsagePanel
+          sessions={usageBreakdown}
+          activeMetrics={activeMetrics}
+          onClose={() => setShowUsage(false)}
+        />
+      )}
     </div>
   );
 }
