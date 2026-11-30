@@ -117,6 +117,59 @@ fn default_workdir(app: &AppHandle) -> PathBuf {
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
 }
 
+/// Strip AppImage-injected library paths before spawning host binaries
+/// (such as `/usr/bin/node` or `xdg-open`) so they link against the host's
+/// system libraries instead of the older libraries bundled inside the AppImage.
+fn strip_appdir_entries(value: &str, appdir: &str, sep: char) -> Option<String> {
+    let prefix = appdir.trim_end_matches('/');
+    if prefix.is_empty() {
+        return Some(value.to_string());
+    }
+    let kept: Vec<&str> = value
+        .split(sep)
+        .filter(|entry| {
+            let trimmed = entry.trim();
+            !trimmed.is_empty() && trimmed != prefix && !trimmed.starts_with(&format!("{prefix}/"))
+        })
+        .collect();
+    if kept.is_empty() {
+        None
+    } else {
+        Some(kept.join(&sep.to_string()))
+    }
+}
+
+fn sanitize_host_command(command: &mut Command) {
+    let Ok(appdir) = std::env::var("APPDIR") else {
+        return;
+    };
+    if appdir.trim().is_empty() {
+        return;
+    }
+
+    if let Ok(ld_library_path) = std::env::var("LD_LIBRARY_PATH") {
+        match strip_appdir_entries(&ld_library_path, &appdir, ':') {
+            Some(cleaned) => {
+                command.env("LD_LIBRARY_PATH", cleaned);
+            }
+            None => {
+                command.env_remove("LD_LIBRARY_PATH");
+            }
+        }
+    }
+
+    if let Ok(ld_preload) = std::env::var("LD_PRELOAD") {
+        match strip_appdir_entries(&ld_preload, &appdir, ' ') {
+            Some(cleaned) => {
+                command.env("LD_PRELOAD", cleaned);
+            }
+            None => {
+                command.env_remove("LD_PRELOAD");
+            }
+        }
+    }
+}
+
 fn spawn_core(app: &AppHandle, state: &Arc<CoreState>) -> Result<(), String> {
     let entry = core_entry(app);
     if !std::path::Path::new(&entry).exists() {
@@ -130,12 +183,15 @@ fn spawn_core(app: &AppHandle, state: &Arc<CoreState>) -> Result<(), String> {
         "[shell] starting core: {entry} (node: {node}, workdir: {})",
         workdir.display()
     );
-    let mut child = Command::new(&node)
+    let mut command = Command::new(&node);
+    command
         .arg(&entry)
         .current_dir(&workdir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
+        .stderr(Stdio::inherit());
+    sanitize_host_command(&mut command);
+    let mut child = command
         .spawn()
         .map_err(|e| format!("failed to spawn node {entry}: {e}"))?;
 
@@ -394,6 +450,7 @@ fn open_external(url: String) -> Result<(), String> {
     let mut command = {
         let mut command = Command::new("xdg-open");
         command.arg(&url);
+        sanitize_host_command(&mut command);
         command
     };
     #[cfg(target_os = "windows")]
@@ -437,7 +494,7 @@ fn stop_children() {
 
 #[cfg(test)]
 mod tests {
-    use super::validate_external_url;
+    use super::{strip_appdir_entries, validate_external_url};
 
     #[test]
     fn accepts_http_and_https() {
@@ -450,6 +507,23 @@ mod tests {
         assert!(validate_external_url("file:///etc/passwd").is_err());
         assert!(validate_external_url("https://example.com/\nevil").is_err());
         assert!(validate_external_url("javascript:alert(1)").is_err());
+    }
+
+    #[test]
+    fn strips_appimage_library_paths_and_preserves_host_paths() {
+        let appdir = "/tmp/.mount_jdharnoGBMoO";
+        assert_eq!(
+            strip_appdir_entries("/tmp/.mount_jdharnoGBMoO/usr/lib", appdir, ':'),
+            None
+        );
+        assert_eq!(
+            strip_appdir_entries(
+                "/tmp/.mount_jdharnoGBMoO/usr/lib:/opt/custom/lib:/tmp/.mount_jdharnoGBMoO/lib",
+                appdir,
+                ':'
+            ),
+            Some("/opt/custom/lib".to_string())
+        );
     }
 }
 
