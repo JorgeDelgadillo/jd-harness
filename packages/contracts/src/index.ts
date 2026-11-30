@@ -389,6 +389,32 @@ export interface ArtifactSlice {
   hasMore: boolean;
 }
 
+/** Mode for a Native-only BTW side conversation (Phase 5). */
+export type BtwMode = "aside" | "tangent" | "ask";
+
+/** Explicit handoff strategy from a BTW thread back into the main session. */
+export type BtwHandoffMode = "summarize" | "inject";
+
+/** A persisted BTW side thread linked to a parent Native session. */
+export interface BtwThread {
+  id: string;
+  sessionId: string;
+  mode: BtwMode;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A message stored inside a BTW thread, isolated from the main session transcript. */
+export interface BtwMessage {
+  id: string;
+  threadId: string;
+  role: Role;
+  content: ContentBlock[];
+  createdAt: string;
+  usage: Usage | null;
+}
+
 /** A form/URL prompt sent by a server mid-tool-call (MRTR). */
 export interface McpElicitationRequest {
   requestId: string;
@@ -515,6 +541,14 @@ export interface CoreRequestMap {
     limit?: number;
     query?: string;
   };
+  "btw.list": { sessionId: string };
+  "btw.create": { sessionId: string; mode: BtwMode; title?: string };
+  "btw.open": { threadId: string };
+  "btw.send": { threadId: string; content: string };
+  "btw.abort": { threadId: string };
+  "btw.clear": { threadId: string };
+  "btw.delete": { threadId: string };
+  "btw.handoff": { threadId: string; mode: BtwHandoffMode };
 }
 
 export type CoreMethod = keyof CoreRequestMap & string;
@@ -587,6 +621,14 @@ export interface CoreResultMap {
   "session.taskState.set": { taskState: TaskState };
   "session.artifacts.list": { artifacts: ArtifactRef[] };
   "session.artifact.read": ArtifactSlice;
+  "btw.list": { threads: BtwThread[] };
+  "btw.create": BtwThread;
+  "btw.open": { thread: BtwThread; messages: BtwMessage[] };
+  "btw.send": { ok: true };
+  "btw.abort": { ok: true };
+  "btw.clear": { ok: true };
+  "btw.delete": { ok: true };
+  "btw.handoff": { message: Message };
 }
 
 // ---------------------------------------------------------------------------
@@ -617,6 +659,16 @@ export interface CoreEventMap {
   "session.mcp.updated": { sessionId: string; servers: SessionMcpServer[] };
   "session.skills.updated": { sessionId: string; activeSkillIds: string[] };
   "session.taskState.updated": { sessionId: string; taskState: TaskState };
+  "btw.created": { thread: BtwThread };
+  "btw.updated": { thread: BtwThread };
+  "btw.deleted": { sessionId: string; threadId: string };
+  "btw.cleared": { sessionId: string; threadId: string };
+  "btw.turn.started": { sessionId: string; threadId: string };
+  "btw.turn.completed": { sessionId: string; threadId: string };
+  "btw.turn.aborted": { sessionId: string; threadId: string };
+  "btw.message.delta": { sessionId: string; threadId: string; messageId: string; delta: string };
+  "btw.message.completed": { sessionId: string; threadId: string; message: BtwMessage };
+  "btw.toolcall.updated": { sessionId: string; threadId: string; call: ToolCallInfo };
   "opencode.status": { status: OpenCodeStatus };
   "mcp.elicitation.requested": { request: McpElicitationRequest };
   "mcp.elicitation.resolved": { requestId: string };

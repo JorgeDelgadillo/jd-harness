@@ -1,4 +1,6 @@
 import type {
+  BtwMessage,
+  BtwThread,
   ContentBlock,
   Message,
   PermissionRequest,
@@ -8,6 +10,13 @@ import type {
   Usage,
 } from "@jd/contracts";
 import type { LlmProvider, ProviderMessage, ProviderRequest } from "@jd/providers";
+import {
+  buildBtwSystemPrompt,
+  buildMainSessionSnapshot,
+  formatBtwTranscript,
+  READ_ONLY_BTW_TOOLS,
+  selectBtwTools,
+} from "./btw";
 import {
   buildContextReport,
   buildProviderMessages,
@@ -38,6 +47,7 @@ interface PermissionDecision {
 
 interface PendingPermission {
   sessionId: string;
+  threadId?: string;
   resolve: (decision: PermissionDecision) => void;
 }
 
@@ -52,7 +62,9 @@ export interface NativeRunnerContext extends RunnerContext {
   getProvider: () => LlmProvider;
   getConfig: () => EngineConfig;
   getTools: (sessionId: string) => Map<string, Tool>;
+  getBaseNativeTools: () => Map<string, Tool>;
   getNativeToolNames: () => ReadonlySet<string>;
+  onBtwTurnFinished: (threadId: string) => void;
 }
 
 /**
@@ -129,6 +141,138 @@ export class NativeRunner implements TurnRunner {
       this.pendingPermissions.delete(requestId);
       pending.resolve({ effect: "deny", remember: false });
     }
+  }
+
+  abortBtwThread(threadId: string): void {
+    for (const [requestId, pending] of this.pendingPermissions) {
+      if (pending.threadId !== threadId) continue;
+      this.pendingPermissions.delete(requestId);
+      pending.resolve({ effect: "deny", remember: false });
+    }
+  }
+
+  /**
+   * Run an isolated BTW side-conversation turn. Messages and tool results
+   * are written exclusively to `btw_messages` and never touch the main
+   * session's transcript or artifacts.
+   */
+  async runBtwTurn(
+    session: Session,
+    thread: BtwThread,
+    userContent: string,
+    abort: AbortController,
+  ): Promise<void> {
+    const { storage, emit } = this.ctx;
+    const config = this.ctx.getConfig();
+    const sessionId = session.id;
+    const threadId = thread.id;
+    const permissions = new PermissionEngine(storage.listRules());
+
+    emit("btw.turn.started", { sessionId, threadId });
+    let iteration = 0;
+
+    try {
+      const userMessage: BtwMessage = {
+        id: newId(),
+        threadId,
+        role: "user",
+        content: [{ type: "text", text: userContent }],
+        createdAt: config.now(),
+        usage: null,
+      };
+      storage.appendBtwMessage(userMessage);
+      emit("btw.message.completed", { sessionId, threadId, message: userMessage });
+
+      const current = storage.getBtwThread(threadId);
+      if (current && current.title.length === 0) {
+        const title = firstLine(userContent);
+        const now = config.now();
+        storage.setBtwThreadTitle(threadId, title, now);
+        emit("btw.updated", { thread: { ...current, title, updatedAt: now } });
+      }
+
+      while (!abort.signal.aborted) {
+        if (iteration >= config.maxIterations) {
+          emit("log", {
+            level: "warn",
+            message: `BTW turn hit the iteration cap (${config.maxIterations}); stopping.`,
+          });
+          break;
+        }
+        iteration += 1;
+
+        const step = await this.runBtwModelStep(session, thread, abort);
+        if (!step || step.calls.length === 0 || abort.signal.aborted) break;
+        await this.runBtwToolCalls(session, thread, abort, permissions, step.calls);
+      }
+    } catch (err) {
+      if (!abort.signal.aborted) {
+        emit("log", { level: "error", message: errorMessage(err) });
+      }
+    } finally {
+      this.ctx.onBtwTurnFinished(threadId);
+      if (abort.signal.aborted) {
+        emit("btw.turn.aborted", { sessionId, threadId });
+      } else {
+        emit("btw.turn.completed", { sessionId, threadId });
+      }
+    }
+  }
+
+  /**
+   * Distill a BTW thread into a concise summary for explicit `/btw:summarize` handoff.
+   */
+  async summarizeBtwThread(
+    session: Session,
+    thread: BtwThread,
+    messages: BtwMessage[],
+  ): Promise<string> {
+    const provider = this.ctx.getProvider();
+    const config = this.ctx.getConfig();
+    const apiKey = await this.requireApiKey();
+    const transcript = formatBtwTranscript(messages);
+    if (transcript.trim().length === 0) {
+      throw new EngineError("btw_empty", "Nothing to summarize in this BTW thread.");
+    }
+
+    const system = [
+      "You distill a side conversation (BTW) into a concise handoff note for the main coding session.",
+      "Preserve key findings, decisions, relevant file paths, and actionable takeaways.",
+      "Be dense and direct. Output only the summary.",
+    ].join(" ");
+
+    let text = "";
+    let usage: Usage | null = null;
+    for await (const event of provider.stream(
+      {
+        system,
+        model: config.model,
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: `Summarize this BTW (${thread.mode}) discussion for the main session:\n\n${transcript}`,
+              },
+            ],
+          },
+        ],
+        tools: [],
+        maxTokens: Math.min(2_048, config.maxTokens),
+      },
+      apiKey,
+    )) {
+      if (event.type === "text_delta") text += event.text;
+      else if (event.type === "message_done") usage = event.usage;
+    }
+
+    if (usage) this.recordUsage(session.id, usage);
+    const summary = text.trim();
+    if (summary.length === 0) {
+      throw new EngineError("btw_summarize_failed", "Provider returned an empty BTW summary.");
+    }
+    return summary;
   }
 
   respondPermission(params: PermissionReply): boolean {
@@ -607,9 +751,301 @@ export class NativeRunner implements TurnRunner {
     }
   }
 
+  private async requireApiKey(): Promise<string> {
+    const provider = this.ctx.getProvider();
+    const config = this.ctx.getConfig();
+    if (provider.requiresApiKey === false) return "";
+    const apiKey = (await this.ctx.secrets.get(config.secretKey)) ?? "";
+    if (!apiKey) {
+      this.ctx.emit("secrets.missing", { key: config.secretKey });
+      throw new EngineError("missing_secret", `Secret "${config.secretKey}" is not set.`);
+    }
+    return apiKey;
+  }
+
+  private async runBtwModelStep(
+    session: Session,
+    thread: BtwThread,
+    abort: AbortController,
+  ): Promise<{ calls: PendingToolCall[] } | null> {
+    const { storage, emit } = this.ctx;
+    const provider = this.ctx.getProvider();
+    const config = this.ctx.getConfig();
+    const sessionId = session.id;
+    const threadId = thread.id;
+    const apiKey = await this.requireApiKey();
+
+    const tools = selectBtwTools(
+      thread.mode,
+      this.ctx.getTools(sessionId),
+      this.ctx.getBaseNativeTools(),
+    );
+
+    const mainSnapshot =
+      thread.mode === "tangent"
+        ? ""
+        : buildMainSessionSnapshot({
+            messages: storage.listMessages(sessionId),
+            taskState: storage.getTaskState(sessionId),
+            summary: storage.getSummary(sessionId)?.summary ?? null,
+          });
+
+    const system = buildBtwSystemPrompt({
+      mode: thread.mode,
+      workdir: session.workdir,
+      toolNames: [...tools.keys()],
+      now: config.now(),
+      ...(mainSnapshot.length > 0 ? { mainSnapshot } : {}),
+    });
+
+    const btwHistory: Message[] = storage.listBtwMessages(threadId).map((m) => ({
+      id: m.id,
+      sessionId: threadId,
+      role: m.role,
+      content: m.content,
+      createdAt: m.createdAt,
+      usage: m.usage,
+    }));
+    const systemTokens = estimateTokens(system);
+    const historyBudget = Math.max(
+      Math.floor(config.maxContextTokens * 0.25),
+      config.maxContextTokens - systemTokens,
+    );
+    const messages = buildProviderMessages(btwHistory, historyBudget);
+
+    const request: ProviderRequest = {
+      system,
+      model: config.model,
+      messages,
+      tools: toToolSchemas(tools),
+      maxTokens: config.maxTokens,
+    };
+
+    const assistantId = newId();
+    let text = "";
+    const calls: PendingToolCall[] = [];
+    let usage: Usage | null = null;
+    let aborted = false;
+
+    let emitted = false;
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        for await (const event of provider.stream(request, apiKey, abort.signal)) {
+          emitted = true;
+          if (event.type === "text_delta") {
+            text += event.text;
+            emit("btw.message.delta", {
+              sessionId,
+              threadId,
+              messageId: assistantId,
+              delta: event.text,
+            });
+          } else if (event.type === "tool_call") {
+            calls.push({ callId: event.callId, name: event.name, input: event.input });
+          } else if (event.type === "message_done") {
+            usage = event.usage;
+          }
+        }
+        break;
+      } catch (err) {
+        if (abort.signal.aborted) {
+          aborted = true;
+          break;
+        }
+        if (attempt < MAX_PROVIDER_RETRIES && !emitted && isRetryableProviderError(err)) {
+          const delayMs = PROVIDER_RETRY_BASE_MS * 2 ** attempt;
+          emit("log", {
+            level: "warn",
+            message: `Provider error in BTW; retrying in ${delayMs}ms (attempt ${attempt + 2}/${MAX_PROVIDER_RETRIES + 1}): ${errorMessage(err)}`,
+          });
+          await abortableDelay(delayMs, abort.signal);
+          if (abort.signal.aborted) {
+            aborted = true;
+            break;
+          }
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    const blocks: ContentBlock[] = [];
+    if (text.length > 0) blocks.push({ type: "text", text });
+    if (!aborted) {
+      for (const call of calls) {
+        blocks.push({
+          type: "tool_call",
+          callId: call.callId,
+          name: call.name,
+          input: call.input,
+        });
+      }
+    }
+    if (blocks.length > 0) {
+      const message: BtwMessage = {
+        id: assistantId,
+        threadId,
+        role: "assistant",
+        content: blocks,
+        createdAt: config.now(),
+        usage,
+      };
+      storage.appendBtwMessage(message);
+      emit("btw.message.completed", { sessionId, threadId, message });
+    }
+
+    if (usage) {
+      this.recordUsage(sessionId, usage);
+    }
+
+    return aborted ? null : { calls };
+  }
+
+  private async runBtwToolCalls(
+    session: Session,
+    thread: BtwThread,
+    abort: AbortController,
+    permissions: PermissionEngine,
+    calls: PendingToolCall[],
+  ): Promise<void> {
+    const { storage, emit } = this.ctx;
+    const config = this.ctx.getConfig();
+    const sessionId = session.id;
+    const threadId = thread.id;
+    const tools = selectBtwTools(
+      thread.mode,
+      this.ctx.getTools(sessionId),
+      this.ctx.getBaseNativeTools(),
+    );
+    const results: ToolResultBlock[] = [];
+
+    for (const call of calls) {
+      if (abort.signal.aborted) break;
+
+      const info: ToolCallInfo = {
+        callId: call.callId,
+        sessionId,
+        name: call.name,
+        input: call.input,
+        state: "pending",
+        result: null,
+        isError: false,
+        durationMs: null,
+      };
+      const emitCall = () =>
+        emit("btw.toolcall.updated", { sessionId, threadId, call: { ...info } });
+      emitCall();
+
+      const input =
+        call.input != null && typeof call.input === "object"
+          ? (call.input as Record<string, unknown>)
+          : {};
+
+      if (thread.mode === "ask" && !READ_ONLY_BTW_TOOLS.has(call.name)) {
+        info.state = "denied";
+        info.isError = true;
+        info.result = "Read-only BTW (/btw:ask) cannot write files or execute shell commands.";
+        emitCall();
+        results.push({
+          type: "tool_result",
+          callId: call.callId,
+          content: info.result,
+          isError: true,
+        });
+        continue;
+      }
+
+      const tool = tools.get(call.name);
+      if (!tool) {
+        info.state = "failed";
+        info.isError = true;
+        info.result = `Unknown tool: ${call.name}`;
+        emitCall();
+        results.push({
+          type: "tool_result",
+          callId: call.callId,
+          content: info.result,
+          isError: true,
+        });
+        continue;
+      }
+
+      let effect = permissions.decide(call.name, input);
+      if (effect === "ask" && config.permissionMode === "auto") {
+        effect = "allow";
+      }
+      if (effect === "ask") {
+        const decision = await this.requestPermission(sessionId, call, threadId);
+        effect = decision.effect;
+        if (decision.remember) {
+          const rule = buildRememberRule(call.name, input, decision.effect, config.now());
+          storage.addRule(rule, config.now());
+          permissions = new PermissionEngine(storage.listRules());
+        }
+      }
+      if (effect === "deny") {
+        info.state = "denied";
+        info.isError = true;
+        info.result = "Permission denied by the user or a permission rule.";
+        emitCall();
+        results.push({
+          type: "tool_result",
+          callId: call.callId,
+          content: "The user or a permission rule denied this tool call.",
+          isError: true,
+        });
+        continue;
+      }
+
+      info.state = "running";
+      emitCall();
+      const startedAt = Date.now();
+      try {
+        const result = await tool.execute(input, {
+          workdir: session.workdir,
+          signal: abort.signal,
+        });
+        info.state = result.isError ? "failed" : "done";
+        info.isError = result.isError;
+        info.result = truncate(result.content, config.toolCardCap);
+        results.push({
+          type: "tool_result",
+          callId: call.callId,
+          content: truncate(result.content, config.toolResultCap),
+          isError: result.isError,
+        });
+      } catch (err) {
+        info.state = "failed";
+        info.isError = true;
+        info.result = errorMessage(err);
+        results.push({
+          type: "tool_result",
+          callId: call.callId,
+          content: `Tool execution failed: ${errorMessage(err)}`,
+          isError: true,
+        });
+      }
+      info.durationMs = Date.now() - startedAt;
+      emitCall();
+    }
+
+    if (results.length > 0) {
+      const message: BtwMessage = {
+        id: newId(),
+        threadId,
+        role: "user",
+        content: results,
+        createdAt: config.now(),
+        usage: null,
+      };
+      storage.appendBtwMessage(message);
+    }
+  }
+
   private async requestPermission(
     sessionId: string,
     call: PendingToolCall,
+    threadId?: string,
   ): Promise<PermissionDecision> {
     const requestId = newId();
     const request: PermissionRequest = {
@@ -622,7 +1058,11 @@ export class NativeRunner implements TurnRunner {
         this.pendingPermissions.delete(requestId);
         resolve(decision);
       };
-      this.pendingPermissions.set(requestId, { sessionId, resolve: wrapped });
+      this.pendingPermissions.set(requestId, {
+        sessionId,
+        ...(threadId !== undefined ? { threadId } : {}),
+        resolve: wrapped,
+      });
       this.ctx.emit("permission.requested", { request });
     });
   }

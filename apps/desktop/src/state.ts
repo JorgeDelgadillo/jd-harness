@@ -1,5 +1,7 @@
 import type {
   AgentBackend,
+  BtwMessage,
+  BtwThread,
   CoreEventMap,
   McpElicitationRequest,
   McpServerStatus,
@@ -25,6 +27,12 @@ export interface StreamingState {
   messageId: string;
   text: string;
   reasoning: string;
+}
+
+export interface BtwStreamingState {
+  threadId: string;
+  messageId: string;
+  text: string;
 }
 
 export interface AppState {
@@ -55,6 +63,12 @@ export interface AppState {
   sessionMcpServers: SessionMcpServer[];
   availableSkills: SkillInfo[];
   activeSkillIds: string[];
+  btwThreads: BtwThread[];
+  activeBtwThreadId: string | null;
+  btwMessages: BtwMessage[];
+  btwCalls: ToolCallInfo[];
+  btwStreaming: BtwStreamingState | null;
+  btwTurnActive: boolean;
   elicitation: McpElicitationRequest | null;
   usage: { inputTokens: number; outputTokens: number } | null;
 }
@@ -87,6 +101,12 @@ export const initialState: AppState = {
   sessionMcpServers: [],
   availableSkills: [],
   activeSkillIds: [],
+  btwThreads: [],
+  activeBtwThreadId: null,
+  btwMessages: [],
+  btwCalls: [],
+  btwStreaming: null,
+  btwTurnActive: false,
   elicitation: null,
   usage: null,
 };
@@ -143,6 +163,29 @@ export type Action =
       activeSkillIds: string[];
     }
   | { type: "session.skills.updated"; sessionId: string; activeSkillIds: string[] }
+  | {
+      type: "btw.loaded";
+      sessionId: string;
+      threads: BtwThread[];
+      activeThreadId: string | null;
+      messages: BtwMessage[];
+    }
+  | { type: "btw.created"; thread: BtwThread }
+  | { type: "btw.updated"; thread: BtwThread }
+  | { type: "btw.activated"; threadId: string; messages: BtwMessage[] }
+  | { type: "btw.deleted"; sessionId: string; threadId: string }
+  | { type: "btw.cleared"; sessionId: string; threadId: string }
+  | { type: "btw.turn.started"; sessionId: string; threadId: string }
+  | { type: "btw.turn.ended"; sessionId: string; threadId: string }
+  | {
+      type: "btw.message.delta";
+      sessionId: string;
+      threadId: string;
+      messageId: string;
+      delta: string;
+    }
+  | { type: "btw.message.completed"; sessionId: string; threadId: string; message: BtwMessage }
+  | { type: "btw.toolcall.updated"; sessionId: string; threadId: string; call: ToolCallInfo }
   | { type: "mcp.elicitation.requested"; request: McpElicitationRequest }
   | { type: "mcp.elicitation.resolved"; requestId: string }
   | { type: "permission.mode"; mode: PermissionMode }
@@ -154,6 +197,14 @@ export type Action =
 
 /** Rebuild tool-call cards from a stored transcript (session resume). */
 export function rebuildCalls(messages: Message[]): ToolCallInfo[] {
+  return rebuildCallsFromBlocks(
+    messages.map((m) => ({ sessionId: m.sessionId, content: m.content })),
+  );
+}
+
+function rebuildCallsFromBlocks(
+  messages: Array<{ sessionId: string; content: Message["content"] }>,
+): ToolCallInfo[] {
   const results = new Map<string, ToolResultBlock>();
   for (const message of messages) {
     for (const block of message.content) {
@@ -182,6 +233,15 @@ export function rebuildCalls(messages: Message[]): ToolCallInfo[] {
   return calls;
 }
 
+const EMPTY_BTW_STATE = {
+  btwThreads: [] as BtwThread[],
+  activeBtwThreadId: null as string | null,
+  btwMessages: [] as BtwMessage[],
+  btwCalls: [] as ToolCallInfo[],
+  btwStreaming: null as BtwStreamingState | null,
+  btwTurnActive: false,
+};
+
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
     case "projects.loaded":
@@ -204,6 +264,7 @@ export function reducer(state: AppState, action: Action): AppState {
         sessionMcpServers: [],
         availableSkills: [],
         activeSkillIds: [],
+        ...EMPTY_BTW_STATE,
         usage: null,
       };
 
@@ -221,6 +282,7 @@ export function reducer(state: AppState, action: Action): AppState {
         sessionMcpServers: [],
         availableSkills: [],
         activeSkillIds: [],
+        ...EMPTY_BTW_STATE,
         usage: null,
       };
 
@@ -248,6 +310,7 @@ export function reducer(state: AppState, action: Action): AppState {
               streaming: null,
               turnActive: false,
               turnStatus: null,
+              ...EMPTY_BTW_STATE,
               usage: null,
             }
           : {}),
@@ -286,6 +349,7 @@ export function reducer(state: AppState, action: Action): AppState {
               streaming: null,
               turnActive: false,
               turnStatus: null,
+              ...EMPTY_BTW_STATE,
               usage: null,
             }
           : {}),
@@ -305,6 +369,7 @@ export function reducer(state: AppState, action: Action): AppState {
         turnActive: false,
         turnStatus: null,
         permission: null,
+        ...EMPTY_BTW_STATE,
         usage: {
           inputTokens: action.usage.inputTokens,
           outputTokens: action.usage.outputTokens,
@@ -438,6 +503,139 @@ export function reducer(state: AppState, action: Action): AppState {
       return action.sessionId === state.activeId
         ? { ...state, activeSkillIds: action.activeSkillIds }
         : state;
+
+    case "btw.loaded":
+      if (action.sessionId !== state.activeId) return state;
+      return {
+        ...state,
+        btwThreads: action.threads,
+        activeBtwThreadId: action.activeThreadId,
+        btwMessages: action.messages,
+        btwCalls: rebuildCallsFromBlocks(
+          action.messages.map((m) => ({ sessionId: action.sessionId, content: m.content })),
+        ),
+        btwStreaming: null,
+        btwTurnActive: false,
+      };
+
+    case "btw.created": {
+      if (action.thread.sessionId !== state.activeId) return state;
+      const exists = state.btwThreads.some((t) => t.id === action.thread.id);
+      return {
+        ...state,
+        btwThreads: exists ? state.btwThreads : [action.thread, ...state.btwThreads],
+        activeBtwThreadId: action.thread.id,
+        btwMessages: exists ? state.btwMessages : [],
+        btwCalls: exists ? state.btwCalls : [],
+        btwStreaming: null,
+        btwTurnActive: false,
+      };
+    }
+
+    case "btw.updated":
+      if (action.thread.sessionId !== state.activeId) return state;
+      return {
+        ...state,
+        btwThreads: state.btwThreads.map((t) => (t.id === action.thread.id ? action.thread : t)),
+      };
+
+    case "btw.activated":
+      return {
+        ...state,
+        activeBtwThreadId: action.threadId,
+        btwMessages: action.messages,
+        btwCalls: rebuildCallsFromBlocks(
+          action.messages.map((m) => ({
+            sessionId: state.activeId ?? "",
+            content: m.content,
+          })),
+        ),
+        btwStreaming: null,
+        btwTurnActive: false,
+      };
+
+    case "btw.deleted": {
+      if (action.sessionId !== state.activeId) return state;
+      const remaining = state.btwThreads.filter((t) => t.id !== action.threadId);
+      const deletedActive = state.activeBtwThreadId === action.threadId;
+      return {
+        ...state,
+        btwThreads: remaining,
+        ...(deletedActive
+          ? {
+              activeBtwThreadId: remaining[0]?.id ?? null,
+              btwMessages: [],
+              btwCalls: [],
+              btwStreaming: null,
+              btwTurnActive: false,
+            }
+          : {}),
+      };
+    }
+
+    case "btw.cleared":
+      if (action.sessionId !== state.activeId || action.threadId !== state.activeBtwThreadId) {
+        return state;
+      }
+      return {
+        ...state,
+        btwMessages: [],
+        btwCalls: [],
+        btwStreaming: null,
+        btwTurnActive: false,
+      };
+
+    case "btw.turn.started":
+      if (action.sessionId !== state.activeId || action.threadId !== state.activeBtwThreadId) {
+        return state;
+      }
+      return { ...state, btwTurnActive: true, btwStreaming: null };
+
+    case "btw.turn.ended":
+      if (action.sessionId !== state.activeId || action.threadId !== state.activeBtwThreadId) {
+        return state;
+      }
+      return { ...state, btwTurnActive: false, btwStreaming: null };
+
+    case "btw.message.delta": {
+      if (action.sessionId !== state.activeId || action.threadId !== state.activeBtwThreadId) {
+        return state;
+      }
+      const current = state.btwStreaming;
+      const same = current !== null && current.messageId === action.messageId;
+      return {
+        ...state,
+        btwStreaming: {
+          threadId: action.threadId,
+          messageId: action.messageId,
+          text: same ? current.text + action.delta : action.delta,
+        },
+      };
+    }
+
+    case "btw.message.completed": {
+      if (action.sessionId !== state.activeId || action.threadId !== state.activeBtwThreadId) {
+        return state;
+      }
+      if (state.btwMessages.some((m) => m.id === action.message.id)) return state;
+      const streamingDone = state.btwStreaming?.messageId === action.message.id;
+      return {
+        ...state,
+        btwMessages: [...state.btwMessages, action.message],
+        btwStreaming: streamingDone ? null : state.btwStreaming,
+      };
+    }
+
+    case "btw.toolcall.updated": {
+      if (action.sessionId !== state.activeId || action.threadId !== state.activeBtwThreadId) {
+        return state;
+      }
+      const index = state.btwCalls.findIndex((c) => c.callId === action.call.callId);
+      const btwCalls = [...state.btwCalls];
+      if (index === -1) btwCalls.push(action.call);
+      else btwCalls[index] = action.call;
+      return { ...state, btwCalls };
+    }
 
     case "mcp.status": {
       const index = state.mcpServers.findIndex((s) => s.name === action.status.name);
