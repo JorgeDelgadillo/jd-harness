@@ -78,6 +78,7 @@ fn core_entry(app: &AppHandle) -> String {
 /// when running against a custom `JD_CORE_ENTRY`.
 fn node_binary(app: &AppHandle, entry: &str) -> String {
     let bin_name = if cfg!(windows) { "node.exe" } else { "node" };
+    let custom_entry = std::env::var(CORE_ENTRY_ENV).is_ok();
     if !cfg!(dev) {
         if let Some(core_dir) = std::path::Path::new(entry)
             .parent()
@@ -88,10 +89,12 @@ fn node_binary(app: &AppHandle, entry: &str) -> String {
                 return sibling.to_string_lossy().into_owned();
             }
         }
-        if let Ok(resource_dir) = app.path().resource_dir() {
-            let packaged = resource_dir.join("core").join("bin").join(bin_name);
-            if packaged.exists() {
-                return packaged.to_string_lossy().into_owned();
+        if !custom_entry {
+            if let Ok(resource_dir) = app.path().resource_dir() {
+                let packaged = resource_dir.join("core").join("bin").join(bin_name);
+                if packaged.exists() {
+                    return packaged.to_string_lossy().into_owned();
+                }
             }
         }
     }
@@ -158,6 +161,25 @@ fn strip_appdir_entries(value: &str, appdir: &str, sep: char) -> Option<String> 
     }
 }
 
+/// `LD_PRELOAD` accepts both ASCII whitespace and `:` as separators (`ld.so(8)`).
+fn strip_appdir_preload(value: &str, appdir: &str) -> Option<String> {
+    let prefix = appdir.trim_end_matches('/');
+    if prefix.is_empty() {
+        return Some(value.to_string());
+    }
+    let kept: Vec<&str> = value
+        .split(|c: char| c.is_ascii_whitespace() || c == ':')
+        .filter(|entry| {
+            !entry.is_empty() && *entry != prefix && !entry.starts_with(&format!("{prefix}/"))
+        })
+        .collect();
+    if kept.is_empty() {
+        None
+    } else {
+        Some(kept.join(" "))
+    }
+}
+
 fn sanitize_host_command(command: &mut Command) {
     let Ok(appdir) = std::env::var("APPDIR") else {
         return;
@@ -178,7 +200,7 @@ fn sanitize_host_command(command: &mut Command) {
     }
 
     if let Ok(ld_preload) = std::env::var("LD_PRELOAD") {
-        match strip_appdir_entries(&ld_preload, &appdir, ' ') {
+        match strip_appdir_preload(&ld_preload, &appdir) {
             Some(cleaned) => {
                 command.env("LD_PRELOAD", cleaned);
             }
@@ -513,7 +535,7 @@ fn stop_children() {
 
 #[cfg(test)]
 mod tests {
-    use super::{strip_appdir_entries, validate_external_url};
+    use super::{strip_appdir_entries, strip_appdir_preload, validate_external_url};
 
     #[test]
     fn accepts_http_and_https() {
@@ -542,6 +564,14 @@ mod tests {
                 ':'
             ),
             Some("/opt/custom/lib".to_string())
+        );
+        assert_eq!(
+            strip_appdir_preload("/opt/host.so:/tmp/.mount_jdharnoGBMoO/lib/x.so", appdir),
+            Some("/opt/host.so".to_string())
+        );
+        assert_eq!(
+            strip_appdir_preload("/tmp/.mount_jdharnoGBMoO/lib/x.so /opt/host.so", appdir),
+            Some("/opt/host.so".to_string())
         );
     }
 }

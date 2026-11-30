@@ -151,8 +151,13 @@ jobs:
           set +e
           timeout 12s env JD_HOME="${SMOKE_HOME}" WEBKIT_DISABLE_DMABUF_RENDERER=1 \
             xvfb-run -a "${WORK_TMP}/squashfs-root/AppRun" >"${LOG_FILE}" 2>&1
+          STATUS=$?
           set -e
           cat "${LOG_FILE}"
+          if [[ "${STATUS}" -ne 124 && "${STATUS}" -ne 0 ]]; then
+            echo "AppImage AppRun exited unexpectedly with status ${STATUS}"
+            exit 1
+          fi
           grep -q "\[shell\] starting core:" "${LOG_FILE}"
           grep -q "\[core\] ready" "${LOG_FILE}"
           if grep -Eqi "LIBFFI|NODE_MODULE_VERSION|failed to spawn" "${LOG_FILE}"; then

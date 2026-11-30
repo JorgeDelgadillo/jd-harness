@@ -103,10 +103,46 @@ mkdirSync(bundledBinDir, { recursive: true });
 const nodeBinaryName = process.platform === "win32" ? "node.exe" : "node";
 const bundledNodePath = path.join(bundledBinDir, nodeBinaryName);
 const hostNodePath = realpathSync(process.execPath);
+verifyPortableNodeBinary(hostNodePath);
 console.log(`[package-core] bundling Node runtime from ${hostNodePath}`);
 copyFileSync(hostNodePath, bundledNodePath);
 if (process.platform !== "win32") {
   chmodSync(bundledNodePath, 0o755);
+}
+
+/**
+ * Guard against bundling a dynamically-linked distro/Homebrew Node that
+ * depends on build-machine-only shared libraries (e.g. /opt/homebrew or /nix/store).
+ */
+function verifyPortableNodeBinary(nodePath) {
+  if (process.platform === "win32") return;
+  try {
+    const output =
+      process.platform === "darwin"
+        ? execFileSync("otool", ["-L", nodePath], { encoding: "utf8" })
+        : execFileSync("ldd", [nodePath], { encoding: "utf8" });
+    const nonPortable = output
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) =>
+        /(\/opt\/homebrew\/|\/usr\/local\/(?:opt|Cellar)\/|\/nix\/store\/|\/home\/linuxbrew\/)/.test(
+          line,
+        ),
+      );
+    if (nonPortable.length > 0) {
+      const detail = nonPortable.join("\n  ");
+      const msg =
+        `[package-core] Node binary ${nodePath} links against build-machine-only libraries:\n  ${detail}\n` +
+        "Use an official standalone Node.js binary (e.g. nvm, nodejs.org, or actions/setup-node) for portable releases.";
+      if (process.env.CI === "true" || process.env.JD_STRICT_PACKAGE === "1") {
+        console.error(msg);
+        process.exit(1);
+      }
+      console.warn(msg);
+    }
+  } catch {
+    // otool/ldd unavailable; skip portability inspection.
+  }
 }
 
 // Keep the resource directory tracked even after a clean package run;
