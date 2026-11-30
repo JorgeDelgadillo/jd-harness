@@ -1,7 +1,7 @@
 {
   "name": "jd-harness",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "A personal AI harness with a desktop GUI for macOS and Linux.",
   "license": "SEE LICENSE IN LICENSE",
   "packageManager": "pnpm@12.21.0",

@@ -3,6 +3,12 @@
 All notable changes to jd-harness are documented here.
 Generated from Conventional Commits.
 
+## v0.6.1 (2026-11-30)
+
+### Fixes
+
+- **packaging:** self-contained bundled Node, AppImage env sanitization, and installer smoke tests (#11) (`2875c56`)
+
 ## v0.6.0 (2026-11-30)
 
 ### Features
