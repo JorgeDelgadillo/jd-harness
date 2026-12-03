@@ -6,7 +6,7 @@
  * between the webview and the core using these shapes.
  */
 
-export const CORE_VERSION = "0.6.0";
+export const CORE_VERSION = "0.6.1";
 export const PROTOCOL_VERSION = 1;
 
 // ---------------------------------------------------------------------------
