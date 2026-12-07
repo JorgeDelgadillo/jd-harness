@@ -1,0 +1,38 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/jd-contracts",
+    "crates/jd-storage",
+    "crates/jd-providers",
+    "crates/jd-mcp",
+    "crates/jd-opencode",
+    "crates/jd-core",
+    "crates/jd-mcp-demo",
+    "crates/jd-xtask",
+]
+
+[workspace.package]
+version = "0.6.1"
+edition = "2024"
+rust-version = "1.97"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tokio-util = "0.7"
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+eventsource-stream = "0.2"
+futures-util = "0.3"
+url = "2"
+clap = { version = "4", features = ["derive"] }
+async-trait = "0.1"
+jd-contracts = { path = "crates/jd-contracts" }
+jd-storage = { path = "crates/jd-storage" }
+jd-providers = { path = "crates/jd-providers" }
+jd-mcp = { path = "crates/jd-mcp" }
+jd-opencode = { path = "crates/jd-opencode" }

@@ -1,0 +1,643 @@
+//! Multi-provider LLM streaming adapters for jd-harness.
+//! Direct Rust port of `packages/providers` using `reqwest` + `eventsource-stream`.
+
+#![forbid(unsafe_code)]
+
+use async_trait::async_trait;
+use eventsource_stream::Eventsource;
+use futures_util::StreamExt;
+use jd_contracts::{ContentBlock, ModelInfo, Role, Usage};
+use reqwest::Client;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::sync::{Arc, Mutex};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ProviderError {
+    #[error("http error: {0}")]
+    Http(#[from] reqwest::Error),
+    #[error("json error: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("provider error ({status}): {message}")]
+    Api { status: u16, message: String },
+    #[error("aborted")]
+    Aborted,
+}
+
+pub type Result<T> = std::result::Result<T, ProviderError>;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProviderMessage {
+    pub role: Role,
+    pub content: Vec<ContentBlock>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ToolSchema {
+    pub name: String,
+    pub description: String,
+    pub input_schema: Value,
+}
+
+#[derive(Debug, Clone)]
+pub struct StreamRequest {
+    pub api_key: String,
+    pub model: String,
+    pub system: String,
+    pub messages: Vec<ProviderMessage>,
+    pub tools: Vec<ToolSchema>,
+    pub max_tokens: u32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum StreamEvent {
+    TextDelta(String),
+    ToolCall {
+        call_id: String,
+        name: String,
+        input: Value,
+    },
+    Done {
+        usage: Usage,
+    },
+    Error(String),
+}
+
+#[async_trait]
+pub trait LlmProvider: Send + Sync {
+    fn id(&self) -> &'static str;
+
+    async fn list_models(&self, api_key: &str) -> Result<Vec<ModelInfo>>;
+
+    async fn stream(
+        &self,
+        req: StreamRequest,
+        tx: mpsc::Sender<StreamEvent>,
+        cancel: CancellationToken,
+    ) -> Result<()>;
+}
+
+// ---------------------------------------------------------------------------
+// Anthropic Messages API (native reqwest + SSE)
+// ---------------------------------------------------------------------------
+
+pub struct AnthropicProvider {
+    client: Client,
+    base_url: String,
+}
+
+impl Default for AnthropicProvider {
+    fn default() -> Self {
+        Self::new("https://api.anthropic.com")
+    }
+}
+
+impl AnthropicProvider {
+    pub fn new(base_url: impl Into<String>) -> Self {
+        Self {
+            client: Client::new(),
+            base_url: base_url.into().trim_end_matches('/').to_owned(),
+        }
+    }
+}
+
+fn to_anthropic_messages(messages: &[ProviderMessage]) -> Vec<Value> {
+    messages
+        .iter()
+        .map(|m| {
+            let content: Vec<Value> = m
+                .content
+                .iter()
+                .map(|b| match b {
+                    ContentBlock::Text { text } => json!({"type": "text", "text": text}),
+                    ContentBlock::ToolCall {
+                        call_id,
+                        name,
+                        input,
+                    } => json!({
+                        "type": "tool_use",
+                        "id": call_id,
+                        "name": name,
+                        "input": input
+                    }),
+                    ContentBlock::ToolResult {
+                        call_id,
+                        content,
+                        is_error,
+                    } => json!({
+                        "type": "tool_result",
+                        "tool_use_id": call_id,
+                        "content": content,
+                        "is_error": is_error
+                    }),
+                })
+                .collect();
+            json!({ "role": m.role.as_str(), "content": content })
+        })
+        .collect()
+}
+
+#[async_trait]
+impl LlmProvider for AnthropicProvider {
+    fn id(&self) -> &'static str {
+        "anthropic"
+    }
+
+    async fn list_models(&self, _api_key: &str) -> Result<Vec<ModelInfo>> {
+        Ok(vec![
+            ModelInfo {
+                id: "claude-sonnet-5-5".into(),
+                name: "Claude Sonnet 5.5".into(),
+                context_length: Some(200_000),
+                input_price_per_m_tok: Some(3.0),
+                output_price_per_m_tok: Some(15.0),
+            },
+            ModelInfo {
+                id: "claude-opus-4-5".into(),
+                name: "Claude Opus 4.5".into(),
+                context_length: Some(200_000),
+                input_price_per_m_tok: Some(15.0),
+                output_price_per_m_tok: Some(75.0),
+            },
+        ])
+    }
+
+    async fn stream(
+        &self,
+        req: StreamRequest,
+        tx: mpsc::Sender<StreamEvent>,
+        cancel: CancellationToken,
+    ) -> Result<()> {
+        let mut body = json!({
+            "model": req.model,
+            "max_tokens": req.max_tokens,
+            "system": req.system,
+            "messages": to_anthropic_messages(&req.messages),
+            "stream": true,
+        });
+        if !req.tools.is_empty() {
+            body["tools"] = serde_json::to_value(&req.tools)?;
+        }
+
+        let resp = self
+            .client
+            .post(format!("{}/v1/messages", self.base_url))
+            .header("x-api-key", &req.api_key)
+            .header("anthropic-version", "2023-06-01")
+            .json(&body)
+            .send()
+            .await?;
+
+        if !resp.status().is_success() {
+            let status = resp.status().as_u16();
+            let message = resp.text().await.unwrap_or_default();
+            return Err(ProviderError::Api { status, message });
+        }
+
+        let mut sse = resp.bytes_stream().eventsource();
+        let mut input_tokens = 0i64;
+        let mut output_tokens = 0i64;
+        let mut cur_tool: Option<(String, String, String)> = None;
+
+        loop {
+            tokio::select! {
+                _ = cancel.cancelled() => return Err(ProviderError::Aborted),
+                item = sse.next() => {
+                    let Some(ev) = item else { break };
+                    let Ok(ev) = ev else { continue };
+                    let Ok(data) = serde_json::from_str::<Value>(&ev.data) else { continue };
+                    match ev.event.as_str() {
+                        "message_start" => {
+                            if let Some(u) = data.pointer("/message/usage/input_tokens").and_then(Value::as_i64) {
+                                input_tokens = u;
+                            }
+                        }
+                        "content_block_start" => {
+                            if data.pointer("/content_block/type").and_then(Value::as_str) == Some("tool_use") {
+                                let id = data.pointer("/content_block/id").and_then(Value::as_str).unwrap_or("").to_owned();
+                                let name = data.pointer("/content_block/name").and_then(Value::as_str).unwrap_or("").to_owned();
+                                cur_tool = Some((id, name, String::new()));
+                            }
+                        }
+                        "content_block_delta" => {
+                            let dtype = data.pointer("/delta/type").and_then(Value::as_str);
+                            if dtype == Some("text_delta") {
+                                if let Some(text) = data.pointer("/delta/text").and_then(Value::as_str) {
+                                    let _ = tx.send(StreamEvent::TextDelta(text.to_owned())).await;
+                                }
+                            } else if dtype == Some("input_json_delta")
+                                && let Some((_, _, ref mut buf)) = cur_tool
+                                && let Some(part) = data.pointer("/delta/partial_json").and_then(Value::as_str)
+                            {
+                                buf.push_str(part);
+                            }
+                        }
+                        "content_block_stop" => {
+                            if let Some((call_id, name, raw_json)) = cur_tool.take() {
+                                let input = serde_json::from_str(&raw_json).unwrap_or_else(|_| json!({}));
+                                let _ = tx.send(StreamEvent::ToolCall { call_id, name, input }).await;
+                            }
+                        }
+                        "message_delta" => {
+                            if let Some(u) = data.pointer("/usage/output_tokens").and_then(Value::as_i64) {
+                                output_tokens = u;
+                            }
+                        }
+                        "error" => {
+                            let msg = data.pointer("/error/message").and_then(Value::as_str).unwrap_or("Anthropic stream error").to_owned();
+                            let _ = tx.send(StreamEvent::Error(msg)).await;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+
+        let _ = tx
+            .send(StreamEvent::Done {
+                usage: Usage {
+                    input_tokens,
+                    output_tokens,
+                },
+            })
+            .await;
+        Ok(())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// OpenAI-compatible (OpenAI, OpenRouter, Ollama)
+// ---------------------------------------------------------------------------
+
+pub struct OpenAiCompatibleProvider {
+    id: &'static str,
+    base_url: String,
+    client: Client,
+}
+
+impl OpenAiCompatibleProvider {
+    pub fn openai() -> Self {
+        Self::new("openai", "https://api.openai.com/v1")
+    }
+
+    pub fn openrouter() -> Self {
+        Self::new("openrouter", "https://openrouter.ai/api/v1")
+    }
+
+    pub fn ollama() -> Self {
+        Self::new("ollama", "http://127.0.0.1:11434/v1")
+    }
+
+    pub fn new(id: &'static str, base_url: impl Into<String>) -> Self {
+        Self {
+            id,
+            base_url: base_url.into().trim_end_matches('/').to_owned(),
+            client: Client::new(),
+        }
+    }
+}
+
+#[async_trait]
+impl LlmProvider for OpenAiCompatibleProvider {
+    fn id(&self) -> &'static str {
+        self.id
+    }
+
+    async fn list_models(&self, api_key: &str) -> Result<Vec<ModelInfo>> {
+        let mut req = self.client.get(format!("{}/models", self.base_url));
+        if !api_key.is_empty() {
+            req = req.bearer_auth(api_key);
+        }
+        let resp = req.send().await?;
+        if !resp.status().is_success() {
+            return Ok(Vec::new());
+        }
+        let val: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+        let models = val
+            .get("data")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|m| {
+                        let id = m.get("id")?.as_str()?.to_owned();
+                        let name = m
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .unwrap_or(&id)
+                            .to_owned();
+                        let context_length = m.get("context_length").and_then(Value::as_u64);
+                        Some(ModelInfo {
+                            id,
+                            name,
+                            context_length,
+                            input_price_per_m_tok: None,
+                            output_price_per_m_tok: None,
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Ok(models)
+    }
+
+    async fn stream(
+        &self,
+        req: StreamRequest,
+        tx: mpsc::Sender<StreamEvent>,
+        cancel: CancellationToken,
+    ) -> Result<()> {
+        let mut msgs = vec![json!({"role": "system", "content": req.system})];
+        for m in &req.messages {
+            let text: String = m
+                .content
+                .iter()
+                .filter_map(|b| match b {
+                    ContentBlock::Text { text } => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            msgs.push(json!({"role": m.role.as_str(), "content": text}));
+        }
+
+        let mut body = json!({
+            "model": req.model,
+            "messages": msgs,
+            "stream": true,
+            "stream_options": {"include_usage": true},
+        });
+        if !req.tools.is_empty() {
+            let tools: Vec<Value> = req
+                .tools
+                .iter()
+                .map(|t| {
+                    json!({
+                        "type": "function",
+                        "function": {
+                            "name": t.name,
+                            "description": t.description,
+                            "parameters": t.input_schema
+                        }
+                    })
+                })
+                .collect();
+            body["tools"] = Value::Array(tools);
+        }
+
+        let mut http_req = self
+            .client
+            .post(format!("{}/chat/completions", self.base_url))
+            .json(&body);
+        if !req.api_key.is_empty() {
+            http_req = http_req.bearer_auth(&req.api_key);
+        }
+        let resp = http_req.send().await?;
+        if !resp.status().is_success() {
+            let status = resp.status().as_u16();
+            let message = resp.text().await.unwrap_or_default();
+            return Err(ProviderError::Api { status, message });
+        }
+
+        let mut sse = resp.bytes_stream().eventsource();
+        let mut input_tokens = 0i64;
+        let mut output_tokens = 0i64;
+
+        loop {
+            tokio::select! {
+                _ = cancel.cancelled() => return Err(ProviderError::Aborted),
+                item = sse.next() => {
+                    let Some(ev) = item else { break };
+                    let Ok(ev) = ev else { continue };
+                    if ev.data.trim() == "[DONE]" { break; }
+                    let Ok(data) = serde_json::from_str::<Value>(&ev.data) else { continue };
+                    if let Some(delta) = data.pointer("/choices/0/delta/content").and_then(Value::as_str) {
+                        let _ = tx.send(StreamEvent::TextDelta(delta.to_owned())).await;
+                    }
+                    if let Some(u) = data.pointer("/usage/prompt_tokens").and_then(Value::as_i64) {
+                        input_tokens = u;
+                    }
+                    if let Some(u) = data.pointer("/usage/completion_tokens").and_then(Value::as_i64) {
+                        output_tokens = u;
+                    }
+                }
+            }
+        }
+
+        let _ = tx
+            .send(StreamEvent::Done {
+                usage: Usage {
+                    input_tokens,
+                    output_tokens,
+                },
+            })
+            .await;
+        Ok(())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Google Gemini native SSE
+// ---------------------------------------------------------------------------
+
+pub struct GoogleProvider {
+    client: Client,
+    base_url: String,
+}
+
+impl Default for GoogleProvider {
+    fn default() -> Self {
+        Self {
+            client: Client::new(),
+            base_url: "https://generativelanguage.googleapis.com/v1beta".to_owned(),
+        }
+    }
+}
+
+#[async_trait]
+impl LlmProvider for GoogleProvider {
+    fn id(&self) -> &'static str {
+        "google"
+    }
+
+    async fn list_models(&self, _api_key: &str) -> Result<Vec<ModelInfo>> {
+        Ok(vec![ModelInfo {
+            id: "gemini-2.5-pro".into(),
+            name: "Gemini 2.5 Pro".into(),
+            context_length: Some(1_000_000),
+            input_price_per_m_tok: Some(1.25),
+            output_price_per_m_tok: Some(10.0),
+        }])
+    }
+
+    async fn stream(
+        &self,
+        req: StreamRequest,
+        tx: mpsc::Sender<StreamEvent>,
+        cancel: CancellationToken,
+    ) -> Result<()> {
+        let contents: Vec<Value> = req
+            .messages
+            .iter()
+            .map(|m| {
+                let role = if m.role == Role::User { "user" } else { "model" };
+                let parts: Vec<Value> = m
+                    .content
+                    .iter()
+                    .filter_map(|b| match b {
+                        ContentBlock::Text { text } => Some(json!({"text": text})),
+                        _ => None,
+                    })
+                    .collect();
+                json!({"role": role, "parts": parts})
+            })
+            .collect();
+
+        let url = format!(
+            "{}/models/{}:streamGenerateContent?alt=sse&key={}",
+            self.base_url, req.model, req.api_key
+        );
+        let body = json!({
+            "systemInstruction": {"parts": [{"text": req.system}]},
+            "contents": contents,
+        });
+        let resp = self.client.post(&url).json(&body).send().await?;
+        if !resp.status().is_success() {
+            let status = resp.status().as_u16();
+            let message = resp.text().await.unwrap_or_default();
+            return Err(ProviderError::Api { status, message });
+        }
+
+        let mut sse = resp.bytes_stream().eventsource();
+        let mut input_tokens = 0i64;
+        let mut output_tokens = 0i64;
+        loop {
+            tokio::select! {
+                _ = cancel.cancelled() => return Err(ProviderError::Aborted),
+                item = sse.next() => {
+                    let Some(ev) = item else { break };
+                    let Ok(ev) = ev else { continue };
+                    let Ok(data) = serde_json::from_str::<Value>(&ev.data) else { continue };
+                    if let Some(text) = data.pointer("/candidates/0/content/parts/0/text").and_then(Value::as_str) {
+                        let _ = tx.send(StreamEvent::TextDelta(text.to_owned())).await;
+                    }
+                    if let Some(u) = data.pointer("/usageMetadata/promptTokenCount").and_then(Value::as_i64) {
+                        input_tokens = u;
+                    }
+                    if let Some(u) = data.pointer("/usageMetadata/candidatesTokenCount").and_then(Value::as_i64) {
+                        output_tokens = u;
+                    }
+                }
+            }
+        }
+        let _ = tx
+            .send(StreamEvent::Done {
+                usage: Usage {
+                    input_tokens,
+                    output_tokens,
+                },
+            })
+            .await;
+        Ok(())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Deterministic FakeProvider (for tests & smoke verification)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Default)]
+pub struct FakeProvider {
+    scripted: Arc<Mutex<Vec<Vec<StreamEvent>>>>,
+}
+
+impl FakeProvider {
+    pub fn with_turns(turns: Vec<Vec<StreamEvent>>) -> Self {
+        Self {
+            scripted: Arc::new(Mutex::new(turns)),
+        }
+    }
+}
+
+#[async_trait]
+impl LlmProvider for FakeProvider {
+    fn id(&self) -> &'static str {
+        "fake"
+    }
+
+    async fn list_models(&self, _api_key: &str) -> Result<Vec<ModelInfo>> {
+        Ok(vec![ModelInfo {
+            id: "fake-model".into(),
+            name: "Fake Model".into(),
+            context_length: Some(128_000),
+            input_price_per_m_tok: Some(0.0),
+            output_price_per_m_tok: Some(0.0),
+        }])
+    }
+
+    async fn stream(
+        &self,
+        _req: StreamRequest,
+        tx: mpsc::Sender<StreamEvent>,
+        cancel: CancellationToken,
+    ) -> Result<()> {
+        let events = {
+            let mut guard = self.scripted.lock().expect("fake provider lock");
+            if guard.is_empty() {
+                vec![
+                    StreamEvent::TextDelta("Hello from Rust fake provider.".into()),
+                    StreamEvent::Done {
+                        usage: Usage {
+                            input_tokens: 10,
+                            output_tokens: 6,
+                        },
+                    },
+                ]
+            } else {
+                guard.remove(0)
+            }
+        };
+        for ev in events {
+            if cancel.is_cancelled() {
+                return Err(ProviderError::Aborted);
+            }
+            let _ = tx.send(ev).await;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn fake_provider_streams_scripted_events() {
+        let fake = FakeProvider::with_turns(vec![vec![
+            StreamEvent::TextDelta("hi".into()),
+            StreamEvent::Done {
+                usage: Usage {
+                    input_tokens: 4,
+                    output_tokens: 2,
+                },
+            },
+        ]]);
+        let (tx, mut rx) = mpsc::channel(8);
+        fake.stream(
+            StreamRequest {
+                api_key: String::new(),
+                model: "fake-model".into(),
+                system: String::new(),
+                messages: vec![],
+                tools: vec![],
+                max_tokens: 1024,
+            },
+            tx,
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(rx.recv().await, Some(StreamEvent::TextDelta("hi".into())));
+    }
+}
