@@ -1,0 +1,15 @@
+{
+  "unit": "packages/core/src/continuity.ts",
+  "files": 1,
+  "fingerprint": "b085edd87fd0784b",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 1091,
+  "cases_hash": "f02d992b2534881b",
+  "generated": 1091,
+  "dropped": 0,
+  "inapplicable": 0
+}

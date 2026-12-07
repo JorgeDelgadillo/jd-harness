@@ -1,0 +1,31 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "apps/desktop/src/providers.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "providers-rs",
+  "exports": [
+    {
+      "name": "providerOption",
+      "file": "apps/desktop/src/providers.ts",
+      "line": 33,
+      "params": [
+        {
+          "name": "id",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "ProviderOption | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}
