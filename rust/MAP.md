@@ -34,7 +34,7 @@
 | `packages/opencode/src/types.ts` | `@jd/opencode` | 210 | open | - |
 | `packages/providers/src/types.ts` | `@jd/providers` | 32 | open | - |
 | `packages/storage/src/db.ts` | `@jd/storage` | 182 | open | - |
-| `apps/desktop/src/filePath.ts` | `@jd/desktop` | 100 | open | - |
+| `apps/desktop/src/filePath.ts` | `@jd/desktop` | 100 | done (2026-12-07) | `rust/filepath-rs` (gate PASS, 237/237 + 69 held-out) |
 | `apps/desktop/src/providers.ts` | `@jd/desktop` | 26 | open | - |
 | `servers/demo/src/index.ts` | `@jd/mcp-demo` | 131 | open | - |
 | `scripts/` | `jd-harness` | 532 | open | - |
@@ -43,12 +43,12 @@
 
 | Unit | Package | Lines | Status |
 | --- | --- | ---: | --- |
-| `packages/core/src/context.ts` | `@jd/core` | 257 | open |
+| `packages/core/src/context.ts` | `@jd/core` | 257 | done (2026-12-07) — `rust/context-rs` (gate PASS, 1863/1863 + 371 held-out) |
 | `packages/core/src/continuity.ts` | `@jd/core` | 162 | open |
 | `packages/core/src/opencode-runner.ts` | `@jd/core` | 608 | open |
 | `packages/core/src/paths.ts` | `@jd/core` | 37 | open |
 | `packages/mcp/src/host.ts` | `@jd/mcp` | 639 | open |
-| `packages/opencode/src/events.ts` | `@jd/opencode` | 196 | open |
+| `packages/opencode/src/events.ts` | `@jd/opencode` | 196 | done (2026-12-07) — `rust/events-rs` (gate PASS, 220/220 + 33 held-out) |
 | `packages/providers/src/anthropic.ts` | `@jd/providers` | 115 | open |
 | `packages/providers/src/fake.ts` | `@jd/providers` | 67 | open |
 | `packages/providers/src/openai-compatible.ts` | `@jd/providers` | 242 | open |

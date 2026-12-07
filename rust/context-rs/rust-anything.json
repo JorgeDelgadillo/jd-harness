@@ -1,0 +1,188 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "packages/core/src/context.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "context-rs",
+  "exports": [
+    {
+      "name": "estimateTokens",
+      "file": "packages/core/src/context.ts",
+      "line": 11,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "estimateToolSchemaMetrics",
+      "file": "packages/core/src/context.ts",
+      "line": 15,
+      "params": [
+        {
+          "name": "schema",
+          "ts_type": "ToolSchema",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "{ tokens: number; chars: number }",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "historyTokenCount",
+      "file": "packages/core/src/context.ts",
+      "line": 52,
+      "params": [
+        {
+          "name": "history",
+          "ts_type": "Message[]",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "splitForCompaction",
+      "file": "packages/core/src/context.ts",
+      "line": 70,
+      "params": [
+        {
+          "name": "history",
+          "ts_type": "Message[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "maxContextTokens",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "CompactionPlan",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "buildProviderMessages",
+      "file": "packages/core/src/context.ts",
+      "line": 118,
+      "params": [
+        {
+          "name": "history",
+          "ts_type": "Message[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "maxContextTokens",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "ProviderMessage[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "buildSystemPrompt",
+      "file": "packages/core/src/context.ts",
+      "line": 143,
+      "params": [
+        {
+          "name": "workdir",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "toolNames",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "now",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "buildContextReport",
+      "file": "packages/core/src/context.ts",
+      "line": 197,
+      "params": [
+        {
+          "name": "input",
+          "ts_type": "ContextReportInput",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "ContextReport",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "formatContextReport",
+      "file": "packages/core/src/context.ts",
+      "line": 310,
+      "params": [
+        {
+          "name": "report",
+          "ts_type": "ContextReport",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "toToolSchemas",
+      "file": "packages/core/src/context.ts",
+      "line": 160,
+      "reason": "uses `Tool`, which has function members"
+    }
+  ],
+  "end_state": "scaffold"
+}
