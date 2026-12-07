@@ -71,8 +71,8 @@ impl CoreEngine {
     ) -> Result<Self, String> {
         fs::create_dir_all(&home_dir).map_err(|e| e.to_string())?;
         let db_path = home_dir.join("jd-harness.db");
-        let storage = Storage::open(db_path.to_str().unwrap_or(":memory:"))
-            .map_err(|e| e.to_string())?;
+        let storage =
+            Storage::open(db_path.to_str().unwrap_or(":memory:")).map_err(|e| e.to_string())?;
         let cfg_path = home_dir.join("config.json");
         let config = fs::read_to_string(&cfg_path)
             .ok()
@@ -114,7 +114,12 @@ impl CoreEngine {
 
     fn provider_meta(id: &str) -> (&'static str, &'static str, &'static str, bool) {
         match id {
-            "openrouter" => ("openrouter", "anthropic/claude-sonnet-5.5", "openrouter_api_key", true),
+            "openrouter" => (
+                "openrouter",
+                "anthropic/claude-sonnet-5.5",
+                "openrouter_api_key",
+                true,
+            ),
             "openai" => ("openai", "gpt-5", "openai_api_key", true),
             "google" => ("google", "gemini-2.5-pro", "google_api_key", true),
             "ollama" => ("ollama", "llama3.3", "", false),
@@ -192,14 +197,15 @@ impl CoreEngine {
             "session.create" => {
                 let id = Uuid::new_v4().to_string();
                 let project_id = params.get("projectId").and_then(Value::as_str);
-                let workdir = params
-                    .get("workdir")
-                    .and_then(Value::as_str)
-                    .or(if project_id.is_none() {
-                        Some(self.default_workdir.as_str())
-                    } else {
-                        None
-                    });
+                let workdir =
+                    params
+                        .get("workdir")
+                        .and_then(Value::as_str)
+                        .or(if project_id.is_none() {
+                            Some(self.default_workdir.as_str())
+                        } else {
+                            None
+                        });
                 let title = params.get("title").and_then(Value::as_str);
                 let sess = self
                     .storage
@@ -260,10 +266,9 @@ impl CoreEngine {
                     .get("sessionId")
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "sessionId is required".into()))?;
-                let backend: AgentBackend = serde_json::from_value(
-                    params.get("backend").cloned().unwrap_or(Value::Null),
-                )
-                .map_err(|e| ("invalid_params", e.to_string()))?;
+                let backend: AgentBackend =
+                    serde_json::from_value(params.get("backend").cloned().unwrap_or(Value::Null))
+                        .map_err(|e| ("invalid_params", e.to_string()))?;
                 self.storage
                     .set_session_backend(sid, backend)
                     .map_err(|e| ("storage_error", e.to_string()))?;
@@ -305,7 +310,10 @@ impl CoreEngine {
                 self.storage
                     .append_message(&user_msg)
                     .map_err(|e| ("storage_error", e.to_string()))?;
-                self.emit("message.completed", json!({ "sessionId": sid, "message": user_msg }));
+                self.emit(
+                    "message.completed",
+                    json!({ "sessionId": sid, "message": user_msg }),
+                );
                 self.emit("turn.started", json!({ "sessionId": sid }));
 
                 let history = self
@@ -345,7 +353,8 @@ impl CoreEngine {
                     max_tokens: 4096,
                 };
 
-                let stream_task = tokio::spawn(async move { provider.stream(req, stx, cancel).await });
+                let stream_task =
+                    tokio::spawn(async move { provider.stream(req, stx, cancel).await });
                 let assistant_id = Uuid::new_v4().to_string();
                 let mut acc_text = String::new();
                 let mut final_usage = None;
@@ -460,19 +469,17 @@ impl CoreEngine {
                 }))
             }
             "config.setPermissionMode" => {
-                let mode: PermissionMode = serde_json::from_value(
-                    params.get("mode").cloned().unwrap_or(Value::Null),
-                )
-                .map_err(|e| ("invalid_params", e.to_string()))?;
+                let mode: PermissionMode =
+                    serde_json::from_value(params.get("mode").cloned().unwrap_or(Value::Null))
+                        .map_err(|e| ("invalid_params", e.to_string()))?;
                 self.config.permission_mode = mode;
                 self.save_config();
                 Ok(json!({ "ok": true, "mode": mode }))
             }
             "config.setBackend" => {
-                let backend: AgentBackend = serde_json::from_value(
-                    params.get("backend").cloned().unwrap_or(Value::Null),
-                )
-                .map_err(|e| ("invalid_params", e.to_string()))?;
+                let backend: AgentBackend =
+                    serde_json::from_value(params.get("backend").cloned().unwrap_or(Value::Null))
+                        .map_err(|e| ("invalid_params", e.to_string()))?;
                 self.config.agent_backend = backend;
                 self.save_config();
                 Ok(json!({ "ok": true, "backend": backend }))
@@ -538,9 +545,11 @@ impl CoreEngine {
                     .get_session(sid)
                     .map_err(|e| ("storage_error", e.to_string()))?
                     .ok_or(("not_found", "Unknown session".into()))?;
-                let entries =
-                    tools::list_workspace_files(&sess.workdir, params.get("path").and_then(Value::as_str))
-                        .map_err(|e| ("io_error", e))?;
+                let entries = tools::list_workspace_files(
+                    &sess.workdir,
+                    params.get("path").and_then(Value::as_str),
+                )
+                .map_err(|e| ("io_error", e))?;
                 Ok(json!({ "entries": entries }))
             }
             "files.read" => {
@@ -557,8 +566,8 @@ impl CoreEngine {
                     .get_session(sid)
                     .map_err(|e| ("storage_error", e.to_string()))?
                     .ok_or(("not_found", "Unknown session".into()))?;
-                let content = tools::read_workspace_file(&sess.workdir, path)
-                    .map_err(|e| ("io_error", e))?;
+                let content =
+                    tools::read_workspace_file(&sess.workdir, path).map_err(|e| ("io_error", e))?;
                 serde_json::to_value(content).map_err(|e| ("internal_error", e.to_string()))
             }
             "git.status" => {
@@ -605,10 +614,9 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "name is required".into()))?
                     .to_owned();
-                let config: McpServerConfig = serde_json::from_value(
-                    params.get("config").cloned().unwrap_or(Value::Null),
-                )
-                .map_err(|e| ("invalid_params", e.to_string()))?;
+                let config: McpServerConfig =
+                    serde_json::from_value(params.get("config").cloned().unwrap_or(Value::Null))
+                        .map_err(|e| ("invalid_params", e.to_string()))?;
                 self.config.mcp_servers.insert(name.clone(), config.clone());
                 self.save_config();
                 let status = self
@@ -721,7 +729,10 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "sessionId is required".into()))?;
                 let mut state: TaskState = serde_json::from_value(
-                    params.get("taskState").cloned().unwrap_or_else(|| json!({})),
+                    params
+                        .get("taskState")
+                        .cloned()
+                        .unwrap_or_else(|| json!({})),
                 )
                 .map_err(|e| ("invalid_params", e.to_string()))?;
                 state.updated_at = now;
@@ -764,7 +775,10 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "sessionId is required".into()))?;
                 let mode: BtwMode = serde_json::from_value(
-                    params.get("mode").cloned().unwrap_or_else(|| json!("aside")),
+                    params
+                        .get("mode")
+                        .cloned()
+                        .unwrap_or_else(|| json!("aside")),
                 )
                 .map_err(|e| ("invalid_params", e.to_string()))?;
                 let title = params.get("title").and_then(Value::as_str).unwrap_or("");
@@ -837,7 +851,10 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "threadId is required".into()))?;
                 let mode: BtwHandoffMode = serde_json::from_value(
-                    params.get("mode").cloned().unwrap_or_else(|| json!("inject")),
+                    params
+                        .get("mode")
+                        .cloned()
+                        .unwrap_or_else(|| json!("inject")),
                 )
                 .map_err(|e| ("invalid_params", e.to_string()))?;
                 let thread = self
@@ -852,7 +869,11 @@ impl CoreEngine {
                 let body = msgs
                     .iter()
                     .map(|m: &BtwMessage| {
-                        let role = if m.role == Role::User { "User" } else { "Assistant" };
+                        let role = if m.role == Role::User {
+                            "User"
+                        } else {
+                            "Assistant"
+                        };
                         let t: String = m
                             .content
                             .iter()

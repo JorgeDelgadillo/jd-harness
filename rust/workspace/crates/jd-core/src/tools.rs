@@ -184,7 +184,10 @@ pub async fn execute_native_tool(workdir: &str, name: &str, input: &Value) -> To
     }
 }
 
-pub fn list_workspace_files(workdir: &str, rel: Option<&str>) -> std::result::Result<Vec<FileEntry>, String> {
+pub fn list_workspace_files(
+    workdir: &str,
+    rel: Option<&str>,
+) -> std::result::Result<Vec<FileEntry>, String> {
     let dir = resolve_within(workdir, rel.unwrap_or(""))?;
     let base = fs::canonicalize(workdir).map_err(|e| e.to_string())?;
     let mut entries = Vec::new();
@@ -209,7 +212,11 @@ pub fn list_workspace_files(workdir: &str, rel: Option<&str>) -> std::result::Re
             } else {
                 "file".into()
             },
-            size: if meta.is_file() { Some(meta.len()) } else { None },
+            size: if meta.is_file() {
+                Some(meta.len())
+            } else {
+                None
+            },
         });
     }
     entries.sort_by(|a, b| a.kind.cmp(&b.kind).then_with(|| a.name.cmp(&b.name)));
@@ -230,7 +237,11 @@ pub fn read_workspace_file(workdir: &str, rel: &str) -> std::result::Result<File
     }
     const MAX_BYTES: usize = 256 * 1024;
     let truncated = bytes.len() > MAX_BYTES;
-    let slice = if truncated { &bytes[..MAX_BYTES] } else { &bytes };
+    let slice = if truncated {
+        &bytes[..MAX_BYTES]
+    } else {
+        &bytes
+    };
     Ok(FileContent {
         path: rel.to_owned(),
         content: String::from_utf8_lossy(slice).into_owned(),

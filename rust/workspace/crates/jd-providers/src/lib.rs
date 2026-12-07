@@ -481,7 +481,11 @@ impl LlmProvider for GoogleProvider {
             .messages
             .iter()
             .map(|m| {
-                let role = if m.role == Role::User { "user" } else { "model" };
+                let role = if m.role == Role::User {
+                    "user"
+                } else {
+                    "model"
+                };
                 let parts: Vec<Value> = m
                     .content
                     .iter()

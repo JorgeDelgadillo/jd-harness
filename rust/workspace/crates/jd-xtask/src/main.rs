@@ -41,8 +41,8 @@ fn check_versions(root: &Path) -> Result<String, String> {
         .ok_or("missing version in package.json")?
         .to_owned();
 
-    let ws_cargo = fs::read_to_string(root.join("rust/workspace/Cargo.toml"))
-        .map_err(|e| e.to_string())?;
+    let ws_cargo =
+        fs::read_to_string(root.join("rust/workspace/Cargo.toml")).map_err(|e| e.to_string())?;
     if !ws_cargo.contains(&format!("version = \"{version}\"")) {
         return Err(format!(
             "rust/workspace/Cargo.toml does not match package.json version {version}"

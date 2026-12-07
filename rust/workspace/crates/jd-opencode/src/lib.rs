@@ -169,7 +169,11 @@ impl OpenCodeHost {
                 arr.iter()
                     .filter_map(|m| {
                         let id = m.get("id")?.as_str()?.to_owned();
-                        let name = m.get("name").and_then(Value::as_str).unwrap_or(&id).to_owned();
+                        let name = m
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .unwrap_or(&id)
+                            .to_owned();
                         Some(ModelInfo {
                             id,
                             name,

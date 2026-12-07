@@ -60,7 +60,10 @@ pub fn handle_jsonrpc(req: &Value) -> Option<Value> {
         "tools/list" => tools_list(),
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+            let args = params
+                .get("arguments")
+                .cloned()
+                .unwrap_or_else(|| json!({}));
             match name {
                 "echo" => {
                     let text = args.get("text").and_then(Value::as_str).unwrap_or("");
@@ -190,10 +193,12 @@ mod tests {
 
     #[test]
     fn demo_tools_initialize_list_echo_and_counter() {
-        let init = handle_jsonrpc(&json!({"jsonrpc": "2.0", "id": 1, "method": "initialize"})).unwrap();
+        let init =
+            handle_jsonrpc(&json!({"jsonrpc": "2.0", "id": 1, "method": "initialize"})).unwrap();
         assert_eq!(init["result"]["protocolVersion"], json!("2026-07-28"));
 
-        let list = handle_jsonrpc(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).unwrap();
+        let list =
+            handle_jsonrpc(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).unwrap();
         assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 4);
 
         let echo = handle_jsonrpc(&json!({

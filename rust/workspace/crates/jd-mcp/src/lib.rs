@@ -39,7 +39,7 @@ pub struct DiscoveredTool {
 enum ClientTransport {
     Stdio {
         #[allow(dead_code)]
-        child: Child,
+        child: Box<Child>,
         stdin: Mutex<ChildStdin>,
         stdout: Mutex<BufReader<ChildStdout>>,
     },
@@ -87,7 +87,11 @@ impl McpHost {
             .collect()
     }
 
-    pub async fn add_server(&mut self, name: String, config: McpServerConfig) -> Result<McpServerStatus> {
+    pub async fn add_server(
+        &mut self,
+        name: String,
+        config: McpServerConfig,
+    ) -> Result<McpServerStatus> {
         let transport_kind = config.transport();
         let mut managed = ManagedServer {
             config: config.clone(),
@@ -137,7 +141,12 @@ impl McpHost {
         self.servers.remove(name);
     }
 
-    pub async fn call_tool(&self, server: &str, tool_name: &str, args: Value) -> Result<ToolResult> {
+    pub async fn call_tool(
+        &self,
+        server: &str,
+        tool_name: &str,
+        args: Value,
+    ) -> Result<ToolResult> {
         let managed = self
             .servers
             .get(server)
@@ -195,7 +204,7 @@ impl McpHost {
             .take()
             .ok_or_else(|| McpError::Protocol("failed to capture child stdout".into()))?;
         Ok(ClientTransport::Stdio {
-            child,
+            child: Box::new(child),
             stdin: Mutex::new(stdin),
             stdout: Mutex::new(BufReader::new(stdout)),
         })

@@ -372,10 +372,7 @@ impl Storage {
                 Role::Assistant
             };
             let content: Vec<ContentBlock> = serde_json::from_str(&content_s)?;
-            let usage: Option<Usage> = usage_s
-                .as_deref()
-                .map(serde_json::from_str)
-                .transpose()?;
+            let usage: Option<Usage> = usage_s.as_deref().map(serde_json::from_str).transpose()?;
             out.push(Message {
                 id,
                 session_id: sid,
@@ -769,10 +766,7 @@ impl Storage {
                     Role::Assistant
                 },
                 content: serde_json::from_str(&content_s)?,
-                usage: usage_s
-                    .as_deref()
-                    .map(serde_json::from_str)
-                    .transpose()?,
+                usage: usage_s.as_deref().map(serde_json::from_str).transpose()?,
                 created_at,
             });
         }
@@ -1051,7 +1045,14 @@ mod tests {
         assert_eq!(metrics.input_tokens, 10);
 
         let art = storage
-            .save_artifact("a1", "s1", "bash", "line1\nline2", "line1", "2026-12-07T00:00:03Z")
+            .save_artifact(
+                "a1",
+                "s1",
+                "bash",
+                "line1\nline2",
+                "line1",
+                "2026-12-07T00:00:03Z",
+            )
             .unwrap();
         assert_eq!(art.total_lines, 2);
         assert!(storage.get_artifact_content("s1", "a1").unwrap().is_some());
