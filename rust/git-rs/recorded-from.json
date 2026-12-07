@@ -1,0 +1,15 @@
+{
+  "unit": "packages/core/src/git.ts",
+  "files": 1,
+  "fingerprint": "98b7d2d2d4bf4e5e",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 223,
+  "cases_hash": "00a2075e4976abb6",
+  "generated": 223,
+  "dropped": 0,
+  "inapplicable": 0
+}

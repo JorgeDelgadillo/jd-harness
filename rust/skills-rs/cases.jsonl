@@ -1,0 +1,892 @@
+{"fn":"discoverSkills","args":[".leading"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["hello world"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["İstanbul"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":[":"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["﻿bom"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ab"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a..b"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["emoji 👍🏽 mix"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["abc"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["{name} has {count} items"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["Hello World"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["{name} has {count} itemshello world"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["hello"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["./x/**/*.json😀"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["tab\tseparated"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["src/a/b.ts"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["日本語のテキスト"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ΣΊΣΥΦΟΣ"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["😀"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["key_name-1"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ns:key.patha😀b😀c"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["tab\tseparatedstraße"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":[".leadingline1\nline2"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a.b.cünïcödé"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["./x/**/*.json"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a.b.c"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["trailing."],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["😀a😀b😀c"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ns:key.pathtab\tseparated"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ahello"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["HELLO"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["line1\nline2"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ns:key.path"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["helloab"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["straße"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":[""],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a😀b😀c"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ünïcödé"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["abhello world"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["abns:key.path"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["éhello"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a.b.c./x/**/*.json"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["é"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["src/a/b.ts😀"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["é  padded  "],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["key_name-1ns:key.path"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["straße日本語のテキスト"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["atrailing."],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["İstanbulabc"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a😀b😀c.leading"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":[":{name} has {count} items"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["./x/**/*.json  padded  "],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["﻿bomemoji 👍🏽 mix"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ünïcödéa😀b😀c"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a:b:c"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["line1\nline2日本語のテキスト"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["straßekey_name-1"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["straßea.b.c"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["abcünïcödé"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":[".leadinga..b"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ΣΊΣΥΦΟΣİstanbul"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["hello./x/**/*.json"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["  padded  a.b.c"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["  padded  "],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["  padded  key_name-1"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a:b:ca.b.c"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["{name} has {count} itemsstraße"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["tab\tseparatedHELLO"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["helloa"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["./x/**/*.jsonstraße"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["éns:key.path"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":[".leading﻿bom"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a😀b😀ctrailing."],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["hello worldtab\tseparated"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["line1\nline2{name} has {count} items"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["abstraße"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["emoji 👍🏽 mix😀"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["  padded  HELLO"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a😀b😀ca"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["key_name-1{name} has {count} items"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["hellons:key.path"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["trailing.﻿bom"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["tab\tseparatedΣΊΣΥΦΟΣ"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["😀hello"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a:b:ca"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["hello world﻿bom"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["﻿bom.leading"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["😀HELLO"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["straßesrc/a/b.ts"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a..ba:b:c"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["  padded  emoji 👍🏽 mix"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["{name} has {count} items{name} has {count} items"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["line1\nline2a😀b😀c"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a.b.cemoji 👍🏽 mix"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["hello world  padded  "],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["﻿bomhello"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["abünïcödé"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["﻿boma"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a.b.chello"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a.b.cİstanbul"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["HELLOhello world"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["./x/**/*.jsontrailing."],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["key_name-1a:b:c"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["İstanbulns:key.path"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["﻿boma😀b😀c"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["abcsrc/a/b.ts"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a😀b😀c:"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a😀b😀c日本語のテキスト"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":[":ns:key.path"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["line1\nline2emoji 👍🏽 mix"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["straßehello"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a..btab\tseparated"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a.b.cstraße"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":[":ab"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":[":é"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["src/a/b.ts:"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["HELLOünïcödé"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["Hello Worlda:b:c"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["  padded  a..b"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["straße./x/**/*.json"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["key_name-1HELLO"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a..b😀"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ns:key.pathabc"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a😀b😀cabc"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a:b:cline1\nline2"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["İstanbultrailing."],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a😀b😀cΣΊΣΥΦΟΣ"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["日本語のテキストhello"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a😀b😀ca..b"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["straßeHELLO"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["{name} has {count} items:"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["Hello Worldé"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["./x/**/*.json.leading"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a.b.ctab\tseparated"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ΣΊΣΥΦΟΣtrailing."],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["aemoji 👍🏽 mix"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["trailing.Hello World"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["trailing.ab"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["line1\nline2:"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["straßeΣΊΣΥΦΟΣ"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["İstanbultab\tseparated"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ab.leading"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ns:key.pathsrc/a/b.ts"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["Hello World.leading"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["emoji 👍🏽 mixΣΊΣΥΦΟΣ"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["😀line1\nline2"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["é./x/**/*.json"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["éemoji 👍🏽 mix"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":[":日本語のテキスト"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["emoji 👍🏽 mixemoji 👍🏽 mix"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["😀İstanbul"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["hellohello"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["line1\nline2a"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":[".leadingsrc/a/b.ts"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["hello worldtrailing."],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ns:key.path{name} has {count} items"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ΣΊΣΥΦΟΣ﻿bom"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ΣΊΣΥΦΟΣstraße"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["key_name-1ab"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["key_name-1hello"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["trailing.HELLO"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["HELLO😀"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["hello world日本語のテキスト"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["😀a"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["Hello Worldemoji 👍🏽 mix"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ünïcödéa:b:c"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["straßens:key.path"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["./x/**/*.jsona"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ns:key.pathhello"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a😀b😀ckey_name-1"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["helloHELLO"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a..babc"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["HELLO:"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ünïcödéabc"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ΣΊΣΥΦΟΣemoji 👍🏽 mix"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["straßestraße"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["abcline1\nline2"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["key_name-1é"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["Hello Worldhello"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["  padded  abc"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["éab"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ab  padded  "],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["emoji 👍🏽 mixtrailing."],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["abcHello World"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["日本語のテキスト﻿bom"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["key_name-1a😀b😀c"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ékey_name-1"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["tab\tseparatedabc"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ΣΊΣΥΦΟΣhello"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ns:key.pathstraße"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["hello worldns:key.path"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":[":a..b"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["aab"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["﻿bom{name} has {count} items"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["😀tab\tseparated"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a.b.c😀"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["é﻿bom"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["src/a/b.tsns:key.path"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["{name} has {count} itemsa.b.c"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["héllo wörld"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["👍🏽 thumbs"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["日本語"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ılık ırmak"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["👨‍👩‍👧 family"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a b"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a😀b"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a²b x½ y①"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["aⅠb Ⅻ"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a𐐀b 𝐀bc"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["कि ٣٤"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["Iı İi"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["K K k"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ſ s S"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["x‍y 👨‍👩‍👧"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["a b c　d"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["١٢٣ ٤٥"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["𝟘𝟙 ²³"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["snake_case foo-bar o'neil"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ǅungla Ǆ"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["one\r\ntwo threefour"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["café café"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["ΣΑΣ σας ς"],"ok":[],"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["é","E"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["{name} has {count} items","T} "],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["straße","İstanbul"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a:b:c","ab"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["key_name-1","me-1"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["","ΣΊΣΥΦΟΣ"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":[".leading","g"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["😀","İstanbul"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["  padded  a😀b😀c","B"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a","key_name-1"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["emoji 👍🏽 mix","m"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["key_name-1","a.b.c"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a:b:c",".leading"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated",":"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["{name} has {count} items","a..b"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["","hello"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["trailing.","a:b:c"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["src/a/b.ts","A"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ab","helloİstanbul"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a😀b😀c./x/**/*.json","/x/**/*"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":[":",":"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["line1\nline2","😀"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["é","./x/**/*.json"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["abcünïcödé","﻿bom"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["straße",":"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ns:key.path","abc"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["son","src/a/b.ts./x/**/*.json"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a😀b😀c","aba.b.c"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["hello world","./x/**/*.json"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["hello world","HELLO"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["﻿bom","abc"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ab","ab"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ΣΊΣΥΦΟΣ","İstanbul"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["hello world","llo worl"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["́","é"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["😀",""],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["日本語のテキスト","ünïcödé"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["abc","😀"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["key_name","key_name-1"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["﻿bom","日本語のテキスト"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["﻿bom","O"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["日本語のテキスト","line1\nline2"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["SON","./x/**/*.json"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","日本語のテキストé"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["k","key_name-1"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["straße","a😀b😀c"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["HELLO","İstanbul"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["item","{name} has {count} items"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a..b","b"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["line1\nline2İstanbul","😀"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","a.b.c"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a..bkey_name-1","bkey"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a","ΣΊΣΥΦΟΣ"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["key_name-1","Y_NAME"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["e} has {coun","İstanbul{name} has {count} items"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ΣΊΣΥΦΟΣ","abc"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["日本語のテキストΣΊΣΥΦΟΣ","İstanbulemoji 👍🏽 mix"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a..b",".leading"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["﻿bom","trailing.ab"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ünïcödé","ns:key.path"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["  padded  straße","ΣΊΣΥΦΟΣ:"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","hello"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","ar"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a:b:c","İstanbul"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["m","﻿bom"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["  padded  ","a😀b😀c"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ünïcödé","a😀b😀c"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["./x/**/*.json",""],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["hello","ns:key.path"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ΣΊΣΥΦΟΣ",".leading"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["aa.b.c","İstanbul"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["İstanbul","ul"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["c","abc"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["{name} has {count} items","unt} item"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["l","abhello world"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["😀","a:b:c"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ns:key.path","a:b:c"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["HELLO","{name} has {count} items"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["😀ünïcödé","  padded  "],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ΣΊΣΥΦΟΣ","hello{name} has {count} items"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["s","straßea.b.c"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["L","HELLOa😀b😀c"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":[" item","{name} has {count} items"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ß","straßeé"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["src/a/b.ts","tab\tseparateda..b"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparatedsrc/a/b.ts","straße"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["😀","a..b"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":[":","trailing.Hello World"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["key_name-1","1"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["src/a/b.ts","﻿bom"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["..","a..b"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["😀","src/a/b.tsabc"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["é","﻿bom"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["hello","ll"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ΣΊΣΥΦΟΣ","ünïcödé"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["{name} has {count} items","﻿bom:"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["trailing.","trailin"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a.b.c",".leading"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["g.HEL","trailing.HELLO"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["src/a/b.ts","abc.leading"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["c","a.b.c"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["﻿bom","straße"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["é",":"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["./x/**/*.json","trailing."],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["{name} has {count} items  padded  ",""],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","  padded  "],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["llo Wor","Hello World"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["HELLOabc","a.b.c"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ΣΊΣΥΦΟΣ日本語のテキスト","ΣΊΣΥΦΟΣ日本語のテキスト"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ns:key.path","trailing."],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["HELLOstraße","hello world"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a","abc"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":[":","ΣΊΣΥΦΟΣ"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["./x/**/*.json","straße"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["","trailing.İstanbul"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["straßestraße","./x/**/*.json"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["﻿boma.b.c","ünïcödé"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["x/**/*.","./x/**/*.json"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["hello world","a.b.c"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ünïcödé","abc"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["aab","line1\nline2"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a.","a..b"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ns:key.path",".p"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["﻿bom  padded  ","trailing."],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["{name} has {count} itemsstraße","ame} has {coun"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["trailing.HELLO","a..b"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ト","Hello World日本語のテキスト"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["HELLO",".leading./x/**/*.json"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["{name} has {count} items","line1\nline2"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["straßeé","﻿bom"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["key_name-1","a..bab"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a:b:c","é"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["Hello World","Hello World:"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":[".leadinga.b.c","hello world"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a:b:c","😀"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["hello","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["src/a/b.ts{name} has {count} items","é"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ünïcödé","ΣΊΣΥΦΟΣ"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["{name} has {count} items","a😀b😀c"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a..b","A"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ÖDÉ","ünïcödé"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["b.","a.b.c"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["aİstanbul","abc"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ΣΊΣΥΦΟΣ","﻿bom"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["😀","😀"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["éab","éa"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["straße","key_name-1"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a:b:c","b:c"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["﻿bom","é"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["./x/**/*.json","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["abc","straße"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["key_name-1","src/a/b.tshello"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["日本語のテキストtab\tseparated","emoji 👍🏽 mix"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ab","tab\tseparated"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["c","a:b:c"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["straße","tab\tseparated"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["﻿bom","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":[".leading","lead"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["trailing.","straßehello world"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["İstanbul","😀HELLO"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["Hello World","HELLO"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a.b.c","straße"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":[".leadingsrc/a/b.ts","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["{name} has {count} items","trailing."],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ünïcödé","emoji 👍🏽 mix"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["abc","c"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":[":","İstanbul"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["./x/**/*.json","a:b:ca..b"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["emoji 👍🏽 mix","mix"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a:b:c","b"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a.b.c  padded  ","a😀b😀c"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ns:key.pathline1\nline2","straße"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a","日本語のテキストa:b:c"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","trailing."],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["İstanbul","é"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["hello","key_name-1ns:key.path"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a😀b😀c","İstanbul"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["abΣΊΣΥΦΟΣ","日本語のテキスト"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["Hello World./x/**/*.json","line1\nline2"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["abckey_name-1","hello world.leading"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":[":a.b.c","abc"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["src/a/b.ts",":"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a.b.cİstanbul","İstan"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ns:key.path","İstanbul"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a😀b😀c","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["line1\nline2","hello world"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["abc","{name} has {count} items"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["src/a/b.ts","src/a/b.tshello"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ünïcödé","a..b"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a..b","😀"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["Hello World","line1\nline2"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["trailing.","astraße"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparatedHELLO","src/a/b.ts"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["Hello World","hello"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a","./x/**/*.json"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["line1\nline2ns:key.path",""],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["日本語のテキスト","日本語のテキスト"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ékey_name-1","y_name-"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["héllo wörld","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["👍🏽 thumbs","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["日本語","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["é","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["İstanbul","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["straße","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ılık ırmak","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["👨‍👩‍👧 family","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a b","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ΣΊΣΥΦΟΣ","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a😀b","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a²b x½ y①","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["aⅠb Ⅻ","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a𐐀b 𝐀bc","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["कि ٣٤","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["Iı İi","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["K K k","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ſ s S","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["x‍y 👨‍👩‍👧","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["a b c　d","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["١٢٣ ٤٥","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["𝟘𝟙 ²³","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["snake_case foo-bar o'neil","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ǅungla Ǆ","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["one\r\ntwo threefour","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["café café","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["ΣΑΣ σας ς","a"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","héllo wörld"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","👍🏽 thumbs"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","日本語"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated",""],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","é"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","İstanbul"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","straße"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","ılık ırmak"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","👨‍👩‍👧 family"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","a b"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","ΣΊΣΥΦΟΣ"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","a😀b"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","﻿bom"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","a²b x½ y①"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","aⅠb Ⅻ"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","a𐐀b 𝐀bc"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","कि ٣٤"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","Iı İi"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","K K k"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","ſ s S"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","x‍y 👨‍👩‍👧"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","a b c　d"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","١٢٣ ٤٥"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","𝟘𝟙 ²³"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","snake_case foo-bar o'neil"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","ǅungla Ǆ"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","one\r\ntwo threefour"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","café café"],"ok":null,"post":true}
+{"fn":"loadSkillDocument","args":["tab\tseparated","ΣΑΣ σας ς"],"ok":null,"post":true}
+{"fn":"formatSkillCatalogPrompt","args":[true],"error":"skills.map is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"日本語のテキスト","name":"key_name-1","description":"a.b.c","path":"abc"},{"id":"ΣΊΣΥΦΟΣ","name":"","description":"emoji 👍🏽 mix","path":"{name} has {count} items"},{"id":"src/a/b.ts","name":"İstanbul","description":"{name} has {count} items","path":"hello world"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- 日本語のテキスト (key_name-1): a.b.c\n- ΣΊΣΥΦΟΣ (): emoji 👍🏽 mix\n- src/a/b.ts (İstanbul): {name} has {count} items","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":".leadinga","name":"İstanbul","description":"{name} has {count} items","path":"a:b:ca"},{"id":"﻿bom","name":"ns:key.patha😀b😀c","description":"ΣΊΣΥΦΟΣ","path":"trailing.hello world"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- .leadinga (İstanbul): {name} has {count} items\n- ﻿bom (ns:key.patha😀b😀c): ΣΊΣΥΦΟΣ","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"abca😀b😀c","name":"./x/**/*.json","description":"{name} has {count} items","path":"tab\tseparatedabc"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- abca😀b😀c (./x/**/*.json): {name} has {count} items","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"./x/**/*.jsonHELLO","name":"HELLO","description":"src/a/b.ts","path":"ab"},{"id":"a:b:c","name":"hello world","description":"emoji 👍🏽 mix","path":"{name} has {count} items"},{"id":"a.b.c","name":"ΣΊΣΥΦΟΣ","description":"trailing.","path":"日本語のテキスト"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ./x/**/*.jsonHELLO (HELLO): src/a/b.ts\n- a:b:c (hello world): emoji 👍🏽 mix\n- a.b.c (ΣΊΣΥΦΟΣ): trailing.","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a:b:c","name":"abcabc","description":"{name} has {count} itemsab","path":"helloİstanbul"},{"id":"abc","name":"{name} has {count} items","description":"﻿bom","path":"日本語のテキスト"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a:b:c (abcabc): {name} has {count} itemsab\n- abc ({name} has {count} items): ﻿bom","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[{"a":"b"}],"error":"skills.map is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[]],"ok":"","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"line1\nline2","name":"ΣΊΣΥΦΟΣ","description":"ΣΊΣΥΦΟΣé","path":"a..b"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- line1\nline2 (ΣΊΣΥΦΟΣ): ΣΊΣΥΦΟΣé","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":":","name":"abc﻿bom","description":".leading","path":"ns:key.path"},{"id":"ΣΊΣΥΦΟΣ","name":"Hello Worlda..b","description":"straße","path":"tab\tseparated"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- : (abc﻿bom): .leading\n- ΣΊΣΥΦΟΣ (Hello Worlda..b): straße","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"ab","name":"{name} has {count} items","description":"key_name-1","path":"hello world"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ab ({name} has {count} items): key_name-1","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a..bkey_name-1","name":"日本語のテキスト  padded  ","description":"Hello WorldΣΊΣΥΦΟΣ","path":"é"},{"id":"{name} has {count} itemshello","name":"a.b.ca","description":"ΣΊΣΥΦΟΣ","path":"abc"},{"id":"Hello World","name":"{name} has {count} items","description":"","path":"  padded  "}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a..bkey_name-1 (日本語のテキスト  padded  ): Hello WorldΣΊΣΥΦΟΣ\n- {name} has {count} itemshello (a.b.ca): ΣΊΣΥΦΟΣ\n- Hello World ({name} has {count} items)","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a:b:c﻿bom","name":"😀","description":"src/a/b.ts","path":"abhello"},{"id":"emoji 👍🏽 mix","name":"{name} has {count} items","description":"日本語のテキスト","path":":"},{"id":":é","name":"é","description":":","path":"HELLO"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a:b:c﻿bom (😀): src/a/b.ts\n- emoji 👍🏽 mix ({name} has {count} items): 日本語のテキスト\n- :é (é): :","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"straßekey_name-1","name":"","description":"a:b:c","path":"tab\tseparated"},{"id":":","name":"a.b.c","description":"a..b","path":"éünïcödé"},{"id":"﻿bom","name":"./x/**/*.json","description":"{name} has {count} items","path":"straße"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- straßekey_name-1 (): a:b:c\n- : (a.b.c): a..b\n- ﻿bom (./x/**/*.json): {name} has {count} items","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a","name":"ΣΊΣΥΦΟΣ","description":"abc","path":"a😀b😀c"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a (ΣΊΣΥΦΟΣ): abc","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"ab","name":"src/a/b.tsa😀b😀c","description":"line1\nline2","path":":a😀b😀c"},{"id":"  padded  ","name":"Hello World","description":"﻿bom","path":"😀"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ab (src/a/b.tsa😀b😀c): line1\nline2\n-   padded   (Hello World): ﻿bom","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"﻿bom","name":"key_name-1","description":"trailing.","path":"{name} has {count} itemsa"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ﻿bom (key_name-1): trailing.","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"hello","name":".leading","description":"日本語のテキスト","path":"ünïcödé"},{"id":"line1\nline2a","name":"a😀b😀c","description":"a..b","path":"line1\nline2"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- hello (.leading): 日本語のテキスト\n- line1\nline2a (a😀b😀c): a..b","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a..b","name":"Hello World","description":"ns:key.path","path":""},{"id":"src/a/b.ts","name":"a.b.c","description":"a","path":"line1\nline2"},{"id":"ab","name":"Hello World","description":"HELLOİstanbul","path":"abc"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a..b (Hello World): ns:key.path\n- src/a/b.ts (a.b.c): a\n- ab (Hello World): HELLOİstanbul","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a😀b😀c","name":"Hello World","description":"ns:key.path","path":"src/a/b.ts"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a😀b😀c (Hello World): ns:key.path","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"straße","name":"  padded  ","description":"src/a/b.ts","path":"a😀b😀c"},{"id":"emoji 👍🏽 mix","name":"src/a/b.ts{name} has {count} items","description":"日本語のテキスト","path":".leading"},{"id":"{name} has {count} items  padded  ","name":"a:b:c","description":"emoji 👍🏽 mix","path":""}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- straße (  padded  ): src/a/b.ts\n- emoji 👍🏽 mix (src/a/b.ts{name} has {count} items): 日本語のテキスト\n- {name} has {count} items  padded   (a:b:c): emoji 👍🏽 mix","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"ΣΊΣΥΦΟΣ","name":"  padded  hello","description":"abc","path":"abc"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ΣΊΣΥΦΟΣ (  padded  hello): abc","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"./x/**/*.json","name":"ünïcödé","description":"trailing.","path":"trailing."}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ./x/**/*.json (ünïcödé): trailing.","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"ab","name":"a..b","description":"é","path":"﻿bom"},{"id":"straße","name":"emoji 👍🏽 mix","description":"hello","path":"ns:key.path"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ab (a..b): é\n- straße (emoji 👍🏽 mix): hello","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[{}],"error":"skills.map is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a.b.c","name":"key_name-1","description":"line1\nline2","path":"trailing."},{"id":"line1\nline2","name":"key_name-1","description":"hellohello world","path":"hello.leading"},{"id":"a..b","name":"a:b:c","description":"ns:key.pathab","path":"line1\nline2"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a.b.c (key_name-1): line1\nline2\n- line1\nline2 (key_name-1): hellohello world\n- a..b (a:b:c): ns:key.pathab","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[null],"error":"Cannot read properties of null (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"key_name-1","name":"Hello World","description":"a:b:ca.b.c","path":"😀"},{"id":"tab\tseparated","name":"a","description":"straße","path":"日本語のテキスト"},{"id":"a","name":"日本語のテキスト","description":"HELLO","path":"a:b:c"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- key_name-1 (Hello World): a:b:ca.b.c\n- tab\tseparated (a): straße\n- a (日本語のテキスト): HELLO","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"İstanbul","name":"src/a/b.ts","description":"key_name-1","path":"  padded  "},{"id":"straße","name":"ns:key.pathsrc/a/b.ts","description":"a.b.c","path":"hello"},{"id":"tab\tseparated","name":"é","description":".leading","path":"ünïcödé"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- İstanbul (src/a/b.ts): key_name-1\n- straße (ns:key.pathsrc/a/b.ts): a.b.c\n- tab\tseparated (é): .leading","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"src/a/b.ts","name":"﻿bom","description":"straße","path":"straße"},{"id":"straße","name":"hellotrailing.","description":"  padded  ","path":"src/a/b.ts"},{"id":"a:b:cabc","name":"日本語のテキスト","description":"key_name-1","path":""}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- src/a/b.ts (﻿bom): straße\n- straße (hellotrailing.):   padded  \n- a:b:cabc (日本語のテキスト): key_name-1","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"ünïcödé","name":":","description":"é","path":"a.b.c"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ünïcödé (:): é","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"hello world","name":"a..b","description":"{name} has {count} items","path":"a..b"},{"id":"İstanbul","name":"😀","description":"./x/**/*.json","path":"abc"},{"id":"  padded  ","name":"😀","description":"Hello World","path":"trailing."}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- hello world (a..b): {name} has {count} items\n- İstanbul (😀): ./x/**/*.json\n-   padded   (😀): Hello World","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"{name} has {count} items","name":"abc","description":"key_name-1","path":"HELLO{name} has {count} items"},{"id":"straßeé","name":"helloΣΊΣΥΦΟΣ","description":"﻿bom","path":"a.b.c"},{"id":"İstanbul","name":"a.b.ca😀b😀c","description":"src/a/b.ts","path":"a:b:c"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- {name} has {count} items (abc): key_name-1\n- straßeé (helloΣΊΣΥΦΟΣ): ﻿bom\n- İstanbul (a.b.ca😀b😀c): src/a/b.ts","post":true}
+{"fn":"formatSkillCatalogPrompt","args":["x"],"error":"skills.map is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"straße","name":".leading","description":"a","path":"ΣΊΣΥΦΟΣ"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- straße (.leading): a","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"HELLO","name":"hello world","description":"İstanbula.b.c","path":"ns:key.path"},{"id":"a.b.c","name":"a:b:c","description":"a.b.c","path":"straße"},{"id":"","name":"./x/**/*.json","description":"a","path":"😀ΣΊΣΥΦΟΣ"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- HELLO (hello world): İstanbula.b.c\n- a.b.c (a:b:c): a.b.c\n-  (./x/**/*.json): a","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"tab\tseparated","name":"ab./x/**/*.json","description":"line1\nline2  padded  ","path":"hello world"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- tab\tseparated (ab./x/**/*.json): line1\nline2  padded  ","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a..b","name":"line1\nline2","description":"tab\tseparated","path":"a.b.c"},{"id":"  padded  tab\tseparated","name":"hello world","description":"😀","path":"{name} has {count} items"},{"id":"trailing.","name":"emoji 👍🏽 mixa😀b😀c","description":"src/a/b.ts","path":"emoji 👍🏽 mix"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a..b (line1\nline2): tab\tseparated\n-   padded  tab\tseparated (hello world): 😀\n- trailing. (emoji 👍🏽 mixa😀b😀c): src/a/b.ts","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"tab\tseparateda😀b😀c","name":"line1\nline2{name} has {count} items","description":"HELLO","path":"emoji 👍🏽 mix"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- tab\tseparateda😀b😀c (line1\nline2{name} has {count} items): HELLO","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a..b","name":"{name} has {count} items","description":"ns:key.path","path":"ab"},{"id":"İstanbul","name":"straße./x/**/*.json","description":"trailing.","path":"{name} has {count} items"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a..b ({name} has {count} items): ns:key.path\n- İstanbul (straße./x/**/*.json): trailing.","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"{name} has {count} items","name":"a..b","description":"abHello World","path":"trailing.{name} has {count} items"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- {name} has {count} items (a..b): abHello World","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"emoji 👍🏽 mix","name":"Hello World","description":"src/a/b.tsab","path":"straßea"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- emoji 👍🏽 mix (Hello World): src/a/b.tsab","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[0],"error":"skills.map is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"hello world","name":"İstanbula..b","description":"key_name-1","path":"{name} has {count} items"},{"id":"ab  padded  ","name":"日本語のテキスト","description":"key_name-1","path":""},{"id":"src/a/b.ts","name":":","description":"key_name-1","path":"  padded  "}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- hello world (İstanbula..b): key_name-1\n- ab  padded   (日本語のテキスト): key_name-1\n- src/a/b.ts (:): key_name-1","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"日本語のテキスト","name":".leading","description":"","path":""},{"id":"","name":"ns:key.path","description":"😀","path":"日本語のテキスト"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- 日本語のテキスト (.leading)\n-  (ns:key.path): 😀","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":".leading","name":"HELLO","description":"hello world","path":"ab"},{"id":"ünïcödé","name":"a","description":"./x/**/*.json","path":"line1\nline2"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- .leading (HELLO): hello world\n- ünïcödé (a): ./x/**/*.json","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a..b","name":"line1\nline2a😀b😀c","description":":","path":"ns:key.path"},{"id":"é","name":"HELLO","description":"./x/**/*.json","path":".leadinga"},{"id":"HELLO","name":"日本語のテキスト","description":"./x/**/*.json","path":"日本語のテキスト"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a..b (line1\nline2a😀b😀c): :\n- é (HELLO): ./x/**/*.json\n- HELLO (日本語のテキスト): ./x/**/*.json","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a..b","name":"line1\nline2","description":"a:b:c","path":"trailing.straße"},{"id":"HELLO","name":"İstanbul","description":"trailing.","path":"line1\nline2"},{"id":"a..b日本語のテキスト","name":"ab","description":"a:b:c","path":"é"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a..b (line1\nline2): a:b:c\n- HELLO (İstanbul): trailing.\n- a..b日本語のテキスト (ab): a:b:c","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"ünïcödé","name":"﻿bom","description":"abc","path":"a.b.c"},{"id":"straße","name":"src/a/b.ts","description":"abc","path":":"},{"id":"src/a/b.tsns:key.path","name":"hello worldline1\nline2","description":"a:b:c","path":"key_name-1"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ünïcödé (﻿bom): abc\n- straße (src/a/b.ts): abc\n- src/a/b.tsns:key.path (hello worldline1\nline2): a:b:c","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a..b","name":"line1\nline2","description":"ΣΊΣΥΦΟΣ","path":".leadingHELLO"},{"id":".leading","name":".leading","description":"line1\nline2","path":"./x/**/*.json"},{"id":"hello","name":"日本語のテキスト","description":"İstanbul","path":".leading"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a..b (line1\nline2): ΣΊΣΥΦΟΣ\n- .leading (.leading): line1\nline2\n- hello (日本語のテキスト): İstanbul","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"ab","name":".leading","description":"İstanbul","path":"ns:key.path"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ab (.leading): İstanbul","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"ΣΊΣΥΦΟΣ","name":"😀日本語のテキスト","description":"hello world日本語のテキスト","path":"abc"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ΣΊΣΥΦΟΣ (😀日本語のテキスト): hello world日本語のテキスト","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[["a",1]],"error":"Cannot read properties of undefined (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"emoji 👍🏽 mix","name":"emoji 👍🏽 mix{name} has {count} items","description":"a😀b😀c","path":"日本語のテキスト"},{"id":"src/a/b.ts","name":".leading","description":"line1\nline2","path":"abc"},{"id":"./x/**/*.json","name":"é","description":"hello world","path":"  padded  Hello World"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- emoji 👍🏽 mix (emoji 👍🏽 mix{name} has {count} items): a😀b😀c\n- src/a/b.ts (.leading): line1\nline2\n- ./x/**/*.json (é): hello world","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"İstanbul","name":"trailing.","description":"hello","path":"./x/**/*.json"},{"id":"ΣΊΣΥΦΟΣ😀","name":"","description":"hello world","path":"hello"},{"id":"a:b:c","name":"  padded  ns:key.path","description":".leading","path":"ünïcödé"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- İstanbul (trailing.): hello\n- ΣΊΣΥΦΟΣ😀 (): hello world\n- a:b:c (  padded  ns:key.path): .leading","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":".leadinga:b:c","name":"  padded  ","description":"a.b.c","path":"a.b.c"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- .leadinga:b:c (  padded  ): a.b.c","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"src/a/b.ts","name":"a..b","description":"ns:key.path","path":"a:b:c"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- src/a/b.ts (a..b): ns:key.path","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"{name} has {count} itemsab","name":"😀a","description":"{name} has {count} items","path":"ΣΊΣΥΦΟΣ"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- {name} has {count} itemsab (😀a): {name} has {count} items","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"hello","name":"./x/**/*.json","description":"ünïcödé","path":"İstanbultrailing."},{"id":"ab","name":"a😀b😀c","description":"İstanbul","path":"é"},{"id":"a","name":"hello world","description":"./x/**/*.json","path":"é"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- hello (./x/**/*.json): ünïcödé\n- ab (a😀b😀c): İstanbul\n- a (hello world): ./x/**/*.json","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":":","name":"ΣΊΣΥΦΟΣ{name} has {count} items","description":"ΣΊΣΥΦΟΣ","path":"a"},{"id":"  padded  ","name":"abc","description":"ab","path":"abé"},{"id":"a.b.c","name":"日本語のテキスト","description":"{name} has {count} items","path":"./x/**/*.json﻿bom"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- : (ΣΊΣΥΦΟΣ{name} has {count} items): ΣΊΣΥΦΟΣ\n-   padded   (abc): ab\n- a.b.c (日本語のテキスト): {name} has {count} items","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"abΣΊΣΥΦΟΣ","name":"a.b.c日本語のテキスト","description":"./x/**/*.json","path":"ünïcödé.leading"},{"id":"line1\nline2","name":"line1\nline2a..b","description":"src/a/b.ts","path":"hello"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- abΣΊΣΥΦΟΣ (a.b.c日本語のテキスト): ./x/**/*.json\n- line1\nline2 (line1\nline2a..b): src/a/b.ts","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a..b","name":"tab\tseparated","description":"  padded  ","path":":.leading"},{"id":"a..ba:b:c","name":"","description":"a.b.c","path":"HELLO"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a..b (tab\tseparated):   padded  \n- a..ba:b:c (): a.b.c","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"key_name-1","name":"straßea","description":"日本語のテキスト","path":"./x/**/*.json"},{"id":"trailing.","name":":","description":"hello","path":"trailing.HELLO"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- key_name-1 (straßea): 日本語のテキスト\n- trailing. (:): hello","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"src/a/b.ts","name":"src/a/b.ts","description":"key_name-1:","path":"{name} has {count} items"},{"id":"src/a/b.ts","name":".leadingHELLO","description":"src/a/b.tsab","path":"  padded  "},{"id":"a","name":"  padded  {name} has {count} items","description":"ab:","path":"aline1\nline2"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- src/a/b.ts (src/a/b.ts): key_name-1:\n- src/a/b.ts (.leadingHELLO): src/a/b.tsab\n- a (  padded  {name} has {count} items): ab:","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"Hello World","name":"ΣΊΣΥΦΟΣ","description":"😀","path":"Hello World"},{"id":"﻿bom","name":"key_name-1","description":"﻿bom","path":"ab"},{"id":".leading","name":"ünïcödé","description":"a..b","path":"  padded  "}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- Hello World (ΣΊΣΥΦΟΣ): 😀\n- ﻿bom (key_name-1): ﻿bom\n- .leading (ünïcödé): a..b","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"hello","name":"ns:key.path","description":"a.b.c","path":"Hello World"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- hello (ns:key.path): a.b.c","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"  padded  ","name":"a:b:c","description":":","path":"{name} has {count} itemshello"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n-   padded   (a:b:c): :","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"İstanbul","name":"ab","description":".leading","path":"日本語のテキスト"},{"id":"ab","name":"{name} has {count} items","description":"a😀b😀ca","path":"Hello World"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- İstanbul (ab): .leading\n- ab ({name} has {count} items): a😀b😀ca","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"./x/**/*.json","name":"tab\tseparated","description":"ab","path":"a"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ./x/**/*.json (tab\tseparated): ab","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"İstanbul","name":"hello world","description":"  padded  ","path":"trailing."}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- İstanbul (hello world):   padded  ","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"line1\nline2","name":"line1\nline2HELLO","description":"ns:key.path","path":"src/a/b.ts"},{"id":"emoji 👍🏽 mix","name":"key_name-1","description":"﻿bom","path":"ab"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- line1\nline2 (line1\nline2HELLO): ns:key.path\n- emoji 👍🏽 mix (key_name-1): ﻿bom","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"日本語のテキスト","name":"﻿bom  padded  ","description":"hello  padded  ","path":"tab\tseparated"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- 日本語のテキスト (﻿bom  padded  ): hello  padded  ","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"hello world","name":"ünïcödéHello World","description":"﻿bom","path":"ünïcödé"},{"id":"Hello World","name":"abc","description":"straße","path":"emoji 👍🏽 mix"},{"id":"a","name":"abc","description":"é","path":":Hello World"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- hello world (ünïcödéHello World): ﻿bom\n- Hello World (abc): straße\n- a (abc): é","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"trailing.","name":"日本語のテキスト","description":"{name} has {count} items","path":":"},{"id":"a:b:c","name":"a:b:c","description":"src/a/b.ts","path":"line1\nline2"},{"id":"a😀b😀c","name":"abc","description":"tab\tseparated","path":"line1\nline2line1\nline2"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- trailing. (日本語のテキスト): {name} has {count} items\n- a:b:c (a:b:c): src/a/b.ts\n- a😀b😀c (abc): tab\tseparated","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"abc","name":"İstanbul./x/**/*.json","description":"src/a/b.ts./x/**/*.json","path":"é"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- abc (İstanbul./x/**/*.json): src/a/b.ts./x/**/*.json","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"./x/**/*.json","name":"line1\nline2","description":"a:b:c","path":"ΣΊΣΥΦΟΣ"},{"id":"İstanbul","name":"ΣΊΣΥΦΟΣa","description":"İstanbul","path":"é"},{"id":"İstanbul","name":"tab\tseparated","description":"hello worldline1\nline2","path":"ΣΊΣΥΦΟΣemoji 👍🏽 mix"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ./x/**/*.json (line1\nline2): a:b:c\n- İstanbul (ΣΊΣΥΦΟΣa): İstanbul\n- İstanbul (tab\tseparated): hello worldline1\nline2","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"İstanbul","name":"emoji 👍🏽 mix","description":".leading","path":"abc"},{"id":"HELLO.leading","name":"a..b","description":"abcemoji 👍🏽 mix","path":"abc"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- İstanbul (emoji 👍🏽 mix): .leading\n- HELLO.leading (a..b): abcemoji 👍🏽 mix","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"hello worldünïcödé","name":"tab\tseparatedkey_name-1","description":"éhello world","path":"😀"},{"id":"line1\nline2","name":"ns:key.path","description":".leadingΣΊΣΥΦΟΣ","path":"trailing."},{"id":"é","name":"straße","description":".leading","path":"é"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- hello worldünïcödé (tab\tseparatedkey_name-1): éhello world\n- line1\nline2 (ns:key.path): .leadingΣΊΣΥΦΟΣ\n- é (straße): .leading","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"İstanbul","name":"ΣΊΣΥΦΟΣ","description":"HELLO","path":"abc"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- İstanbul (ΣΊΣΥΦΟΣ): HELLO","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"straßetab\tseparated","name":".leading","description":"trailing.tab\tseparated","path":"src/a/b.ts"},{"id":"İstanbul","name":"ab","description":"line1\nline2","path":"İstanbul{name} has {count} items"},{"id":"ΣΊΣΥΦΟΣ","name":"a..b","description":"a😀b😀cabc","path":"abc"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- straßetab\tseparated (.leading): trailing.tab\tseparated\n- İstanbul (ab): line1\nline2\n- ΣΊΣΥΦΟΣ (a..b): a😀b😀cabc","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"{name} has {count} items","name":"ns:key.path","description":"a.b.c","path":":a:b:c"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- {name} has {count} items (ns:key.path): a.b.c","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a:b:c","name":"trailing.","description":"ab","path":"ünïcödé😀"},{"id":"trailing.é","name":"HELLO","description":"","path":"HELLO"},{"id":"a.b.c","name":"./x/**/*.json","description":"hello world","path":"a😀b😀c"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a:b:c (trailing.): ab\n- trailing.é (HELLO)\n- a.b.c (./x/**/*.json): hello world","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"日本語のテキスト","name":"hello world","description":"HELLO","path":"a😀b😀c{name} has {count} items"},{"id":"a.b.c","name":"ns:key.path","description":"src/a/b.ts","path":"hello world"},{"id":"emoji 👍🏽 mix","name":"ΣΊΣΥΦΟΣ","description":"é","path":"line1\nline2😀"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- 日本語のテキスト (hello world): HELLO\n- a.b.c (ns:key.path): src/a/b.ts\n- emoji 👍🏽 mix (ΣΊΣΥΦΟΣ): é","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[{"a":{"b":"c"}}],"error":"skills.map is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"日本語のテキストΣΊΣΥΦΟΣ","name":"abtab\tseparated","description":"key_name-1","path":"line1\nline2"},{"id":"key_name-1","name":"a.b.c","description":"a😀b😀c","path":"a..b"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- 日本語のテキストΣΊΣΥΦΟΣ (abtab\tseparated): key_name-1\n- key_name-1 (a.b.c): a😀b😀c","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a😀b😀c","name":"emoji 👍🏽 mix","description":"emoji 👍🏽 mixa:b:c","path":"é"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a😀b😀c (emoji 👍🏽 mix): emoji 👍🏽 mixa:b:c","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"ΣΊΣΥΦΟΣ","name":"Hello World","description":"line1\nline2","path":"ünïcödé﻿bom"},{"id":"a:b:c","name":"a😀b😀c","description":"ns:key.path","path":"line1\nline2"},{"id":"hello world","name":"😀","description":"ns:key.pathkey_name-1","path":"a:b:c.leading"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ΣΊΣΥΦΟΣ (Hello World): line1\nline2\n- a:b:c (a😀b😀c): ns:key.path\n- hello world (😀): ns:key.pathkey_name-1","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"😀","name":"a:b:c","description":"tab\tseparated","path":"﻿bom"},{"id":"HELLO","name":"emoji 👍🏽 mix","description":"éhello","path":"trailing."}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- 😀 (a:b:c): tab\tseparated\n- HELLO (emoji 👍🏽 mix): éhello","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a:b:c","name":"İstanbul","description":"key_name-1","path":"é"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a:b:c (İstanbul): key_name-1","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"line1\nline2","name":"a:b:c","description":"  padded  ","path":"﻿bom"},{"id":"line1\nline2Hello World","name":"tab\tseparated","description":"İstanbul","path":"a.b.c"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- line1\nline2 (a:b:c):   padded  \n- line1\nline2Hello World (tab\tseparated): İstanbul","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"line1\nline2","name":"hello world","description":"","path":"ab"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- line1\nline2 (hello world)","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"é","name":"emoji 👍🏽 mixemoji 👍🏽 mix","description":"line1\nline2","path":"hello"},{"id":"ΣΊΣΥΦΟΣ","name":":","description":"HELLO","path":"tab\tseparated"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- é (emoji 👍🏽 mixemoji 👍🏽 mix): line1\nline2\n- ΣΊΣΥΦΟΣ (:): HELLO","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"line1\nline2","name":"tab\tseparated","description":"  padded  ","path":"ab"},{"id":"İstanbul","name":"a😀b😀ca😀b😀c","description":"src/a/b.ts","path":"a..b"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- line1\nline2 (tab\tseparated):   padded  \n- İstanbul (a😀b😀ca😀b😀c): src/a/b.ts","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"ünïcödé","name":"hello日本語のテキスト","description":"ns:key.path","path":".leading"},{"id":"","name":"a.b.c","description":"a..b./x/**/*.json","path":"ünïcödé"},{"id":"a:b:c","name":"ΣΊΣΥΦΟΣ","description":"line1\nline2","path":"ab"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ünïcödé (hello日本語のテキスト): ns:key.path\n-  (a.b.c): a..b./x/**/*.json\n- a:b:c (ΣΊΣΥΦΟΣ): line1\nline2","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":".leading","name":"a:b:cünïcödé","description":"İstanbultab\tseparated","path":"a.b.cΣΊΣΥΦΟΣ"},{"id":"key_name-1","name":"  padded  ","description":"a:b:c","path":".leading"},{"id":"﻿bom","name":"﻿bom","description":"key_name-1","path":"abc"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- .leading (a:b:cünïcödé): İstanbultab\tseparated\n- key_name-1 (  padded  ): a:b:c\n- ﻿bom (﻿bom): key_name-1","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"line1\nline2","name":"line1\nline2:","description":"ns:key.path","path":"Hello World"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- line1\nline2 (line1\nline2:): ns:key.path","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"abc","name":"HELLO","description":"straße","path":"a😀b😀c"},{"id":"a..b:","name":"trailing.","description":"a.b.c","path":"é"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- abc (HELLO): straße\n- a..b: (trailing.): a.b.c","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"trailing.","name":"ns:key.path","description":"hello","path":"ab"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- trailing. (ns:key.path): hello","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"日本語のテキスト","name":"ns:key.path","description":"hello world","path":"{name} has {count} items"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- 日本語のテキスト (ns:key.path): hello world","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"ns:key.path","name":"é","description":"line1\nline2","path":"trailing.hello"},{"id":"","name":"﻿bom","description":"  padded  ","path":"tab\tseparated日本語のテキスト"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ns:key.path (é): line1\nline2\n-  (﻿bom):   padded  ","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"  padded  ","name":"日本語のテキスト","description":"Hello World","path":"line1\nline2"},{"id":"./x/**/*.jsonhello","name":"ns:key.path","description":"hello world","path":"HELLO"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n-   padded   (日本語のテキスト): Hello World\n- ./x/**/*.jsonhello (ns:key.path): hello world","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a..b","name":"straße","description":"abc","path":"ΣΊΣΥΦΟΣ"},{"id":"a.b.c","name":"ΣΊΣΥΦΟΣ","description":"astraße","path":"trailing..leading"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a..b (straße): abc\n- a.b.c (ΣΊΣΥΦΟΣ): astraße","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"src/a/b.ts","name":"😀","description":":ünïcödé","path":"key_name-1"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- src/a/b.ts (😀): :ünïcödé","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"line1\nline2","name":"abc","description":"a","path":"a.b.c"},{"id":"trailing.","name":"tab\tseparated","description":"ünïcödé","path":"İstanbul"},{"id":"Hello World","name":"line1\nline2","description":"hello","path":"{name} has {count} items"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- line1\nline2 (abc): a\n- trailing. (tab\tseparated): ünïcödé\n- Hello World (line1\nline2): hello","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"日本語のテキスト","name":"a","description":"src/a/b.ts","path":"HELLO"},{"id":"  padded  ","name":"a..b","description":"straße","path":"./x/**/*.json"},{"id":"a","name":"a..b","description":"ünïcödé","path":"line1\nline2"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- 日本語のテキスト (a): src/a/b.ts\n-   padded   (a..b): straße\n- a (a..b): ünïcödé","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a😀b😀c","name":"trailing.","description":"ünïcödé","path":"  padded  "},{"id":"İstanbulİstanbul","name":"ünïcödéünïcödé","description":"tab\tseparated","path":"{name} has {count} itemstab\tseparated"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a😀b😀c (trailing.): ünïcödé\n- İstanbulİstanbul (ünïcödéünïcödé): tab\tseparated","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"ünïcödétab\tseparated","name":"a😀b😀c","description":"a:b:c","path":".leading"},{"id":".leading","name":".leading:","description":"é","path":"src/a/b.tsa..b"},{"id":"a:b:c","name":"trailing.","description":"HELLO","path":".leading"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ünïcödétab\tseparated (a😀b😀c): a:b:c\n- .leading (.leading:): é\n- a:b:c (trailing.): HELLO","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"{name} has {count} items","name":"a","description":"./x/**/*.json","path":"ab"},{"id":"Hello World","name":"line1\nline2Hello World","description":"abc","path":"日本語のテキスト"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- {name} has {count} items (a): ./x/**/*.json\n- Hello World (line1\nline2Hello World): abc","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"emoji 👍🏽 mix","name":"😀","description":"trailing.","path":"ns:key.path"},{"id":"./x/**/*.json","name":"src/a/b.tsünïcödé","description":"line1\nline2","path":"a"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- emoji 👍🏽 mix (😀): trailing.\n- ./x/**/*.json (src/a/b.tsünïcödé): line1\nline2","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"{name} has {count} items","name":"﻿bom","description":"hello","path":"İstanbul"},{"id":"{name} has {count} items","name":"a..b","description":"abca","path":"aemoji 👍🏽 mix"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- {name} has {count} items (﻿bom): hello\n- {name} has {count} items (a..b): abca","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"hello","name":"line1\nline2","description":"ΣΊΣΥΦΟΣ","path":"😀"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- hello (line1\nline2): ΣΊΣΥΦΟΣ","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"İstanbul","name":"  padded  ","description":"日本語のテキスト","path":"abab"},{"id":"trailing.a..b","name":"hello","description":"straße","path":"a"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- İstanbul (  padded  ): 日本語のテキスト\n- trailing.a..b (hello): straße","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a..b","name":"ünïcödé","description":"HELLO","path":"key_name-1"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a..b (ünïcödé): HELLO","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"  padded  ","name":"hello worlda😀b😀c","description":"a","path":"日本語のテキスト😀"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n-   padded   (hello worlda😀b😀c): a","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"é","name":"İstanbul","description":"line1\nline2","path":"  padded  "},{"id":"ΣΊΣΥΦΟΣ","name":"./x/**/*.json.leading","description":"src/a/b.tsline1\nline2","path":"﻿bom"},{"id":"﻿bom","name":"src/a/b.tsns:key.path","description":"trailing.é","path":"Hello World"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- é (İstanbul): line1\nline2\n- ΣΊΣΥΦΟΣ (./x/**/*.json.leading): src/a/b.tsline1\nline2\n- ﻿bom (src/a/b.tsns:key.path): trailing.é","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"","name":"key_name-1","description":"key_name-1","path":"ab"},{"id":"ünïcödé","name":"İstanbulHELLO","description":"a","path":"helloHello World"},{"id":"a.b.c","name":"hello","description":"{name} has {count} items日本語のテキスト","path":"﻿bom"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n-  (key_name-1): key_name-1\n- ünïcödé (İstanbulHELLO): a\n- a.b.c (hello): {name} has {count} items日本語のテキスト","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"line1\nline2","name":"hello","description":"trailing.","path":"HELLO"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- line1\nline2 (hello): trailing.","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"hello","name":"emoji 👍🏽 mix","description":"","path":"a..b"},{"id":"İstanbul","name":"line1\nline2","description":"﻿bom","path":"{name} has {count} items﻿bom"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- hello (emoji 👍🏽 mix)\n- İstanbul (line1\nline2): ﻿bom","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"tab\tseparated","name":"emoji 👍🏽 mix","description":"İstanbulhello","path":"straßea.b.c"},{"id":"src/a/b.tsİstanbul","name":"a😀b😀c","description":"日本語のテキスト","path":"ΣΊΣΥΦΟΣa😀b😀c"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- tab\tseparated (emoji 👍🏽 mix): İstanbulhello\n- src/a/b.tsİstanbul (a😀b😀c): 日本語のテキスト","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a..b","name":"😀","description":"a.b.c","path":"ünïcödé"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a..b (😀): a.b.c","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"ns:key.path","name":"a","description":"İstanbul","path":"😀"},{"id":"é","name":"./x/**/*.json","description":"😀","path":"{name} has {count} items"},{"id":"straße","name":"line1\nline2","description":"atrailing.","path":"日本語のテキスト"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ns:key.path (a): İstanbul\n- é (./x/**/*.json): 😀\n- straße (line1\nline2): atrailing.","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"src/a/b.ts","name":"ΣΊΣΥΦΟΣ:","description":"a:b:c","path":"  padded  "}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- src/a/b.ts (ΣΊΣΥΦΟΣ:): a:b:c","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"key_name-1","name":"hello world","description":"key_name-1","path":"hello world"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- key_name-1 (hello world): key_name-1","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"é","name":"HELLO","description":"a😀b😀c","path":"ab"},{"id":"ab","name":"a./x/**/*.json","description":"a:b:c","path":".leading"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- é (HELLO): a😀b😀c\n- ab (a./x/**/*.json): a:b:c","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"line1\nline2","name":"src/a/b.ts","description":"é","path":"emoji 👍🏽 mixa"},{"id":"a.b.c","name":"key_name-1","description":"﻿bom","path":"trailing."}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- line1\nline2 (src/a/b.ts): é\n- a.b.c (key_name-1): ﻿bom","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"Hello World","name":"a:b:c","description":"a😀b😀c","path":"ΣΊΣΥΦΟΣa..b"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- Hello World (a:b:c): a😀b😀c","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"hello  padded  ","name":"  padded  ﻿bom","description":"a:b:c","path":"emoji 👍🏽 mix"},{"id":"﻿bom","name":"tab\tseparateda..b","description":"line1\nline2a..b","path":"helloabc"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- hello  padded   (  padded  ﻿bom): a:b:c\n- ﻿bom (tab\tseparateda..b): line1\nline2a..b","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"{name} has {count} items","name":"ns:key.path.leading","description":"İstanbul","path":"İstanbul"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- {name} has {count} items (ns:key.path.leading): İstanbul","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":":","name":":","description":"a:b:cab","path":"emoji 👍🏽 mix"},{"id":"ab","name":"a:b:cab","description":"a:b:c","path":"hello world"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- : (:): a:b:cab\n- ab (a:b:cab): a:b:c","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a😀b😀c","name":"a..b","description":"😀","path":"key_name-1"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a😀b😀c (a..b): 😀","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"日本語のテキスト","name":"key_name-1","description":"","path":"İstanbul"},{"id":"{name} has {count} items","name":"﻿bom","description":"abc","path":"straße./x/**/*.json"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- 日本語のテキスト (key_name-1)\n- {name} has {count} items (﻿bom): abc","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"﻿boma:b:c","name":"line1\nline2","description":":","path":"./x/**/*.json"},{"id":"line1\nline2","name":"a","description":"ab","path":"trailing."},{"id":"a😀b😀c","name":"a","description":"tab\tseparated","path":"ΣΊΣΥΦΟΣ"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ﻿boma:b:c (line1\nline2): :\n- line1\nline2 (a): ab\n- a😀b😀c (a): tab\tseparated","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a..b","name":"key_name-1emoji 👍🏽 mix","description":"a:b:cns:key.path","path":"Hello World"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a..b (key_name-1emoji 👍🏽 mix): a:b:cns:key.path","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"ünïcödé﻿bom","name":"a","description":"ab","path":"ünïcödé"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ünïcödé﻿bom (a): ab","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"hello","name":"tab\tseparated","description":"HELLO","path":"emoji 👍🏽 mix"},{"id":"ns:key.pathé","name":"ünïcödé","description":"a😀b😀cemoji 👍🏽 mix","path":"ünïcödé"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- hello (tab\tseparated): HELLO\n- ns:key.pathé (ünïcödé): a😀b😀cemoji 👍🏽 mix","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"straße","name":"hello","description":"Hello World","path":"a..b"},{"id":"tab\tseparated","name":"  padded  Hello World","description":":","path":"ΣΊΣΥΦΟΣ"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- straße (hello): Hello World\n- tab\tseparated (  padded  Hello World): :","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"src/a/b.ts","name":"","description":"a😀b😀c😀","path":"abcsrc/a/b.ts"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- src/a/b.ts (): a😀b😀c😀","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"﻿bom","name":"hello world","description":"emoji 👍🏽 mix","path":""}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ﻿bom (hello world): emoji 👍🏽 mix","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"é","name":"ΣΊΣΥΦΟΣns:key.path","description":"aa.b.c","path":"😀"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- é (ΣΊΣΥΦΟΣns:key.path): aa.b.c","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"./x/**/*.json","name":"line1\nline2src/a/b.ts","description":"abünïcödé","path":"ns:key.path"},{"id":"😀line1\nline2","name":"trailing.","description":"tab\tseparated","path":"abc"},{"id":"a😀b😀c","name":"{name} has {count} itemsa.b.c","description":"src/a/b.ts😀","path":"  padded  "}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ./x/**/*.json (line1\nline2src/a/b.ts): abünïcödé\n- 😀line1\nline2 (trailing.): tab\tseparated\n- a😀b😀c ({name} has {count} itemsa.b.c): src/a/b.ts😀","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"Hello World","name":"a😀b😀c","description":"emoji 👍🏽 mix","path":"ünïcödé"},{"id":"a","name":"{name} has {count} items.leading","description":":","path":"ünïcödé"},{"id":"emoji 👍🏽 mix","name":"","description":"HELLO","path":"Hello Worldstraße"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- Hello World (a😀b😀c): emoji 👍🏽 mix\n- a ({name} has {count} items.leading): :\n- emoji 👍🏽 mix (): HELLO","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"ünïcödé","name":"abc","description":"日本語のテキスト","path":"emoji 👍🏽 mixünïcödé"},{"id":"HELLO","name":"  padded  :","description":"ünïcödé","path":"Hello Worldsrc/a/b.ts"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ünïcödé (abc): 日本語のテキスト\n- HELLO (  padded  :): ünïcödé","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"key_name-1","name":"HELLO﻿bom","description":"İstanbul","path":"a😀b😀c"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- key_name-1 (HELLO﻿bom): İstanbul","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"key_name-1","name":"ab  padded  ","description":"Hello World","path":"hello world"},{"id":"tab\tseparated","name":"{name} has {count} items","description":"a","path":"a😀b😀cünïcödé"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- key_name-1 (ab  padded  ): Hello World\n- tab\tseparated ({name} has {count} items): a","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"straße","name":"straße","description":"straße","path":"a😀b😀c"},{"id":"日本語のテキスト","name":"src/a/b.ts","description":"a😀b😀c","path":"﻿bom"},{"id":"{name} has {count} items😀","name":"./x/**/*.json","description":"emoji 👍🏽 mix","path":"abc./x/**/*.json"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- straße (straße): straße\n- 日本語のテキスト (src/a/b.ts): a😀b😀c\n- {name} has {count} items😀 (./x/**/*.json): emoji 👍🏽 mix","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"ab","name":"Hello World","description":"a","path":"{name} has {count} items"},{"id":"😀","name":"ΣΊΣΥΦΟΣ","description":"😀","path":"ΣΊΣΥΦΟΣ"},{"id":".leading","name":"src/a/b.ts","description":"hello","path":".leading"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ab (Hello World): a\n- 😀 (ΣΊΣΥΦΟΣ): 😀\n- .leading (src/a/b.ts): hello","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"日本語のテキスト","name":"a😀b😀c","description":"straße","path":"tab\tseparated"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- 日本語のテキスト (a😀b😀c): straße","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"HELLO","name":"key_name-1hello world","description":"ünïcödé","path":"ΣΊΣΥΦΟΣ"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- HELLO (key_name-1hello world): ünïcödé","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"abc","name":":","description":"日本語のテキストemoji 👍🏽 mix","path":"{name} has {count} itemsstraße"},{"id":"emoji 👍🏽 mix","name":".leading","description":"tab\tseparated","path":"a..b"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- abc (:): 日本語のテキストemoji 👍🏽 mix\n- emoji 👍🏽 mix (.leading): tab\tseparated","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"straßea😀b😀c","name":"é","description":"a:b:c","path":"line1\nline2"},{"id":"hello world","name":"😀","description":"Hello World﻿bom","path":"日本語のテキスト"},{"id":"a:b:c","name":"Hello World","description":":","path":"a😀b😀c"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- straßea😀b😀c (é): a:b:c\n- hello world (😀): Hello World﻿bom\n- a:b:c (Hello World): :","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"﻿bom","name":"a:b:ca","description":"trailing.","path":"a:b:c"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ﻿bom (a:b:ca): trailing.","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a.b.c","name":"ΣΊΣΥΦΟΣ","description":"  padded  ","path":"é"},{"id":"日本語のテキスト","name":"hello world","description":"{name} has {count} items","path":"straße"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a.b.c (ΣΊΣΥΦΟΣ):   padded  \n- 日本語のテキスト (hello world): {name} has {count} items","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"tab\tseparated","name":"a😀b😀cstraße","description":"ünïcödé","path":"Hello World"},{"id":"line1\nline2","name":"ab","description":"Hello World","path":"a:b:c"},{"id":"a😀b😀c","name":"😀","description":"ns:key.pathsrc/a/b.ts","path":"src/a/b.tsHello World"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- tab\tseparated (a😀b😀cstraße): ünïcödé\n- line1\nline2 (ab): Hello World\n- a😀b😀c (😀): ns:key.pathsrc/a/b.ts","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"İstanbul","name":"a..b","description":"tab\tseparated","path":"é"},{"id":"a:b:c","name":"a.b.c./x/**/*.json","description":"a😀b😀c","path":"emoji 👍🏽 mix"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- İstanbul (a..b): tab\tseparated\n- a:b:c (a.b.c./x/**/*.json): a😀b😀c","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":":","name":"{name} has {count} items","description":"key_name-1","path":"ab日本語のテキスト"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- : ({name} has {count} items): key_name-1","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"line1\nline2","name":"abns:key.path","description":"a","path":"ΣΊΣΥΦΟΣ"},{"id":"ünïcödé","name":"trailing.","description":"abhello world","path":"ns:key.pathé"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- line1\nline2 (abns:key.path): a\n- ünïcödé (trailing.): abhello world","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"straße","name":"HELLO","description":"a:b:cab","path":"abc"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- straße (HELLO): a:b:cab","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"İstanbulhello world","name":"line1\nline2","description":"a..b日本語のテキスト","path":"ns:key.path"},{"id":"😀.leading","name":"ab","description":"ns:key.path","path":"key_name-1"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- İstanbulhello world (line1\nline2): a..b日本語のテキスト\n- 😀.leading (ab): ns:key.path","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"./x/**/*.json./x/**/*.json","name":"ns:key.path","description":".leading","path":"HELLO"},{"id":"line1\nline2key_name-1","name":"line1\nline2","description":"hello world","path":"trailing.hello world"},{"id":"src/a/b.ts","name":"Hello Worldemoji 👍🏽 mix","description":"HELLO","path":"hello world"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ./x/**/*.json./x/**/*.json (ns:key.path): .leading\n- line1\nline2key_name-1 (line1\nline2): hello world\n- src/a/b.ts (Hello Worldemoji 👍🏽 mix): HELLO","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"hello world","name":"{name} has {count} items","description":"src/a/b.ts","path":"ab"},{"id":"straße","name":"./x/**/*.json","description":"{name} has {count} items","path":"a:b:c"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- hello world ({name} has {count} items): src/a/b.ts\n- straße (./x/**/*.json): {name} has {count} items","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"ünïcödé  padded  ","name":"İstanbul","description":"Hello World","path":"é"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ünïcödé  padded   (İstanbul): Hello World","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a:b:c","name":"a😀b😀c","description":".leading","path":"a😀b😀c"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a:b:c (a😀b😀c): .leading","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"HELLO","name":"İstanbul","description":"ΣΊΣΥΦΟΣ./x/**/*.json","path":"line1\nline2"},{"id":"a:b:csrc/a/b.ts","name":"ünïcödé","description":"abc","path":"é"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- HELLO (İstanbul): ΣΊΣΥΦΟΣ./x/**/*.json\n- a:b:csrc/a/b.ts (ünïcödé): abc","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"İstanbul","name":"﻿bom","description":"./x/**/*.json","path":"ünïcödé"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- İstanbul (﻿bom): ./x/**/*.json","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a:b:c","name":"Hello World","description":"src/a/b.ts","path":"line1\nline2HELLO"},{"id":"line1\nline2","name":"a:b:c","description":"{name} has {count} items","path":"src/a/b.ts"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a:b:c (Hello World): src/a/b.ts\n- line1\nline2 (a:b:c): {name} has {count} items","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"straße","name":"key_name-1","description":"abc","path":"./x/**/*.json"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- straße (key_name-1): abc","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"😀","name":".leading","description":"straße","path":".leadingemoji 👍🏽 mix"},{"id":"tab\tseparated","name":"emoji 👍🏽 mix","description":"abé","path":"abc"},{"id":"line1\nline2","name":"ab./x/**/*.json","description":"src/a/b.ts","path":"abc"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- 😀 (.leading): straße\n- tab\tseparated (emoji 👍🏽 mix): abé\n- line1\nline2 (ab./x/**/*.json): src/a/b.ts","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"abİstanbul","name":"HELLO","description":"abc","path":"src/a/b.tsa.b.c"},{"id":"astraße","name":"./x/**/*.jsonstraße","description":"HELLO","path":"emoji 👍🏽 mix"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- abİstanbul (HELLO): abc\n- astraße (./x/**/*.jsonstraße): HELLO","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"日本語のテキストa..b","name":"ünïcödéa.b.c","description":"ünïcödéΣΊΣΥΦΟΣ","path":"./x/**/*.json"},{"id":"ΣΊΣΥΦΟΣ","name":"emoji 👍🏽 mix","description":"{name} has {count} itemstrailing.","path":"é"},{"id":"src/a/b.ts","name":"tab\tseparatedhello","description":"tab\tseparated","path":"ünïcödé./x/**/*.json"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- 日本語のテキストa..b (ünïcödéa.b.c): ünïcödéΣΊΣΥΦΟΣ\n- ΣΊΣΥΦΟΣ (emoji 👍🏽 mix): {name} has {count} itemstrailing.\n- src/a/b.ts (tab\tseparatedhello): tab\tseparated","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a:b:cns:key.path","name":"ΣΊΣΥΦΟΣline1\nline2","description":":","path":"key_name-1"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a:b:cns:key.path (ΣΊΣΥΦΟΣline1\nline2): :","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"","name":"ns:key.path","description":"key_name-1","path":"straße"},{"id":"a.b.c","name":"﻿bom","description":"a..ba:b:c","path":"ΣΊΣΥΦΟΣ"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n-  (ns:key.path): key_name-1\n- a.b.c (﻿bom): a..ba:b:c","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a","name":"İstanbul","description":"ünïcödé","path":"straße"},{"id":"é","name":"ünïcödé","description":"","path":"a:b:c"},{"id":"./x/**/*.json","name":"  padded  ünïcödé","description":"İstanbulns:key.path","path":"emoji 👍🏽 mix./x/**/*.json"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a (İstanbul): ünïcödé\n- é (ünïcödé)\n- ./x/**/*.json (  padded  ünïcödé): İstanbulns:key.path","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"hello","name":"😀","description":"İstanbul","path":"straße"},{"id":"İstanbul","name":"﻿bom","description":"abc","path":"a:b:c"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- hello (😀): İstanbul\n- İstanbul (﻿bom): abc","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":":","name":"İstanbul","description":":","path":".leading"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- : (İstanbul): :","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a..b","name":"HELLO","description":"a.b.c","path":"ΣΊΣΥΦΟΣ"},{"id":"😀","name":"日本語のテキスト","description":"a.b.c","path":"key_name-1"},{"id":"a.b.c","name":"﻿bom","description":"ab","path":"a.b.ca😀b😀c"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a..b (HELLO): a.b.c\n- 😀 (日本語のテキスト): a.b.c\n- a.b.c (﻿bom): ab","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"﻿bom","name":"key_name-1straße","description":"trailing.","path":"src/a/b.ts"},{"id":"ab","name":"ab","description":"hello world","path":"ΣΊΣΥΦΟΣ"},{"id":"hello","name":"tab\tseparatedİstanbul","description":"","path":"a:b:c"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ﻿bom (key_name-1straße): trailing.\n- ab (ab): hello world\n- hello (tab\tseparatedİstanbul)","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a.b.ca","name":"line1\nline2","description":"./x/**/*.json","path":"emoji 👍🏽 mix"},{"id":"line1\nline2","name":"a","description":"trailing.","path":"ns:key.path  padded  "}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a.b.ca (line1\nline2): ./x/**/*.json\n- line1\nline2 (a): trailing.","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a..b","name":"a..b","description":"src/a/b.ts","path":""},{"id":"src/a/b.ts","name":"hello","description":"a:b:ctab\tseparated","path":"a:b:c"},{"id":"ΣΊΣΥΦΟΣ","name":"é","description":"日本語のテキスト","path":"./x/**/*.json"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a..b (a..b): src/a/b.ts\n- src/a/b.ts (hello): a:b:ctab\tseparated\n- ΣΊΣΥΦΟΣ (é): 日本語のテキスト","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"tab\tseparated.leading","name":"﻿bom","description":"key_name-1","path":"日本語のテキスト"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- tab\tseparated.leading (﻿bom): key_name-1","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"ünïcödé","name":".leading","description":"hello world./x/**/*.json","path":"ns:key.path"},{"id":"aemoji 👍🏽 mix","name":"a","description":"a..b","path":"a.b.c"},{"id":"ΣΊΣΥΦΟΣ","name":"ΣΊΣΥΦΟΣ","description":"日本語のテキスト","path":"line1\nline2"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ünïcödé (.leading): hello world./x/**/*.json\n- aemoji 👍🏽 mix (a): a..b\n- ΣΊΣΥΦΟΣ (ΣΊΣΥΦΟΣ): 日本語のテキスト","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"hello world","name":"hello world","description":"trailing.{name} has {count} items","path":"é"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- hello world (hello world): trailing.{name} has {count} items","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"abc","name":".leading","description":"日本語のテキスト","path":"HELLO"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- abc (.leading): 日本語のテキスト","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"﻿bom","name":".leading","description":"😀","path":"ΣΊΣΥΦΟΣ"},{"id":"a.b.csrc/a/b.ts","name":"ns:key.path","description":"ns:key.path","path":"./x/**/*.jsonHELLO"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ﻿bom (.leading): 😀\n- a.b.csrc/a/b.ts (ns:key.path): ns:key.path","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"ab","name":"ΣΊΣΥΦΟΣ","description":"HELLO","path":"é"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ab (ΣΊΣΥΦΟΣ): HELLO","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"﻿bom","name":"Hello World","description":"emoji 👍🏽 mix","path":"abchello world"},{"id":"abHELLO","name":"İstanbul","description":"a.b.c","path":"abc"},{"id":"ΣΊΣΥΦΟΣ","name":".leading","description":"ünïcödé","path":""}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ﻿bom (Hello World): emoji 👍🏽 mix\n- abHELLO (İstanbul): a.b.c\n- ΣΊΣΥΦΟΣ (.leading): ünïcödé","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"./x/**/*.json","name":":a:b:c","description":"İstanbul","path":"HELLO"},{"id":"hello world","name":"{name} has {count} items","description":"{name} has {count} items","path":"İstanbul"},{"id":"src/a/b.ts","name":"éa:b:c","description":"éa:b:c","path":"ns:key.path"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ./x/**/*.json (:a:b:c): İstanbul\n- hello world ({name} has {count} items): {name} has {count} items\n- src/a/b.ts (éa:b:c): éa:b:c","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a😀b😀c","name":"{name} has {count} itemsa.b.c","description":"HELLO","path":"abc"},{"id":"Hello World:","name":"src/a/b.ts","description":"hello world","path":"  padded  "},{"id":"./x/**/*.json","name":"  padded  ","description":"emoji 👍🏽 mix","path":"src/a/b.ts"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a😀b😀c ({name} has {count} itemsa.b.c): HELLO\n- Hello World: (src/a/b.ts): hello world\n- ./x/**/*.json (  padded  ): emoji 👍🏽 mix","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"😀","name":"HELLO","description":"{name} has {count} itemsline1\nline2","path":"Hello World"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- 😀 (HELLO): {name} has {count} itemsline1\nline2","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"ünïcödé","name":"a..b","description":"HELLO","path":"straße"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ünïcödé (a..b): HELLO","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"﻿bomabc","name":"éabc","description":"HELLO","path":""},{"id":"./x/**/*.json","name":"Hello World","description":"😀","path":"{name} has {count} items"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- ﻿bomabc (éabc): HELLO\n- ./x/**/*.json (Hello World): 😀","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"src/a/b.ts","name":"tab\tseparated😀","description":"emoji 👍🏽 mix","path":"HELLO"},{"id":"trailing.abc","name":"ünïcödé","description":"straßea:b:c","path":"ns:key.path"},{"id":"key_name-1","name":"hello😀","description":"ünïcödé","path":"a..b"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- src/a/b.ts (tab\tseparated😀): emoji 👍🏽 mix\n- trailing.abc (ünïcödé): straßea:b:c\n- key_name-1 (hello😀): ünïcödé","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a.b.c","name":"  padded  ","description":"a:b:c","path":"tab\tseparated"},{"id":"a😀b😀cİstanbul","name":"  padded  ","description":"é","path":"Hello World"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a.b.c (  padded  ): a:b:c\n- a😀b😀cİstanbul (  padded  ): é","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"Hello World","name":"ünïcödé","description":"﻿bom","path":"İstanbul﻿bom"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- Hello World (ünïcödé): ﻿bom","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"emoji 👍🏽 mix.leading","name":"a..b","description":"﻿bom","path":":😀"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- emoji 👍🏽 mix.leading (a..b): ﻿bom","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"key_name-1","name":"a..b","description":"a:b:cns:key.path","path":":"},{"id":"a.b.c","name":"😀a","description":"ns:key.path","path":"key_name-1"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- key_name-1 (a..b): a:b:cns:key.path\n- a.b.c (😀a): ns:key.path","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"","name":"ab","description":"abc","path":"ns:key.path"},{"id":"  padded  é","name":"日本語のテキスト","description":"﻿bom","path":"  padded  "},{"id":"trailing.","name":"Hello Worldünïcödé","description":"./x/**/*.json","path":"line1\nline2a:b:c"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n-  (ab): abc\n-   padded  é (日本語のテキスト): ﻿bom\n- trailing. (Hello Worldünïcödé): ./x/**/*.json","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":".leading","name":"","description":"HELLO","path":"  padded  a.b.c"},{"id":"Hello World","name":"","description":"hello world","path":"hello world"},{"id":"ΣΊΣΥΦΟΣ","name":":","description":"ab","path":"ab"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- .leading (): HELLO\n- Hello World (): hello world\n- ΣΊΣΥΦΟΣ (:): ab","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":":trailing.","name":"ΣΊΣΥΦΟΣ","description":"./x/**/*.json😀","path":"é"},{"id":":","name":"{name} has {count} items","description":".leading","path":"straße"},{"id":"hello","name":"tab\tseparated","description":"tab\tseparated","path":"ünïcödé"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- :trailing. (ΣΊΣΥΦΟΣ): ./x/**/*.json😀\n- : ({name} has {count} items): .leading\n- hello (tab\tseparated): tab\tseparated","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"a.b.cİstanbul","name":"é","description":"trailing.","path":"é"},{"id":"straßeΣΊΣΥΦΟΣ","name":"a","description":"İstanbul","path":"﻿bom"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- a.b.cİstanbul (é): trailing.\n- straßeΣΊΣΥΦΟΣ (a): İstanbul","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"İstanbul","name":"hello","description":"日本語のテキスト","path":"emoji 👍🏽 mix"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- İstanbul (hello): 日本語のテキスト","post":true}
+{"fn":"formatActiveSkillBlock","args":[{}],"error":"Cannot read properties of undefined (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"a":"b"}],"error":"Cannot read properties of undefined (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"formatActiveSkillBlock","args":["x"],"error":"Cannot read properties of undefined (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"{name} has {count} itemsa:b:c","supportingFiles":["./x/**/*.json"]}],"ok":"## Active skill: undefined (undefined)\n\n{name} has {count} itemsa:b:c\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ./x/**/*.json","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ünïcödé日本語のテキスト","supportingFiles":["aa😀b😀c",""]}],"ok":"## Active skill: undefined (undefined)\n\nünïcödé日本語のテキスト\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- aa😀b😀c\n- ","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"HELLO","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\nHELLO","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"abc","supportingFiles":["tab\tseparated",".leading","😀"]}],"ok":"## Active skill: undefined (undefined)\n\nabc\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- tab\tseparated\n- .leading\n- 😀","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"tab\tseparated","supportingFiles":["emoji 👍🏽 mix./x/**/*.json","abc","straße"]}],"ok":"## Active skill: undefined (undefined)\n\ntab\tseparated\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- emoji 👍🏽 mix./x/**/*.json\n- abc\n- straße","post":true}
+{"fn":"formatActiveSkillBlock","args":[[]],"error":"Cannot read properties of undefined (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ab","supportingFiles":["straßeİstanbul"]}],"ok":"## Active skill: undefined (undefined)\n\nab\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- straßeİstanbul","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"tab\tseparated","supportingFiles":[".leading","hello","日本語のテキスト"]}],"ok":"## Active skill: undefined (undefined)\n\ntab\tseparated\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- .leading\n- hello\n- 日本語のテキスト","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"./x/**/*.jsonΣΊΣΥΦΟΣ","supportingFiles":["emoji 👍🏽 mixİstanbul",".leading","a"]}],"ok":"## Active skill: undefined (undefined)\n\n./x/**/*.jsonΣΊΣΥΦΟΣ\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- emoji 👍🏽 mixİstanbul\n- .leading\n- a","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"HELLO","supportingFiles":["ns:key.path","ab","﻿bom"]}],"ok":"## Active skill: undefined (undefined)\n\nHELLO\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ns:key.path\n- ab\n- ﻿bom","post":true}
+{"fn":"formatActiveSkillBlock","args":[["a",1]],"error":"Cannot read properties of undefined (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"{name} has {count} itemsa😀b😀c","supportingFiles":["  padded  ","hello world"]}],"ok":"## Active skill: undefined (undefined)\n\n{name} has {count} itemsa😀b😀c\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n-   padded  \n- hello world","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"İstanbul","supportingFiles":["HELLO","abc","HELLO"]}],"ok":"## Active skill: undefined (undefined)\n\nİstanbul\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- HELLO\n- abc\n- HELLO","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"{name} has {count} items","supportingFiles":["./x/**/*.jsonünïcödé","日本語のテキスト","ünïcödétrailing."]}],"ok":"## Active skill: undefined (undefined)\n\n{name} has {count} items\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ./x/**/*.jsonünïcödé\n- 日本語のテキスト\n- ünïcödétrailing.","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"src/a/b.ts","supportingFiles":["é"]}],"ok":"## Active skill: undefined (undefined)\n\nsrc/a/b.ts\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- é","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a.b.c","supportingFiles":["ab","ab","  padded  "]}],"ok":"## Active skill: undefined (undefined)\n\na.b.c\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ab\n- ab\n-   padded  ","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"straße日本語のテキスト","supportingFiles":["hello","😀"]}],"ok":"## Active skill: undefined (undefined)\n\nstraße日本語のテキスト\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- hello\n- 😀","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a..b","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\na..b","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"İstanbulab","supportingFiles":["日本語のテキスト","a","  padded  "]}],"ok":"## Active skill: undefined (undefined)\n\nİstanbulab\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- 日本語のテキスト\n- a\n-   padded  ","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"straße","supportingFiles":["key_name-1","ab",":﻿bom"]}],"ok":"## Active skill: undefined (undefined)\n\nstraße\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- key_name-1\n- ab\n- :﻿bom","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ab","supportingFiles":["HELLOhello",":","HELLO"]}],"ok":"## Active skill: undefined (undefined)\n\nab\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- HELLOhello\n- :\n- HELLO","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ünïcödé","supportingFiles":["emoji 👍🏽 mixab",".leading","trailing.ns:key.path"]}],"ok":"## Active skill: undefined (undefined)\n\nünïcödé\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- emoji 👍🏽 mixab\n- .leading\n- trailing.ns:key.path","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a😀b😀c","supportingFiles":[".leading","HELLO"]}],"ok":"## Active skill: undefined (undefined)\n\na😀b😀c\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- .leading\n- HELLO","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"日本語のテキスト","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\n日本語のテキスト","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"😀{name} has {count} items","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\n😀{name} has {count} items","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"HELLO","supportingFiles":["a"]}],"ok":"## Active skill: undefined (undefined)\n\nHELLO\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- a","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"src/a/b.ts","supportingFiles":["trailing.hello world","line1\nline2","emoji 👍🏽 mix"]}],"ok":"## Active skill: undefined (undefined)\n\nsrc/a/b.ts\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- trailing.hello world\n- line1\nline2\n- emoji 👍🏽 mix","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"src/a/b.ts","supportingFiles":["a.b.cHELLO","a.b.c"]}],"ok":"## Active skill: undefined (undefined)\n\nsrc/a/b.ts\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- a.b.cHELLO\n- a.b.c","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"a":{"b":"c"}}],"error":"Cannot read properties of undefined (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"😀","supportingFiles":["{name} has {count} items"]}],"ok":"## Active skill: undefined (undefined)\n\n😀\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- {name} has {count} items","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"abc","supportingFiles":["src/a/b.ts","日本語のテキストstraße"]}],"ok":"## Active skill: undefined (undefined)\n\nabc\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- src/a/b.ts\n- 日本語のテキストstraße","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ΣΊΣΥΦΟΣ","supportingFiles":["ΣΊΣΥΦΟΣ","é","İstanbulns:key.path"]}],"ok":"## Active skill: undefined (undefined)\n\nΣΊΣΥΦΟΣ\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ΣΊΣΥΦΟΣ\n- é\n- İstanbulns:key.path","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a.b.c","supportingFiles":["ns:key.patha.b.c","emoji 👍🏽 mix"]}],"ok":"## Active skill: undefined (undefined)\n\na.b.c\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ns:key.patha.b.c\n- emoji 👍🏽 mix","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":":","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\n:","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"hello  padded  ","supportingFiles":["a","é"]}],"ok":"## Active skill: undefined (undefined)\n\nhello  padded  \n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- a\n- é","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"src/a/b.ts","supportingFiles":["HELLO","helloabc",".leadingtab\tseparated"]}],"ok":"## Active skill: undefined (undefined)\n\nsrc/a/b.ts\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- HELLO\n- helloabc\n- .leadingtab\tseparated","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"straße","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\nstraße","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a:b:c","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\na:b:c","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"İstanbul","supportingFiles":["a:b:c","line1\nline2"]}],"ok":"## Active skill: undefined (undefined)\n\nİstanbul\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- a:b:c\n- line1\nline2","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"日本語のテキスト","supportingFiles":["{name} has {count} items","a😀b😀c","hello"]}],"ok":"## Active skill: undefined (undefined)\n\n日本語のテキスト\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- {name} has {count} items\n- a😀b😀c\n- hello","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ab","supportingFiles":["Hello World","  padded  "]}],"ok":"## Active skill: undefined (undefined)\n\nab\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- Hello World\n-   padded  ","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ns:key.path","supportingFiles":["日本語のテキスト"]}],"ok":"## Active skill: undefined (undefined)\n\nns:key.path\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- 日本語のテキスト","post":true}
+{"fn":"formatActiveSkillBlock","args":[0],"error":"Cannot read properties of undefined (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"formatActiveSkillBlock","args":[null],"error":"Cannot read properties of null (reading 'name')","error_type":"TypeError","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a😀b😀c","supportingFiles":["ΣΊΣΥΦΟΣ","ΣΊΣΥΦΟΣ","abc{name} has {count} items"]}],"ok":"## Active skill: undefined (undefined)\n\na😀b😀c\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ΣΊΣΥΦΟΣ\n- ΣΊΣΥΦΟΣ\n- abc{name} has {count} items","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"{name} has {count} items","supportingFiles":["a.b.c","abc","straße"]}],"ok":"## Active skill: undefined (undefined)\n\n{name} has {count} items\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- a.b.c\n- abc\n- straße","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a:b:c","supportingFiles":["a.b.c","é"]}],"ok":"## Active skill: undefined (undefined)\n\na:b:c\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- a.b.c\n- é","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"日本語のテキストns:key.path","supportingFiles":["line1\nline2","src/a/b.ts﻿bom","emoji 👍🏽 mix"]}],"ok":"## Active skill: undefined (undefined)\n\n日本語のテキストns:key.path\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- line1\nline2\n- src/a/b.ts﻿bom\n- emoji 👍🏽 mix","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ns:key.path","supportingFiles":["ns:key.path"]}],"ok":"## Active skill: undefined (undefined)\n\nns:key.path\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ns:key.path","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a😀b😀c","supportingFiles":[".leading","akey_name-1"]}],"ok":"## Active skill: undefined (undefined)\n\na😀b😀c\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- .leading\n- akey_name-1","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"hello","supportingFiles":["emoji 👍🏽 mix","İstanbul"]}],"ok":"## Active skill: undefined (undefined)\n\nhello\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- emoji 👍🏽 mix\n- İstanbul","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ΣΊΣΥΦΟΣ","supportingFiles":["hello world","ΣΊΣΥΦΟΣ",".leading"]}],"ok":"## Active skill: undefined (undefined)\n\nΣΊΣΥΦΟΣ\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- hello world\n- ΣΊΣΥΦΟΣ\n- .leading","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"src/a/b.ts","supportingFiles":["﻿bom"]}],"ok":"## Active skill: undefined (undefined)\n\nsrc/a/b.ts\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ﻿bom","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ns:key.path","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\nns:key.path","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"straße","supportingFiles":["a😀b😀c"]}],"ok":"## Active skill: undefined (undefined)\n\nstraße\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- a😀b😀c","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a.b.c","supportingFiles":["İstanbultrailing."]}],"ok":"## Active skill: undefined (undefined)\n\na.b.c\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- İstanbultrailing.","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"日本語のテキスト","supportingFiles":[":","İstanbul",":"]}],"ok":"## Active skill: undefined (undefined)\n\n日本語のテキスト\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- :\n- İstanbul\n- :","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"  padded  é","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\n  padded  é","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"straßeé","supportingFiles":["é","Hello World","a"]}],"ok":"## Active skill: undefined (undefined)\n\nstraßeé\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- é\n- Hello World\n- a","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"İstanbul","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\nİstanbul","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"{name} has {count} items","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\n{name} has {count} items","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"hello world","supportingFiles":["Hello World","key_name-1"]}],"ok":"## Active skill: undefined (undefined)\n\nhello world\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- Hello World\n- key_name-1","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"straße","supportingFiles":["Hello World"]}],"ok":"## Active skill: undefined (undefined)\n\nstraße\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- Hello World","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"  padded  ","supportingFiles":["﻿bom"]}],"ok":"## Active skill: undefined (undefined)\n\n  padded  \n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ﻿bom","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ünïcödé","supportingFiles":["tab\tseparated","HELLO","hello"]}],"ok":"## Active skill: undefined (undefined)\n\nünïcödé\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- tab\tseparated\n- HELLO\n- hello","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"straßeHELLO","supportingFiles":["abc"]}],"ok":"## Active skill: undefined (undefined)\n\nstraßeHELLO\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- abc","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"日本語のテキスト","supportingFiles":["﻿bom"]}],"ok":"## Active skill: undefined (undefined)\n\n日本語のテキスト\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ﻿bom","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"é","supportingFiles":["line1\nline2","a:b:c"]}],"ok":"## Active skill: undefined (undefined)\n\né\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- line1\nline2\n- a:b:c","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"key_name-1","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\nkey_name-1","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ns:key.path","supportingFiles":["日本語のテキスト","ΣΊΣΥΦΟΣa","tab\tseparatedab"]}],"ok":"## Active skill: undefined (undefined)\n\nns:key.path\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- 日本語のテキスト\n- ΣΊΣΥΦΟΣa\n- tab\tseparatedab","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ünïcödé😀","supportingFiles":["straße","","  padded  "]}],"ok":"## Active skill: undefined (undefined)\n\nünïcödé😀\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- straße\n- \n-   padded  ","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"key_name-1hello world","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\nkey_name-1hello world","post":true}
+{"fn":"formatActiveSkillBlock","args":[true],"error":"Cannot read properties of undefined (reading 'length')","error_type":"TypeError","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"aé","supportingFiles":["😀","é"]}],"ok":"## Active skill: undefined (undefined)\n\naé\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- 😀\n- é","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"straße","supportingFiles":["ns:key.path","Hello World"]}],"ok":"## Active skill: undefined (undefined)\n\nstraße\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ns:key.path\n- Hello World","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"é😀","supportingFiles":["line1\nline2{name} has {count} items","😀  padded  ","﻿bom"]}],"ok":"## Active skill: undefined (undefined)\n\né😀\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- line1\nline2{name} has {count} items\n- 😀  padded  \n- ﻿bom","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"tab\tseparated","supportingFiles":["日本語のテキスト","a😀b😀c"]}],"ok":"## Active skill: undefined (undefined)\n\ntab\tseparated\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- 日本語のテキスト\n- a😀b😀c","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"key_name-1ab","supportingFiles":["ünïcödé","ΣΊΣΥΦΟΣ"]}],"ok":"## Active skill: undefined (undefined)\n\nkey_name-1ab\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ünïcödé\n- ΣΊΣΥΦΟΣ","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a.b.c","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\na.b.c","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"trailing.","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\ntrailing.","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a..b","supportingFiles":["a:b:cİstanbul","é"]}],"ok":"## Active skill: undefined (undefined)\n\na..b\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- a:b:cİstanbul\n- é","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"日本語のテキスト","supportingFiles":["﻿bom😀"]}],"ok":"## Active skill: undefined (undefined)\n\n日本語のテキスト\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ﻿bom😀","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"İstanbul","supportingFiles":["  padded  ",".leadingtab\tseparated","ünïcödé"]}],"ok":"## Active skill: undefined (undefined)\n\nİstanbul\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n-   padded  \n- .leadingtab\tseparated\n- ünïcödé","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"  padded  HELLO","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\n  padded  HELLO","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":".leading","supportingFiles":["trailing.line1\nline2"]}],"ok":"## Active skill: undefined (undefined)\n\n.leading\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- trailing.line1\nline2","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ΣΊΣΥΦΟΣ","supportingFiles":["ünïcödé","  padded  "]}],"ok":"## Active skill: undefined (undefined)\n\nΣΊΣΥΦΟΣ\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ünïcödé\n-   padded  ","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"straße","supportingFiles":["src/a/b.ts","日本語のテキストHELLO","日本語のテキストtrailing."]}],"ok":"## Active skill: undefined (undefined)\n\nstraße\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- src/a/b.ts\n- 日本語のテキストHELLO\n- 日本語のテキストtrailing.","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"  padded  trailing.","supportingFiles":["ab","ab","é"]}],"ok":"## Active skill: undefined (undefined)\n\n  padded  trailing.\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ab\n- ab\n- é","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"😀a😀b😀c","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\n😀a😀b😀c","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":".leading","supportingFiles":["日本語のテキスト"]}],"ok":"## Active skill: undefined (undefined)\n\n.leading\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- 日本語のテキスト","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"line1\nline2","supportingFiles":["日本語のテキスト"]}],"ok":"## Active skill: undefined (undefined)\n\nline1\nline2\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- 日本語のテキスト","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"key_name-1","supportingFiles":["a😀b😀c"]}],"ok":"## Active skill: undefined (undefined)\n\nkey_name-1\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- a😀b😀c","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"İstanbul😀","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\nİstanbul😀","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"emoji 👍🏽 mix","supportingFiles":["a:b:c😀","tab\tseparated","emoji 👍🏽 mix"]}],"ok":"## Active skill: undefined (undefined)\n\nemoji 👍🏽 mix\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- a:b:c😀\n- tab\tseparated\n- emoji 👍🏽 mix","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"straße","supportingFiles":["  padded  ","tab\tseparated","é"]}],"ok":"## Active skill: undefined (undefined)\n\nstraße\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n-   padded  \n- tab\tseparated\n- é","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"line1\nline2","supportingFiles":["a:b:c"]}],"ok":"## Active skill: undefined (undefined)\n\nline1\nline2\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- a:b:c","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"trailing.","supportingFiles":["Hello World:","straße","tab\tseparated日本語のテキスト"]}],"ok":"## Active skill: undefined (undefined)\n\ntrailing.\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- Hello World:\n- straße\n- tab\tseparated日本語のテキスト","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"é","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\né","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"","supportingFiles":[":日本語のテキスト","key_name-1","ünïcödé"]}],"ok":"## Active skill: undefined (undefined)\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- :日本語のテキスト\n- key_name-1\n- ünïcödé","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"trailing.","supportingFiles":["line1\nline2","ab"]}],"ok":"## Active skill: undefined (undefined)\n\ntrailing.\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- line1\nline2\n- ab","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a😀b😀chello world","supportingFiles":["Hello World","a..b","ns:key.path"]}],"ok":"## Active skill: undefined (undefined)\n\na😀b😀chello world\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- Hello World\n- a..b\n- ns:key.path","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a.b.c","supportingFiles":["hello world","Hello Worlda..b"]}],"ok":"## Active skill: undefined (undefined)\n\na.b.c\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- hello world\n- Hello Worlda..b","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a😀b😀c","supportingFiles":["{name} has {count} items","İstanbul"]}],"ok":"## Active skill: undefined (undefined)\n\na😀b😀c\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- {name} has {count} items\n- İstanbul","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"éa😀b😀c","supportingFiles":["  padded  "]}],"ok":"## Active skill: undefined (undefined)\n\néa😀b😀c\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n-   padded  ","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"İstanbul","supportingFiles":["","a"]}],"ok":"## Active skill: undefined (undefined)\n\nİstanbul\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- \n- a","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":".leading","supportingFiles":["a😀b😀ca","İstanbul"]}],"ok":"## Active skill: undefined (undefined)\n\n.leading\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- a😀b😀ca\n- İstanbul","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"﻿bom","supportingFiles":["HELLO"]}],"ok":"## Active skill: undefined (undefined)\n\n﻿bom\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- HELLO","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"tab\tseparated","supportingFiles":["HELLO"]}],"ok":"## Active skill: undefined (undefined)\n\ntab\tseparated\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- HELLO","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"","supportingFiles":["hello world","line1\nline2","a"]}],"ok":"## Active skill: undefined (undefined)\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- hello world\n- line1\nline2\n- a","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"./x/**/*.json","supportingFiles":[".leading"]}],"ok":"## Active skill: undefined (undefined)\n\n./x/**/*.json\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- .leading","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"abc","supportingFiles":["😀"]}],"ok":"## Active skill: undefined (undefined)\n\nabc\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- 😀","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a:b:ctab\tseparated","supportingFiles":["helloa.b.c"]}],"ok":"## Active skill: undefined (undefined)\n\na:b:ctab\tseparated\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- helloa.b.c","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a","supportingFiles":["aba..b","{name} has {count} items","tab\tseparated"]}],"ok":"## Active skill: undefined (undefined)\n\na\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- aba..b\n- {name} has {count} items\n- tab\tseparated","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"straße.leading","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\nstraße.leading","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ab","supportingFiles":["a"]}],"ok":"## Active skill: undefined (undefined)\n\nab\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- a","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a.b.ca","supportingFiles":["trailing.","HELLO"]}],"ok":"## Active skill: undefined (undefined)\n\na.b.ca\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- trailing.\n- HELLO","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a:b:c","supportingFiles":["ΣΊΣΥΦΟΣ","﻿bom"]}],"ok":"## Active skill: undefined (undefined)\n\na:b:c\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ΣΊΣΥΦΟΣ\n- ﻿bom","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"hello","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\nhello","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a.b.c","supportingFiles":["ünïcödéa..b"]}],"ok":"## Active skill: undefined (undefined)\n\na.b.c\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ünïcödéa..b","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"./x/**/*.json","supportingFiles":["  padded  a:b:c","abc","Hello World"]}],"ok":"## Active skill: undefined (undefined)\n\n./x/**/*.json\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n-   padded  a:b:c\n- abc\n- Hello World","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"hello world","supportingFiles":[":","tab\tseparated./x/**/*.json"]}],"ok":"## Active skill: undefined (undefined)\n\nhello world\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- :\n- tab\tseparated./x/**/*.json","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"src/a/b.ts","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\nsrc/a/b.ts","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"Hello World","supportingFiles":["src/a/b.ts","日本語のテキスト"]}],"ok":"## Active skill: undefined (undefined)\n\nHello World\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- src/a/b.ts\n- 日本語のテキスト","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"HELLO","supportingFiles":["HELLO","  padded  ","a.b.c"]}],"ok":"## Active skill: undefined (undefined)\n\nHELLO\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- HELLO\n-   padded  \n- a.b.c","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"{name} has {count} itemssrc/a/b.ts","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\n{name} has {count} itemssrc/a/b.ts","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"src/a/b.ts","supportingFiles":["Hello World","./x/**/*.json","./x/**/*.json"]}],"ok":"## Active skill: undefined (undefined)\n\nsrc/a/b.ts\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- Hello World\n- ./x/**/*.json\n- ./x/**/*.json","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"tab\tseparated","supportingFiles":["straße","{name} has {count} items","trailing."]}],"ok":"## Active skill: undefined (undefined)\n\ntab\tseparated\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- straße\n- {name} has {count} items\n- trailing.","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"é","supportingFiles":["emoji 👍🏽 mix"]}],"ok":"## Active skill: undefined (undefined)\n\né\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- emoji 👍🏽 mix","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"éab","supportingFiles":["İstanbul","tab\tseparated"]}],"ok":"## Active skill: undefined (undefined)\n\néab\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- İstanbul\n- tab\tseparated","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"abc","supportingFiles":["  padded  "]}],"ok":"## Active skill: undefined (undefined)\n\nabc\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n-   padded  ","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"key_name-1","supportingFiles":["abc","İstanbul"]}],"ok":"## Active skill: undefined (undefined)\n\nkey_name-1\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- abc\n- İstanbul","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"line1\nline2","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\nline1\nline2","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"HELLOé","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\nHELLOé","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"emoji 👍🏽 mix","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\nemoji 👍🏽 mix","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ab","supportingFiles":["straße"]}],"ok":"## Active skill: undefined (undefined)\n\nab\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- straße","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"straße","supportingFiles":[".leading","ünïcödé","hello world"]}],"ok":"## Active skill: undefined (undefined)\n\nstraße\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- .leading\n- ünïcödé\n- hello world","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"😀","supportingFiles":["ΣΊΣΥΦΟΣtrailing."]}],"ok":"## Active skill: undefined (undefined)\n\n😀\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ΣΊΣΥΦΟΣtrailing.","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"tab\tseparated","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\ntab\tseparated","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\na","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"{name} has {count} items","supportingFiles":["İstanbul","hello worldstraße","straßea:b:c"]}],"ok":"## Active skill: undefined (undefined)\n\n{name} has {count} items\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- İstanbul\n- hello worldstraße\n- straßea:b:c","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"﻿bom","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\n﻿bom","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a..b{name} has {count} items","supportingFiles":["line1\nline2","hello worldtrailing."]}],"ok":"## Active skill: undefined (undefined)\n\na..b{name} has {count} items\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- line1\nline2\n- hello worldtrailing.","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"src/a/b.tsa.b.c","supportingFiles":["é","hello worldİstanbul"]}],"ok":"## Active skill: undefined (undefined)\n\nsrc/a/b.tsa.b.c\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- é\n- hello worldİstanbul","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ünïcödé","supportingFiles":["Hello World"]}],"ok":"## Active skill: undefined (undefined)\n\nünïcödé\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- Hello World","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"straßeünïcödé","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\nstraßeünïcödé","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"  padded  ","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\n  padded  ","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"é","supportingFiles":["a😀b😀c","hello world"]}],"ok":"## Active skill: undefined (undefined)\n\né\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- a😀b😀c\n- hello world","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"./x/**/*.json","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\n./x/**/*.json","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"HELLO","supportingFiles":["日本語のテキストHello World","a.b.c"]}],"ok":"## Active skill: undefined (undefined)\n\nHELLO\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- 日本語のテキストHello World\n- a.b.c","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a:b:c","supportingFiles":["abc","  padded  HELLO","a.b.cİstanbul"]}],"ok":"## Active skill: undefined (undefined)\n\na:b:c\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- abc\n-   padded  HELLO\n- a.b.cİstanbul","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"src/a/b.ts","supportingFiles":["ab"]}],"ok":"## Active skill: undefined (undefined)\n\nsrc/a/b.ts\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ab","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"é","supportingFiles":["é"]}],"ok":"## Active skill: undefined (undefined)\n\né\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- é","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a😀b😀ctab\tseparated","supportingFiles":["ΣΊΣΥΦΟΣ","a:b:c","src/a/b.ts"]}],"ok":"## Active skill: undefined (undefined)\n\na😀b😀ctab\tseparated\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ΣΊΣΥΦΟΣ\n- a:b:c\n- src/a/b.ts","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":":a..b","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\n:a..b","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a.b.c","supportingFiles":["line1\nline2","{name} has {count} items"]}],"ok":"## Active skill: undefined (undefined)\n\na.b.c\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- line1\nline2\n- {name} has {count} items","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ΣΊΣΥΦΟΣ","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\nΣΊΣΥΦΟΣ","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"日本語のテキスト","supportingFiles":["İstanbul","emoji 👍🏽 mix"]}],"ok":"## Active skill: undefined (undefined)\n\n日本語のテキスト\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- İstanbul\n- emoji 👍🏽 mix","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"é","supportingFiles":["HELLO","line1\nline2","Hello World"]}],"ok":"## Active skill: undefined (undefined)\n\né\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- HELLO\n- line1\nline2\n- Hello World","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"HELLO","supportingFiles":["a:b:c"]}],"ok":"## Active skill: undefined (undefined)\n\nHELLO\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- a:b:c","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"hello world","supportingFiles":["hello"]}],"ok":"## Active skill: undefined (undefined)\n\nhello world\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- hello","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"HELLO","supportingFiles":["ab","{name} has {count} items"]}],"ok":"## Active skill: undefined (undefined)\n\nHELLO\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ab\n- {name} has {count} items","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"hello worldline1\nline2","supportingFiles":["key_name-1","😀"]}],"ok":"## Active skill: undefined (undefined)\n\nhello worldline1\nline2\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- key_name-1\n- 😀","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"日本語のテキスト","supportingFiles":["a😀b😀c"]}],"ok":"## Active skill: undefined (undefined)\n\n日本語のテキスト\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- a😀b😀c","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"./x/**/*.json","supportingFiles":["abc","a:b:c"]}],"ok":"## Active skill: undefined (undefined)\n\n./x/**/*.json\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- abc\n- a:b:c","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ns:key.path","supportingFiles":["tab\tseparated","straßetab\tseparated","a:b:c"]}],"ok":"## Active skill: undefined (undefined)\n\nns:key.path\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- tab\tseparated\n- straßetab\tseparated\n- a:b:c","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"line1\nline2","supportingFiles":["hello  padded  ","a.b.c",".leading"]}],"ok":"## Active skill: undefined (undefined)\n\nline1\nline2\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- hello  padded  \n- a.b.c\n- .leading","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"{name} has {count} items","supportingFiles":["日本語のテキスト"]}],"ok":"## Active skill: undefined (undefined)\n\n{name} has {count} items\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- 日本語のテキスト","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"line1\nline2","supportingFiles":["abc","tab\tseparated","abc"]}],"ok":"## Active skill: undefined (undefined)\n\nline1\nline2\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- abc\n- tab\tseparated\n- abc","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ünïcödé","supportingFiles":["{name} has {count} items"]}],"ok":"## Active skill: undefined (undefined)\n\nünïcödé\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- {name} has {count} items","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":":a.b.c","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\n:a.b.c","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ab","supportingFiles":["a.b.cünïcödé","a:b:c","tab\tseparated"]}],"ok":"## Active skill: undefined (undefined)\n\nab\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- a.b.cünïcödé\n- a:b:c\n- tab\tseparated","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"abc","supportingFiles":["hello world"]}],"ok":"## Active skill: undefined (undefined)\n\nabc\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- hello world","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"trailing.","supportingFiles":["a","./x/**/*.json日本語のテキスト","ab"]}],"ok":"## Active skill: undefined (undefined)\n\ntrailing.\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- a\n- ./x/**/*.json日本語のテキスト\n- ab","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"line1\nline2.leading","supportingFiles":["tab\tseparated","tab\tseparated","a.b.cİstanbul"]}],"ok":"## Active skill: undefined (undefined)\n\nline1\nline2.leading\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- tab\tseparated\n- tab\tseparated\n- a.b.cİstanbul","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"key_name-1","supportingFiles":["ns:key.path","ab"]}],"ok":"## Active skill: undefined (undefined)\n\nkey_name-1\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ns:key.path\n- ab","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":".leading","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\n.leading","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":".leading","supportingFiles":["日本語のテキストé"]}],"ok":"## Active skill: undefined (undefined)\n\n.leading\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- 日本語のテキストé","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a:b:c","supportingFiles":["abkey_name-1","abc","ΣΊΣΥΦΟΣ"]}],"ok":"## Active skill: undefined (undefined)\n\na:b:c\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- abkey_name-1\n- abc\n- ΣΊΣΥΦΟΣ","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a.b.c","supportingFiles":["helloemoji 👍🏽 mix","ns:key.path",":"]}],"ok":"## Active skill: undefined (undefined)\n\na.b.c\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- helloemoji 👍🏽 mix\n- ns:key.path\n- :","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"Hello World","supportingFiles":[".leading","﻿bom"]}],"ok":"## Active skill: undefined (undefined)\n\nHello World\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- .leading\n- ﻿bom","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"HELLO","supportingFiles":["a.b.c","﻿bom"]}],"ok":"## Active skill: undefined (undefined)\n\nHELLO\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- a.b.c\n- ﻿bom","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"  padded  a:b:c","supportingFiles":["emoji 👍🏽 mix"]}],"ok":"## Active skill: undefined (undefined)\n\n  padded  a:b:c\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- emoji 👍🏽 mix","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"Hello Worlda:b:c","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\nHello Worlda:b:c","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":":","supportingFiles":["ΣΊΣΥΦΟΣ","ΣΊΣΥΦΟΣkey_name-1","a😀b😀c"]}],"ok":"## Active skill: undefined (undefined)\n\n:\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ΣΊΣΥΦΟΣ\n- ΣΊΣΥΦΟΣkey_name-1\n- a😀b😀c","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"straße","supportingFiles":["😀","a:b:c","ΣΊΣΥΦΟΣ"]}],"ok":"## Active skill: undefined (undefined)\n\nstraße\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- 😀\n- a:b:c\n- ΣΊΣΥΦΟΣ","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"trailing.","supportingFiles":["ünïcödé",""]}],"ok":"## Active skill: undefined (undefined)\n\ntrailing.\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- ünïcödé\n- ","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"trailing.","supportingFiles":["trailing."]}],"ok":"## Active skill: undefined (undefined)\n\ntrailing.\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- trailing.","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a😀b😀c","supportingFiles":[":","hello world"]}],"ok":"## Active skill: undefined (undefined)\n\na😀b😀c\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- :\n- hello world","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"😀tab\tseparated","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\n😀tab\tseparated","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"emoji 👍🏽 mix","supportingFiles":["Hello World","straße"]}],"ok":"## Active skill: undefined (undefined)\n\nemoji 👍🏽 mix\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- Hello World\n- straße","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a😀b😀ckey_name-1","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\na😀b😀ckey_name-1","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":":","supportingFiles":["😀","a😀b😀c"]}],"ok":"## Active skill: undefined (undefined)\n\n:\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- 😀\n- a😀b😀c","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a","supportingFiles":["a.b.c","tab\tseparated","hello world"]}],"ok":"## Active skill: undefined (undefined)\n\na\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- a.b.c\n- tab\tseparated\n- hello world","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a😀b😀c{name} has {count} items","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\na😀b😀c{name} has {count} items","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"ns:key.pathhello","supportingFiles":["日本語のテキストline1\nline2","ünïcödé"]}],"ok":"## Active skill: undefined (undefined)\n\nns:key.pathhello\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- 日本語のテキストline1\nline2\n- ünïcödé","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"body":"a😀b😀c","supportingFiles":[]}],"ok":"## Active skill: undefined (undefined)\n\na😀b😀c","post":true}
+{"fn":"discoverSkills","args":["/tmp/jd-skills-zero-bh82Bi"],"ok":[],"post":true}
+{"fn":"discoverSkills","args":["/tmp/jd-skills-one-zkexpr"],"ok":[{"id":"db-migrations","name":"DB Migrations","description":"Safe SQLite migration checklist","path":".agents/skills/db-migrations/SKILL.md"}],"post":true}
+{"fn":"discoverSkills","args":["/tmp/jd-skills-twenty-FQ8AtK"],"ok":[{"id":"skill-01","name":"Skill 1","description":"Short summary 1","path":".agents/skills/skill-01/SKILL.md"},{"id":"skill-02","name":"Skill 2","description":"Short summary 2","path":".agents/skills/skill-02/SKILL.md"},{"id":"skill-03","name":"Skill 3","description":"Short summary 3","path":".agents/skills/skill-03/SKILL.md"},{"id":"skill-04","name":"Skill 4","description":"Short summary 4","path":".agents/skills/skill-04/SKILL.md"},{"id":"skill-05","name":"Skill 5","description":"Short summary 5","path":".agents/skills/skill-05/SKILL.md"},{"id":"skill-06","name":"Skill 6","description":"Short summary 6","path":".agents/skills/skill-06/SKILL.md"},{"id":"skill-07","name":"Skill 7","description":"Short summary 7","path":".agents/skills/skill-07/SKILL.md"},{"id":"skill-08","name":"Skill 8","description":"Short summary 8","path":".agents/skills/skill-08/SKILL.md"},{"id":"skill-09","name":"Skill 9","description":"Short summary 9","path":".agents/skills/skill-09/SKILL.md"},{"id":"skill-10","name":"Skill 10","description":"Short summary 10","path":".agents/skills/skill-10/SKILL.md"},{"id":"skill-11","name":"Skill 11","description":"Short summary 11","path":".agents/skills/skill-11/SKILL.md"},{"id":"skill-12","name":"Skill 12","description":"Short summary 12","path":".agents/skills/skill-12/SKILL.md"},{"id":"skill-13","name":"Skill 13","description":"Short summary 13","path":".agents/skills/skill-13/SKILL.md"},{"id":"skill-14","name":"Skill 14","description":"Short summary 14","path":".agents/skills/skill-14/SKILL.md"},{"id":"skill-15","name":"Skill 15","description":"Short summary 15","path":".agents/skills/skill-15/SKILL.md"},{"id":"skill-16","name":"Skill 16","description":"Short summary 16","path":".agents/skills/skill-16/SKILL.md"},{"id":"skill-17","name":"Skill 17","description":"Short summary 17","path":".agents/skills/skill-17/SKILL.md"},{"id":"skill-18","name":"Skill 18","description":"Short summary 18","path":".agents/skills/skill-18/SKILL.md"},{"id":"skill-19","name":"Skill 19","description":"Short summary 19","path":".agents/skills/skill-19/SKILL.md"},{"id":"skill-20","name":"Skill 20","description":"Short summary 20","path":".agents/skills/skill-20/SKILL.md"}],"post":true}
+{"fn":"discoverSkills","args":["/tmp/jd-skills-escape-iKa96o"],"ok":[],"post":true}
+{"fn":"formatActiveSkillBlock","args":[{"id":"db-migrations","name":"DB Migrations","description":"Safe SQLite migration checklist","path":".agents/skills/db-migrations/SKILL.md","body":"DETAILED_PROCEDURAL_BODY_FOR_MIGRATIONS_ONLY","supportingFiles":[".agents/skills/db-migrations/references/checklist.md",".agents/skills/db-migrations/scripts/verify.sh"]}],"ok":"## Active skill: DB Migrations (db-migrations)\n\nDETAILED_PROCEDURAL_BODY_FOR_MIGRATIONS_ONLY\n\nSupporting files (not preloaded; inspect with read_file only when needed):\n- .agents/skills/db-migrations/references/checklist.md\n- .agents/skills/db-migrations/scripts/verify.sh","post":true}
+{"fn":"formatActiveSkillBlock","args":[{"id":"skill-07","name":"Skill 7","description":"Short summary 7","path":".agents/skills/skill-07/SKILL.md","body":"UNIQUE_BODY_MARKER_skill-07 procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure","supportingFiles":[]}],"ok":"## Active skill: Skill 7 (skill-07)\n\nUNIQUE_BODY_MARKER_skill-07 procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[]],"ok":"","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"db-migrations","name":"DB Migrations","description":"Safe SQLite migration checklist","path":".agents/skills/db-migrations/SKILL.md"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- db-migrations (DB Migrations): Safe SQLite migration checklist","post":true}
+{"fn":"formatSkillCatalogPrompt","args":[[{"id":"skill-01","name":"Skill 1","description":"Short summary 1","path":".agents/skills/skill-01/SKILL.md"},{"id":"skill-02","name":"Skill 2","description":"Short summary 2","path":".agents/skills/skill-02/SKILL.md"},{"id":"skill-03","name":"Skill 3","description":"Short summary 3","path":".agents/skills/skill-03/SKILL.md"},{"id":"skill-04","name":"Skill 4","description":"Short summary 4","path":".agents/skills/skill-04/SKILL.md"},{"id":"skill-05","name":"Skill 5","description":"Short summary 5","path":".agents/skills/skill-05/SKILL.md"},{"id":"skill-06","name":"Skill 6","description":"Short summary 6","path":".agents/skills/skill-06/SKILL.md"},{"id":"skill-07","name":"Skill 7","description":"Short summary 7","path":".agents/skills/skill-07/SKILL.md"},{"id":"skill-08","name":"Skill 8","description":"Short summary 8","path":".agents/skills/skill-08/SKILL.md"},{"id":"skill-09","name":"Skill 9","description":"Short summary 9","path":".agents/skills/skill-09/SKILL.md"},{"id":"skill-10","name":"Skill 10","description":"Short summary 10","path":".agents/skills/skill-10/SKILL.md"},{"id":"skill-11","name":"Skill 11","description":"Short summary 11","path":".agents/skills/skill-11/SKILL.md"},{"id":"skill-12","name":"Skill 12","description":"Short summary 12","path":".agents/skills/skill-12/SKILL.md"},{"id":"skill-13","name":"Skill 13","description":"Short summary 13","path":".agents/skills/skill-13/SKILL.md"},{"id":"skill-14","name":"Skill 14","description":"Short summary 14","path":".agents/skills/skill-14/SKILL.md"},{"id":"skill-15","name":"Skill 15","description":"Short summary 15","path":".agents/skills/skill-15/SKILL.md"},{"id":"skill-16","name":"Skill 16","description":"Short summary 16","path":".agents/skills/skill-16/SKILL.md"},{"id":"skill-17","name":"Skill 17","description":"Short summary 17","path":".agents/skills/skill-17/SKILL.md"},{"id":"skill-18","name":"Skill 18","description":"Short summary 18","path":".agents/skills/skill-18/SKILL.md"},{"id":"skill-19","name":"Skill 19","description":"Short summary 19","path":".agents/skills/skill-19/SKILL.md"},{"id":"skill-20","name":"Skill 20","description":"Short summary 20","path":".agents/skills/skill-20/SKILL.md"}]],"ok":"Available workspace skills (metadata only; bodies are excluded until explicitly activated):\n- skill-01 (Skill 1): Short summary 1\n- skill-02 (Skill 2): Short summary 2\n- skill-03 (Skill 3): Short summary 3\n- skill-04 (Skill 4): Short summary 4\n- skill-05 (Skill 5): Short summary 5\n- skill-06 (Skill 6): Short summary 6\n- skill-07 (Skill 7): Short summary 7\n- skill-08 (Skill 8): Short summary 8\n- skill-09 (Skill 9): Short summary 9\n- skill-10 (Skill 10): Short summary 10\n- skill-11 (Skill 11): Short summary 11\n- skill-12 (Skill 12): Short summary 12\n- skill-13 (Skill 13): Short summary 13\n- skill-14 (Skill 14): Short summary 14\n- skill-15 (Skill 15): Short summary 15\n- skill-16 (Skill 16): Short summary 16\n- skill-17 (Skill 17): Short summary 17\n- skill-18 (Skill 18): Short summary 18\n- skill-19 (Skill 19): Short summary 19\n- skill-20 (Skill 20): Short summary 20","post":true}
+{"fn":"loadSkillDocument","args":["/tmp/jd-skills-one-zkexpr","db-migrations"],"ok":{"id":"db-migrations","name":"DB Migrations","description":"Safe SQLite migration checklist","path":".agents/skills/db-migrations/SKILL.md","body":"DETAILED_PROCEDURAL_BODY_FOR_MIGRATIONS_ONLY","supportingFiles":[".agents/skills/db-migrations/references/checklist.md",".agents/skills/db-migrations/scripts/verify.sh"]},"post":true}
+{"fn":"loadSkillDocument","args":["/tmp/jd-skills-twenty-FQ8AtK","skill-07"],"ok":{"id":"skill-07","name":"Skill 7","description":"Short summary 7","path":".agents/skills/skill-07/SKILL.md","body":"UNIQUE_BODY_MARKER_skill-07 procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure procedure","supportingFiles":[]},"post":true}
+{"fn":"loadSkillDocument","args":["/tmp/jd-skills-escape-iKa96o","escaped"],"ok":null,"post":true}

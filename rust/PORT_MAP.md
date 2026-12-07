@@ -1,12 +1,15 @@
 # Port map: jd-harness
 
-1 of 49 units have a Rust port; no original changed since it was recorded.
+4 of 49 units have a Rust port; no original changed since it was recorded.
 
 ## Ports
 
 | Unit | Crate | In Rust | Kept in the original | Cases | Last diff | Original | Last change |
 | --- | --- | --- | --- | ---: | ---: | --- | --- |
+| `packages/core/src/git.ts` | `rust/git-rs` | `parseGitStatus` | `runGit` | 223 | 223/223 | unchanged | none |
 | `packages/core/src/permissions.ts` | `rust/permissions-rs` | `buildRememberRule`, `PermissionEngine` | - | 491 | 491/491 | unchanged | none |
+| `packages/core/src/skills.ts` | `rust/skills-rs` | `discoverSkills`, `loadSkillDocument`, `formatSkillCatalogPrompt`, `formatActiveSkillBlock` | - | 892 | 892/892 | unchanged | none |
+| `packages/core/src/util.ts` | `rust/util-rs` | `truncate`, `firstLine`, `positiveInt`, `asString` | `newId`, `openExternalUrl`, `errorMessage` | 631 | 631/631 | unchanged | none |
 
 ## Not ported yet
 
@@ -19,7 +22,6 @@ In the order `analyze` suggests.
 | `packages/opencode/src/events.ts` | ready | 196 | 1 | 97 |
 | `packages/core/src/btw.ts` | ready | 146 | 7 | 85 |
 | `apps/desktop/src/filePath.ts` | ready | 100 | 1 | 85 |
-| `packages/core/src/skills.ts` | ready | 212 | 4 | 79 |
 | `packages/providers/src/google.ts` | ready | 223 | 2 | 74 |
 | `packages/core/src/paths.ts` | ready | 37 | 2 | 98 |
 | `packages/providers/src/openrouter.ts` | ready | 69 | 3 | 87 |
@@ -37,7 +39,6 @@ In the order `analyze` suggests.
 | `packages/mcp/src/oauth.ts` | ready | 260 | 6 | 74 |
 | `packages/storage/src/db.ts` | caution | 182 | 1 | 91 |
 | `packages/core/src/workspace.ts` | ready | 253 | 7 | 68 |
-| `packages/core/src/git.ts` | ready | 60 | 2 | 88 |
 | `apps/desktop/src/providers.ts` | ready | 26 | 1 | 100 |
 | `packages/core/src/main.ts` | ready | 202 | 0 | 86 |
 | `packages/core/src/continuity.ts` | ready | 162 | 6 | 81 |
@@ -49,7 +50,6 @@ In the order `analyze` suggests.
 | `apps/desktop/src/btwCommand.ts` | ready | 17 | 1 | 94 |
 | `apps/desktop/src/main.tsx` | keep | 23 | 0 | 93 |
 | `packages/core/src/runner.ts` | ready | 18 | 0 | 94 |
-| `packages/core/src/util.ts` | ready | 42 | 7 | 83 |
 | `apps/desktop/src/components/settings/` | keep | 579 | 3 | 69 |
 | `packages/providers/src/openai-compatible.ts` | ready | 242 | 6 | 58 |
 | `packages/mcp/src/host.ts` | ready | 639 | 4 | 52 |
@@ -63,7 +63,7 @@ In the order `analyze` suggests.
 | `scripts/` | caution | 532 | 0 | 29 |
 | `apps/desktop/src/components/` | keep | 3241 | 21 | 0 |
 
-5 of these units have no port on purpose (1 blocked, 4 kept in the original), so 43 units are left to port:
+5 of these units have no port on purpose (1 blocked, 4 kept in the original), so 40 units are left to port:
 
 - `apps/desktop/src/main.tsx`: keep, UI code: keep in the original language
 - `apps/desktop/src/components/settings/`: keep, UI code: keep in the original language

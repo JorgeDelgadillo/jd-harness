@@ -24,12 +24,12 @@
 | --- | --- | ---: | --- | --- |
 | `packages/core/src/permissions.ts` | `@jd/core` | 88 | done (2026-12-07) | `rust/permissions-rs` (gate PASS, 491/491 + 129 held-out) |
 | `packages/contracts/src/index.ts` | `@jd/contracts` | 572 | open | - |
-| `packages/core/src/git.ts` | `@jd/core` | 60 | open | - |
+| `packages/core/src/git.ts` | `@jd/core` | 60 | done (2026-12-07) | `rust/git-rs` (`parseGitStatus` gate PASS, 223/223 + 66 held-out; `runGit` kept for lift) |
 | `packages/core/src/provider-registry.ts` | `@jd/core` | 55 | open | - |
 | `packages/core/src/runner.ts` | `@jd/core` | 18 | open | - |
-| `packages/core/src/skills.ts` | `@jd/core` | 212 | open | - |
+| `packages/core/src/skills.ts` | `@jd/core` | 212 | done (2026-12-07) | `rust/skills-rs` (gate PASS, 892/892 + 239 held-out) |
 | `packages/core/src/types.ts` | `@jd/core` | 25 | open | - |
-| `packages/core/src/util.ts` | `@jd/core` | 42 | open | - |
+| `packages/core/src/util.ts` | `@jd/core` | 42 | done (2026-12-07) | `rust/util-rs` (gate PASS, 631/631 + 228 held-out; `newId`/`openExternalUrl`/`errorMessage` kept for lift) |
 | `packages/mcp/src/oauth.ts` | `@jd/mcp` | 260 | open | - |
 | `packages/opencode/src/types.ts` | `@jd/opencode` | 210 | open | - |
 | `packages/providers/src/types.ts` | `@jd/providers` | 32 | open | - |

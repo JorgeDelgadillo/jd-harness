@@ -1,0 +1,38 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "packages/core/src/git.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "git-rs",
+  "exports": [
+    {
+      "name": "parseGitStatus",
+      "file": "packages/core/src/git.ts",
+      "line": 35,
+      "params": [
+        {
+          "name": "output",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "GitStatus",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "runGit",
+      "file": "packages/core/src/git.ts",
+      "line": 11,
+      "reason": "spawns git child process"
+    }
+  ],
+  "end_state": "scaffold"
+}
