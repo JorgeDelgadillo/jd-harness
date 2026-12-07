@@ -1,0 +1,90 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "packages/core/src/permissions.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "permissions-rs",
+  "exports": [
+    {
+      "name": "buildRememberRule",
+      "file": "packages/core/src/permissions.ts",
+      "line": 91,
+      "params": [
+        {
+          "name": "tool",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "input",
+          "ts_type": "Record<string, unknown>",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "effect",
+          "ts_type": "\"allow\" | \"deny\"",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "createdAt",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "PermissionRule",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [
+    {
+      "name": "PermissionEngine",
+      "file": "packages/core/src/permissions.ts",
+      "line": 22,
+      "constructor": [
+        {
+          "name": "userRules",
+          "ts_type": "PermissionRule[]",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "methods": [
+        {
+          "name": "decide",
+          "file": "packages/core/src/permissions.ts",
+          "line": 29,
+          "params": [
+            {
+              "name": "tool",
+              "ts_type": "string",
+              "optional": false,
+              "rest": false
+            },
+            {
+              "name": "input",
+              "ts_type": "Record<string, unknown>",
+              "optional": false,
+              "rest": false
+            }
+          ],
+          "returns": "(\"allow\" | \"deny\" | \"ask\")",
+          "is_async": false,
+          "is_generator": false,
+          "type_params": [],
+          "uses_instanceof": false
+        }
+      ],
+      "blocker": null
+    }
+  ],
+  "js_only": [],
+  "end_state": "scaffold"
+}

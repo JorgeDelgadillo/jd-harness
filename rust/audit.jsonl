@@ -1,0 +1,1 @@
+{"time":"2026-12-07T18:17:46Z","command":"gate","change":"gate","unit":"packages/core/src/permissions.ts","crate":"permissions-rs","crate_dir":"rust/permissions-rs","cases":{"matched":491,"total":491},"gate":{"passed":true,"checks_passed":19,"checks":19},"version":"5.2.0","commit":"1a9f513003979c8ea4448583742e92af33129631"}
