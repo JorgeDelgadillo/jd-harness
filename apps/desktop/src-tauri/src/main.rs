@@ -25,6 +25,8 @@ static CHILDREN: Mutex<Vec<Child>> = Mutex::new(Vec::new());
 const SERVICE: &str = "jd-harness";
 /// Points at the built core entry; overridable for dev/packaging layouts.
 const CORE_ENTRY_ENV: &str = "JD_CORE_ENTRY";
+/// When set to "1", spawn the pure-Rust `jd-core` binary instead of the Node sidecar.
+const USE_RUST_CORE_ENV: &str = "JD_USE_RUST_CORE";
 /// Conventional dev location relative to the repo root.
 const CORE_ENTRY_DEFAULT: &str = "../../../packages/core/dist/main.js";
 
@@ -211,22 +213,55 @@ fn sanitize_host_command(command: &mut Command) {
     }
 }
 
-fn spawn_core(app: &AppHandle, state: &Arc<CoreState>) -> Result<(), String> {
-    let entry = core_entry(app);
-    if !std::path::Path::new(&entry).exists() {
-        return Err(format!(
-            "core entry not found: {entry}. Run `pnpm build:packages` first, or set {CORE_ENTRY_ENV}."
-        ));
+fn rust_core_binary() -> Option<PathBuf> {
+    let bin_name = if cfg!(windows) {
+        "jd-core.exe"
+    } else {
+        "jd-core"
+    };
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    for profile in ["debug", "release"] {
+        let candidate = root
+            .join("rust/workspace/target")
+            .join(profile)
+            .join(bin_name);
+        if candidate.exists() {
+            return Some(candidate);
+        }
     }
-    let node = node_binary(app, &entry);
+    None
+}
+
+fn spawn_core(app: &AppHandle, state: &Arc<CoreState>) -> Result<(), String> {
     let workdir = default_workdir(app);
-    eprintln!(
-        "[shell] starting core: {entry} (node: {node}, workdir: {})",
-        workdir.display()
-    );
-    let mut command = Command::new(&node);
+    let mut command = if std::env::var(USE_RUST_CORE_ENV).as_deref() == Ok("1") {
+        let bin = rust_core_binary().ok_or_else(|| {
+            "Rust jd-core binary not found. Run `cargo build --manifest-path rust/workspace/Cargo.toml --bin jd-core` first."
+                .to_string()
+        })?;
+        eprintln!(
+            "[shell] starting Rust core: {} (workdir: {})",
+            bin.display(),
+            workdir.display()
+        );
+        Command::new(bin)
+    } else {
+        let entry = core_entry(app);
+        if !std::path::Path::new(&entry).exists() {
+            return Err(format!(
+                "core entry not found: {entry}. Run `pnpm build:packages` first, or set {CORE_ENTRY_ENV}."
+            ));
+        }
+        let node = node_binary(app, &entry);
+        eprintln!(
+            "[shell] starting core: {entry} (node: {node}, workdir: {})",
+            workdir.display()
+        );
+        let mut cmd = Command::new(&node);
+        cmd.arg(&entry);
+        cmd
+    };
     command
-        .arg(&entry)
         .current_dir(&workdir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -234,7 +269,7 @@ fn spawn_core(app: &AppHandle, state: &Arc<CoreState>) -> Result<(), String> {
     sanitize_host_command(&mut command);
     let mut child = command
         .spawn()
-        .map_err(|e| format!("failed to spawn node {entry}: {e}"))?;
+        .map_err(|e| format!("failed to spawn core process: {e}"))?;
 
     let stdin = child
         .stdin
