@@ -7,7 +7,8 @@ use crate::tools;
 use chrono::Utc;
 use jd_contracts::{
     AgentBackend, BtwHandoffMode, BtwMessage, BtwMode, CORE_VERSION, ContentBlock, CoreEvent,
-    CoreResponse, McpServerConfig, Message, PermissionMode, Role, TaskState,
+    CoreResponse, McpServerConfig, Message, PermissionMode, Role, TaskState, ToolCallInfo,
+    ToolCallState,
 };
 use jd_mcp::McpHost;
 use jd_opencode::OpenCodeHost;
@@ -400,18 +401,6 @@ impl CoreEngine {
                 );
                 self.emit("turn.started", json!({ "sessionId": sid }));
 
-                let history = self
-                    .storage
-                    .list_messages(&sid)
-                    .map_err(|e| ("storage_error", e.to_string()))?;
-                let provider_msgs: Vec<ProviderMessage> = history
-                    .into_iter()
-                    .map(|m| ProviderMessage {
-                        role: m.role,
-                        content: m.content,
-                    })
-                    .collect();
-
                 let (api_key, secret_key, requires_api_key) = self.resolve_api_key().await;
                 if requires_api_key && api_key.is_empty() {
                     self.emit("secrets.missing", json!({ "key": secret_key }));
@@ -439,98 +428,218 @@ impl CoreEngine {
                 let cancel = CancellationToken::new();
                 self.active_turns.insert(sid.clone(), cancel.clone());
                 let provider = self.active_provider();
-                let (stx, mut srx) = mpsc::channel(64);
-
-                let req = StreamRequest {
-                    api_key,
-                    model: self.config.model.clone(),
-                    system: format!(
-                        "You are jd-harness, a personal AI coding assistant.\nWorkspace directory: {}",
-                        session.workdir
-                    ),
-                    messages: provider_msgs,
-                    tools: vec![],
-                    max_tokens: 4096,
-                };
-
-                let stream_task =
-                    tokio::spawn(async move { provider.stream(req, stx, cancel).await });
-                let assistant_id = Uuid::new_v4().to_string();
-                let mut acc_text = String::new();
-                let mut final_usage = None;
-                let mut stream_err: Option<String> = None;
-
-                while let Some(ev) = srx.recv().await {
-                    match ev {
-                        StreamEvent::TextDelta(d) => {
-                            acc_text.push_str(&d);
-                            self.emit(
-                                "message.delta",
-                                json!({ "sessionId": sid, "messageId": assistant_id, "delta": d }),
-                            );
-                        }
-                        StreamEvent::Done { usage } => {
-                            final_usage = Some(usage);
-                        }
-                        StreamEvent::Error(e) => {
-                            self.emit("log", json!({ "level": "error", "message": e }));
-                            stream_err = Some(e);
-                        }
-                        StreamEvent::ToolCall { .. } => {}
-                    }
-                }
-                match stream_task.await {
-                    Ok(Err(err)) => {
-                        let msg = err.to_string();
-                        self.emit("log", json!({ "level": "error", "message": msg }));
-                        stream_err = Some(msg);
-                    }
-                    Err(join_err) => {
-                        let msg = format!("Stream task panicked: {join_err}");
-                        self.emit("log", json!({ "level": "error", "message": msg }));
-                        stream_err = Some(msg);
-                    }
-                    Ok(Ok(())) => {}
-                }
-                self.active_turns.remove(&sid);
-
-                if acc_text.is_empty()
-                    && let Some(err) = stream_err
-                {
-                    acc_text = format!(
-                        "Error from {} ({}): {}",
-                        self.config.provider, self.config.model, err
-                    );
-                }
-
-                let done_at = Self::now_iso();
-                let assistant_msg = Message {
-                    id: assistant_id,
-                    session_id: sid.clone(),
-                    role: Role::Assistant,
-                    content: vec![ContentBlock::Text { text: acc_text }],
-                    created_at: done_at.clone(),
-                    usage: final_usage.clone(),
-                };
-                self.storage
-                    .append_message(&assistant_msg)
-                    .map_err(|e| ("storage_error", e.to_string()))?;
-                if let Some(u) = final_usage {
-                    let _ = self.storage.append_usage(
-                        &sid,
-                        &self.config.provider,
-                        &self.config.model,
-                        u.input_tokens,
-                        u.output_tokens,
-                        None,
-                        None,
-                        &done_at,
-                    );
-                }
-                self.emit(
-                    "message.completed",
-                    json!({ "sessionId": sid, "message": assistant_msg }),
+                let tool_schemas = tools::native_tool_schemas();
+                let tool_names: Vec<&str> = tool_schemas.iter().map(|t| t.name.as_str()).collect();
+                let system_prompt = format!(
+                    "You are jd-harness, a personal AI coding and assistant agent.\n\n\
+                    Workspace directory: {}\n\
+                    Current date: {}\n\n\
+                    Rules:\n\
+                    - Inspect files with tools before making claims about them; never guess file contents.\n\
+                    - Make minimal, focused edits.\n\
+                    - After using tools, briefly report what you did.\n\
+                    - Available tools: {}.",
+                    session.workdir,
+                    &now[..now.len().min(10)],
+                    tool_names.join(", ")
                 );
+
+                const MAX_STEPS: usize = 16;
+                for _step in 0..MAX_STEPS {
+                    if cancel.is_cancelled() {
+                        break;
+                    }
+                    let history = self
+                        .storage
+                        .list_messages(&sid)
+                        .map_err(|e| ("storage_error", e.to_string()))?;
+                    let provider_msgs: Vec<ProviderMessage> = history
+                        .into_iter()
+                        .map(|m| ProviderMessage {
+                            role: m.role,
+                            content: m.content,
+                        })
+                        .collect();
+
+                    let (stx, mut srx) = mpsc::channel(64);
+                    let req = StreamRequest {
+                        api_key: api_key.clone(),
+                        model: self.config.model.clone(),
+                        system: system_prompt.clone(),
+                        messages: provider_msgs,
+                        tools: tool_schemas.clone(),
+                        max_tokens: 4096,
+                    };
+
+                    let prov = Arc::clone(&provider);
+                    let cancel_step = cancel.clone();
+                    let stream_task =
+                        tokio::spawn(async move { prov.stream(req, stx, cancel_step).await });
+
+                    let assistant_id = Uuid::new_v4().to_string();
+                    let mut acc_text = String::new();
+                    let mut tool_calls: Vec<(String, String, Value)> = Vec::new();
+                    let mut final_usage = None;
+                    let mut stream_err: Option<String> = None;
+
+                    while let Some(ev) = srx.recv().await {
+                        match ev {
+                            StreamEvent::TextDelta(d) => {
+                                acc_text.push_str(&d);
+                                self.emit(
+                                    "message.delta",
+                                    json!({ "sessionId": sid, "messageId": assistant_id, "delta": d }),
+                                );
+                            }
+                            StreamEvent::ToolCall {
+                                call_id,
+                                name,
+                                input,
+                            } => {
+                                tool_calls.push((call_id, name, input));
+                            }
+                            StreamEvent::Done { usage } => {
+                                final_usage = Some(usage);
+                            }
+                            StreamEvent::Error(e) => {
+                                self.emit("log", json!({ "level": "error", "message": e }));
+                                stream_err = Some(e);
+                            }
+                        }
+                    }
+
+                    match stream_task.await {
+                        Ok(Err(err)) => {
+                            let msg = err.to_string();
+                            self.emit("log", json!({ "level": "error", "message": msg }));
+                            stream_err = Some(msg);
+                        }
+                        Err(join_err) => {
+                            let msg = format!("Stream task panicked: {join_err}");
+                            self.emit("log", json!({ "level": "error", "message": msg }));
+                            stream_err = Some(msg);
+                        }
+                        Ok(Ok(())) => {}
+                    }
+
+                    if acc_text.is_empty()
+                        && tool_calls.is_empty()
+                        && let Some(err) = stream_err
+                    {
+                        acc_text = format!(
+                            "Error from {} ({}): {}",
+                            self.config.provider, self.config.model, err
+                        );
+                    }
+
+                    let mut blocks: Vec<ContentBlock> = Vec::new();
+                    if !acc_text.is_empty() {
+                        blocks.push(ContentBlock::Text { text: acc_text });
+                    }
+                    for (call_id, name, input) in &tool_calls {
+                        blocks.push(ContentBlock::ToolCall {
+                            call_id: call_id.clone(),
+                            name: name.clone(),
+                            input: input.clone(),
+                        });
+                    }
+
+                    let done_at = Self::now_iso();
+                    let assistant_msg = Message {
+                        id: assistant_id,
+                        session_id: sid.clone(),
+                        role: Role::Assistant,
+                        content: blocks,
+                        created_at: done_at.clone(),
+                        usage: final_usage.clone(),
+                    };
+                    self.storage
+                        .append_message(&assistant_msg)
+                        .map_err(|e| ("storage_error", e.to_string()))?;
+                    if let Some(u) = final_usage {
+                        let _ = self.storage.append_usage(
+                            &sid,
+                            &self.config.provider,
+                            &self.config.model,
+                            u.input_tokens,
+                            u.output_tokens,
+                            None,
+                            None,
+                            &done_at,
+                        );
+                    }
+                    self.emit(
+                        "message.completed",
+                        json!({ "sessionId": sid, "message": assistant_msg }),
+                    );
+
+                    if tool_calls.is_empty() {
+                        break;
+                    }
+
+                    // Execute requested tools and append ToolResult blocks for the next step.
+                    let mut result_blocks: Vec<ContentBlock> = Vec::with_capacity(tool_calls.len());
+                    for (call_id, name, input) in tool_calls {
+                        let running_info = ToolCallInfo {
+                            call_id: call_id.clone(),
+                            session_id: sid.clone(),
+                            name: name.clone(),
+                            input: input.clone(),
+                            state: ToolCallState::Running,
+                            result: None,
+                            is_error: false,
+                            duration_ms: None,
+                            detail: None,
+                        };
+                        self.emit("toolcall.updated", json!({ "call": running_info }));
+
+                        let started = std::time::Instant::now();
+                        let res = tools::execute_native_tool(&session.workdir, &name, &input).await;
+                        let elapsed_ms = started.elapsed().as_millis() as u64;
+                        let bounded: String = res.content.chars().take(32_000).collect();
+
+                        let finished_info = ToolCallInfo {
+                            call_id: call_id.clone(),
+                            session_id: sid.clone(),
+                            name: name.clone(),
+                            input: input.clone(),
+                            state: if res.is_error {
+                                ToolCallState::Failed
+                            } else {
+                                ToolCallState::Done
+                            },
+                            result: Some(bounded.clone()),
+                            is_error: res.is_error,
+                            duration_ms: Some(elapsed_ms),
+                            detail: None,
+                        };
+                        self.emit("toolcall.updated", json!({ "call": finished_info }));
+
+                        result_blocks.push(ContentBlock::ToolResult {
+                            call_id,
+                            content: bounded,
+                            is_error: res.is_error,
+                        });
+                    }
+
+                    let tool_msg = Message {
+                        id: Uuid::new_v4().to_string(),
+                        session_id: sid.clone(),
+                        role: Role::User,
+                        content: result_blocks,
+                        created_at: Self::now_iso(),
+                        usage: None,
+                    };
+                    self.storage
+                        .append_message(&tool_msg)
+                        .map_err(|e| ("storage_error", e.to_string()))?;
+                    self.emit(
+                        "message.completed",
+                        json!({ "sessionId": sid, "message": tool_msg }),
+                    );
+                }
+
+                self.active_turns.remove(&sid);
                 self.emit("turn.completed", json!({ "sessionId": sid }));
                 Ok(json!({ "ok": true }))
             }

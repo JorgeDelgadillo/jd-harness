@@ -156,4 +156,77 @@ mod tests {
         assert!(saw_completed);
         let _ = std::fs::remove_dir_all(tmp);
     }
+
+    #[tokio::test]
+    async fn engine_executes_multi_step_tool_loop() {
+        let tmp = std::env::temp_dir().join(format!("jd-core-tool-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        std::fs::write(tmp.join("hello.txt"), "hello from rust tool").unwrap();
+
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let fake = FakeProvider::with_turns(vec![
+            vec![
+                StreamEvent::ToolCall {
+                    call_id: "c1".into(),
+                    name: "read_file".into(),
+                    input: json!({"path": "hello.txt"}),
+                },
+                StreamEvent::Done {
+                    usage: jd_contracts::Usage {
+                        input_tokens: 10,
+                        output_tokens: 4,
+                    },
+                },
+            ],
+            vec![
+                StreamEvent::TextDelta("File says: hello from rust tool".into()),
+                StreamEvent::Done {
+                    usage: jd_contracts::Usage {
+                        input_tokens: 20,
+                        output_tokens: 8,
+                    },
+                },
+            ],
+        ]);
+        let mut engine = CoreEngine::open(tmp.clone(), tmp.to_string_lossy().into_owned(), tx)
+            .unwrap()
+            .with_provider(Arc::new(fake));
+
+        let create = engine
+            .dispatch("1", "session.create", json!({"title": "tool-test"}))
+            .await;
+        let sid = create.result.unwrap()["id"].as_str().unwrap().to_owned();
+        let send = engine
+            .dispatch(
+                "2",
+                "message.send",
+                json!({"sessionId": sid, "content": "read hello.txt"}),
+            )
+            .await;
+        assert!(send.error.is_none());
+
+        let open = engine
+            .dispatch("3", "session.open", json!({"sessionId": sid}))
+            .await;
+        let msgs = open.result.unwrap()["messages"].as_array().unwrap().clone();
+        // user -> assistant(tool_call) -> user(tool_result) -> assistant(final text)
+        assert_eq!(msgs.len(), 4);
+        assert_eq!(
+            msgs[2]["content"][0]["content"],
+            json!("hello from rust tool")
+        );
+        assert_eq!(
+            msgs[3]["content"][0]["text"],
+            json!("File says: hello from rust tool")
+        );
+
+        let mut saw_tool_done = false;
+        while let Ok(ev) = rx.try_recv() {
+            if ev.event == "toolcall.updated" && ev.params["call"]["state"] == json!("done") {
+                saw_tool_done = true;
+            }
+        }
+        assert!(saw_tool_done);
+        let _ = std::fs::remove_dir_all(tmp);
+    }
 }

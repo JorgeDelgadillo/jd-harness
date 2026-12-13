@@ -3,10 +3,121 @@
 #![forbid(unsafe_code)]
 
 use jd_contracts::{FileContent, FileEntry, GitDiff, GitFileChange, GitStatus, ToolResult};
-use serde_json::Value;
+use jd_providers::ToolSchema;
+use serde_json::{Value, json};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use tokio::process::Command;
+
+pub fn native_tool_schemas() -> Vec<ToolSchema> {
+    vec![
+        ToolSchema {
+            name: "read_file".into(),
+            description: "Read the contents of a file inside the workspace.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "Workspace-relative or absolute path inside the workspace." }
+                },
+                "required": ["path"]
+            }),
+        },
+        ToolSchema {
+            name: "write_file".into(),
+            description: "Create or overwrite a file inside the workspace.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string" },
+                    "content": { "type": "string" }
+                },
+                "required": ["path", "content"]
+            }),
+        },
+        ToolSchema {
+            name: "edit_file".into(),
+            description: "Replace the first occurrence of oldString with newString in a workspace file.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string" },
+                    "oldString": { "type": "string" },
+                    "newString": { "type": "string" }
+                },
+                "required": ["path", "oldString", "newString"]
+            }),
+        },
+        ToolSchema {
+            name: "glob".into(),
+            description: "List files in the workspace (optionally under a relative directory or substring filter).".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "pattern": { "type": "string", "description": "Optional filename/path substring or glob pattern." },
+                    "path": { "type": "string", "description": "Optional relative directory inside workspace." }
+                }
+            }),
+        },
+        ToolSchema {
+            name: "grep".into(),
+            description: "Search text across files in the workspace.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "pattern": { "type": "string", "description": "Substring or regex to search for." },
+                    "path": { "type": "string", "description": "Optional relative path inside workspace." }
+                },
+                "required": ["pattern"]
+            }),
+        },
+        ToolSchema {
+            name: "bash".into(),
+            description: "Execute a shell command in the workspace directory.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "command": { "type": "string" }
+                },
+                "required": ["command"]
+            }),
+        },
+        ToolSchema {
+            name: "web_fetch".into(),
+            description: "Fetch the text body of an HTTP(S) URL.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "url": { "type": "string" }
+                },
+                "required": ["url"]
+            }),
+        },
+    ]
+}
+
+fn walk_files(root: &Path, dir: &Path, out: &mut Vec<String>, limit: usize) {
+    if out.len() >= limit {
+        return;
+    }
+    let Ok(rd) = fs::read_dir(dir) else { return };
+    let mut entries: Vec<_> = rd.filter_map(Result::ok).collect();
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        if out.len() >= limit {
+            break;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if matches!(name.as_str(), ".git" | "node_modules" | "target" | "dist") {
+            continue;
+        }
+        let path = entry.path();
+        if path.is_dir() {
+            walk_files(root, &path, out, limit);
+        } else if let Ok(rel) = path.strip_prefix(root) {
+            out.push(rel.to_string_lossy().replace('\\', "/"));
+        }
+    }
+}
 
 pub fn resolve_within(root: &str, input: &str) -> std::result::Result<PathBuf, String> {
     let base = fs::canonicalize(if root.is_empty() { "." } else { root })
@@ -122,6 +233,89 @@ pub async fn execute_native_tool(workdir: &str, name: &str, input: &Value) -> To
                     content: format!("Edited {rel}"),
                     is_error: false,
                 },
+                Err(e) => ToolResult {
+                    content: e,
+                    is_error: true,
+                },
+            }
+        }
+        "glob" => {
+            let sub = input.get("path").and_then(Value::as_str).unwrap_or("");
+            let pattern = input.get("pattern").and_then(Value::as_str).unwrap_or("");
+            let needle = pattern
+                .trim_matches('*')
+                .trim_start_matches("**/")
+                .trim_start_matches("./");
+            match resolve_within(workdir, sub) {
+                Ok(dir) => {
+                    let base = fs::canonicalize(workdir).unwrap_or_else(|_| PathBuf::from(workdir));
+                    let mut files = Vec::new();
+                    walk_files(&base, &dir, &mut files, 500);
+                    if !needle.is_empty() {
+                        files.retain(|f| f.contains(needle));
+                    }
+                    ToolResult {
+                        content: if files.is_empty() {
+                            "(no matching files)".into()
+                        } else {
+                            files.join("\n")
+                        },
+                        is_error: false,
+                    }
+                }
+                Err(e) => ToolResult {
+                    content: e,
+                    is_error: true,
+                },
+            }
+        }
+        "grep" => {
+            let pattern = input.get("pattern").and_then(Value::as_str).unwrap_or("");
+            let sub = input.get("path").and_then(Value::as_str).unwrap_or("");
+            if pattern.is_empty() {
+                return ToolResult {
+                    content: "pattern is required".into(),
+                    is_error: true,
+                };
+            }
+            match resolve_within(workdir, sub) {
+                Ok(target) => {
+                    let base = fs::canonicalize(workdir).unwrap_or_else(|_| PathBuf::from(workdir));
+                    let mut files = Vec::new();
+                    if target.is_file() {
+                        if let Ok(rel) = target.strip_prefix(&base) {
+                            files.push(rel.to_string_lossy().replace('\\', "/"));
+                        }
+                    } else {
+                        walk_files(&base, &target, &mut files, 400);
+                    }
+                    let lower = pattern.to_lowercase();
+                    let mut hits = Vec::new();
+                    for rel in files {
+                        if hits.len() >= 100 {
+                            break;
+                        }
+                        let Ok(text) = fs::read_to_string(base.join(&rel)) else {
+                            continue;
+                        };
+                        for (idx, line) in text.lines().enumerate() {
+                            if line.to_lowercase().contains(&lower) {
+                                hits.push(format!("{rel}:{}: {}", idx + 1, line.trim()));
+                                if hits.len() >= 100 {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    ToolResult {
+                        content: if hits.is_empty() {
+                            "(no matches)".into()
+                        } else {
+                            hits.join("\n")
+                        },
+                        is_error: false,
+                    }
+                }
                 Err(e) => ToolResult {
                     content: e,
                     is_error: true,

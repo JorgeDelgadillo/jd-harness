@@ -350,16 +350,63 @@ impl LlmProvider for OpenAiCompatibleProvider {
     ) -> Result<()> {
         let mut msgs = vec![json!({"role": "system", "content": req.system})];
         for m in &req.messages {
-            let text: String = m
-                .content
-                .iter()
-                .filter_map(|b| match b {
-                    ContentBlock::Text { text } => Some(text.as_str()),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-            msgs.push(json!({"role": m.role.as_str(), "content": text}));
+            let mut text_parts: Vec<&str> = Vec::new();
+            let mut tool_calls: Vec<Value> = Vec::new();
+            let mut tool_results: Vec<(&str, &str)> = Vec::new();
+            for b in &m.content {
+                match b {
+                    ContentBlock::Text { text } => {
+                        if !text.is_empty() {
+                            text_parts.push(text.as_str());
+                        }
+                    }
+                    ContentBlock::ToolCall {
+                        call_id,
+                        name,
+                        input,
+                    } => {
+                        tool_calls.push(json!({
+                            "id": call_id,
+                            "type": "function",
+                            "function": {
+                                "name": name,
+                                "arguments": serde_json::to_string(input).unwrap_or_else(|_| "{}".into()),
+                            }
+                        }));
+                    }
+                    ContentBlock::ToolResult {
+                        call_id, content, ..
+                    } => {
+                        tool_results.push((call_id.as_str(), content.as_str()));
+                    }
+                }
+            }
+            if !tool_results.is_empty() {
+                for (call_id, content) in tool_results {
+                    msgs.push(json!({
+                        "role": "tool",
+                        "tool_call_id": call_id,
+                        "content": content,
+                    }));
+                }
+            } else if !tool_calls.is_empty() {
+                let text = text_parts.join("\n");
+                let mut msg = json!({
+                    "role": "assistant",
+                    "tool_calls": tool_calls,
+                });
+                if !text.is_empty() {
+                    msg["content"] = Value::String(text);
+                } else {
+                    msg["content"] = Value::Null;
+                }
+                msgs.push(msg);
+            } else {
+                msgs.push(json!({
+                    "role": m.role.as_str(),
+                    "content": text_parts.join("\n"),
+                }));
+            }
         }
 
         let mut body = json!({
@@ -411,6 +458,8 @@ impl LlmProvider for OpenAiCompatibleProvider {
         let mut sse = resp.bytes_stream().eventsource();
         let mut input_tokens = 0i64;
         let mut output_tokens = 0i64;
+        let mut pending_tools: std::collections::BTreeMap<u64, (String, String, String)> =
+            std::collections::BTreeMap::new();
 
         loop {
             tokio::select! {
@@ -427,6 +476,27 @@ impl LlmProvider for OpenAiCompatibleProvider {
                     if let Some(delta) = data.pointer("/choices/0/delta/content").and_then(Value::as_str) {
                         let _ = tx.send(StreamEvent::TextDelta(delta.to_owned())).await;
                     }
+                    if let Some(tc_arr) = data.pointer("/choices/0/delta/tool_calls").and_then(Value::as_array) {
+                        for tc in tc_arr {
+                            let idx = tc.get("index").and_then(Value::as_u64).unwrap_or(0);
+                            let entry = pending_tools.entry(idx).or_insert_with(|| {
+                                (String::new(), String::new(), String::new())
+                            });
+                            if let Some(id) = tc.get("id").and_then(Value::as_str)
+                                && !id.is_empty()
+                            {
+                                entry.0 = id.to_owned();
+                            }
+                            if let Some(name) = tc.pointer("/function/name").and_then(Value::as_str)
+                                && !name.is_empty()
+                            {
+                                entry.1.push_str(name);
+                            }
+                            if let Some(args) = tc.pointer("/function/arguments").and_then(Value::as_str) {
+                                entry.2.push_str(args);
+                            }
+                        }
+                    }
                     if let Some(u) = data.pointer("/usage/prompt_tokens").and_then(Value::as_i64) {
                         input_tokens = u;
                     }
@@ -435,6 +505,25 @@ impl LlmProvider for OpenAiCompatibleProvider {
                     }
                 }
             }
+        }
+
+        for (idx, (call_id, name, raw_args)) in pending_tools {
+            if name.is_empty() {
+                continue;
+            }
+            let cid = if call_id.is_empty() {
+                format!("call_{idx}")
+            } else {
+                call_id
+            };
+            let input = serde_json::from_str(&raw_args).unwrap_or_else(|_| json!({}));
+            let _ = tx
+                .send(StreamEvent::ToolCall {
+                    call_id: cid,
+                    name,
+                    input,
+                })
+                .await;
         }
 
         let _ = tx
