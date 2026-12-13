@@ -21,10 +21,63 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use tokio::sync::mpsc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
+
+/// Reverse-RPC channel from `jd-core` back to the Tauri shell (e.g. `secrets.get`).
+#[derive(Clone)]
+pub struct ShellRpc {
+    out_tx: mpsc::UnboundedSender<String>,
+    pending: Arc<Mutex<HashMap<String, oneshot::Sender<Value>>>>,
+    next_id: Arc<AtomicU64>,
+}
+
+impl ShellRpc {
+    pub fn new(
+        out_tx: mpsc::UnboundedSender<String>,
+        pending: Arc<Mutex<HashMap<String, oneshot::Sender<Value>>>>,
+    ) -> Self {
+        Self {
+            out_tx,
+            pending,
+            next_id: Arc::new(AtomicU64::new(1)),
+        }
+    }
+
+    pub async fn get_secret(&self, key: &str) -> Option<String> {
+        if key.is_empty() {
+            return None;
+        }
+        let id = format!("core-{}", self.next_id.fetch_add(1, Ordering::Relaxed));
+        let (tx, rx) = oneshot::channel();
+        self.pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id.clone(), tx);
+
+        let req = json!({
+            "kind": "request",
+            "id": id,
+            "method": "secrets.get",
+            "params": { "key": key },
+        });
+        if let Ok(line) = serde_json::to_string(&req)
+            && self.out_tx.send(line).is_ok()
+            && let Ok(Ok(val)) = tokio::time::timeout(Duration::from_secs(3), rx).await
+        {
+            return val.as_str().map(str::to_owned).filter(|s| !s.is_empty());
+        }
+        self.pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&id);
+        None
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -61,6 +114,7 @@ pub struct CoreEngine {
     pub event_tx: mpsc::UnboundedSender<CoreEvent>,
     active_turns: HashMap<String, CancellationToken>,
     override_provider: Option<Arc<dyn LlmProvider>>,
+    shell_rpc: Option<ShellRpc>,
 }
 
 impl CoreEngine {
@@ -89,12 +143,42 @@ impl CoreEngine {
             event_tx,
             active_turns: HashMap::new(),
             override_provider: None,
+            shell_rpc: None,
         })
     }
 
     pub fn with_provider(mut self, provider: Arc<dyn LlmProvider>) -> Self {
         self.override_provider = Some(provider);
         self
+    }
+
+    pub fn with_shell_rpc(mut self, shell_rpc: ShellRpc) -> Self {
+        self.shell_rpc = Some(shell_rpc);
+        self
+    }
+
+    async fn resolve_api_key(&self) -> (String, &'static str, bool) {
+        if self.override_provider.is_some() {
+            return (String::new(), "", false);
+        }
+        let (_, _, secret_key, requires_api_key) = Self::provider_meta(&self.config.provider);
+        if !requires_api_key {
+            return (String::new(), secret_key, false);
+        }
+        if let Some(rpc) = &self.shell_rpc
+            && let Some(val) = rpc.get_secret(secret_key).await
+        {
+            return (val, secret_key, true);
+        }
+        let env_name = match self.config.provider.as_str() {
+            "anthropic" => "ANTHROPIC_API_KEY",
+            "openai" => "OPENAI_API_KEY",
+            "openrouter" => "OPENROUTER_API_KEY",
+            "google" => "GEMINI_API_KEY",
+            _ => "JD_API_KEY",
+        };
+        let env_val = std::env::var(env_name).unwrap_or_default();
+        (env_val, secret_key, true)
     }
 
     fn save_config(&self) {
@@ -328,18 +412,34 @@ impl CoreEngine {
                     })
                     .collect();
 
+                let (api_key, secret_key, requires_api_key) = self.resolve_api_key().await;
+                if requires_api_key && api_key.is_empty() {
+                    self.emit("secrets.missing", json!({ "key": secret_key }));
+                    let msg_text = format!(
+                        "Missing API key ({secret_key}). Set it in Settings or export the environment variable."
+                    );
+                    self.emit("log", json!({ "level": "error", "message": msg_text }));
+                    let err_msg = Message {
+                        id: Uuid::new_v4().to_string(),
+                        session_id: sid.clone(),
+                        role: Role::Assistant,
+                        content: vec![ContentBlock::Text { text: msg_text }],
+                        created_at: Self::now_iso(),
+                        usage: None,
+                    };
+                    let _ = self.storage.append_message(&err_msg);
+                    self.emit(
+                        "message.completed",
+                        json!({ "sessionId": sid, "message": err_msg }),
+                    );
+                    self.emit("turn.completed", json!({ "sessionId": sid }));
+                    return Ok(json!({ "ok": true }));
+                }
+
                 let cancel = CancellationToken::new();
                 self.active_turns.insert(sid.clone(), cancel.clone());
                 let provider = self.active_provider();
                 let (stx, mut srx) = mpsc::channel(64);
-                let api_key = std::env::var(match self.config.provider.as_str() {
-                    "anthropic" => "ANTHROPIC_API_KEY",
-                    "openai" => "OPENAI_API_KEY",
-                    "openrouter" => "OPENROUTER_API_KEY",
-                    "google" => "GEMINI_API_KEY",
-                    _ => "JD_API_KEY",
-                })
-                .unwrap_or_default();
 
                 let req = StreamRequest {
                     api_key,
@@ -358,6 +458,7 @@ impl CoreEngine {
                 let assistant_id = Uuid::new_v4().to_string();
                 let mut acc_text = String::new();
                 let mut final_usage = None;
+                let mut stream_err: Option<String> = None;
 
                 while let Some(ev) = srx.recv().await {
                     match ev {
@@ -373,12 +474,34 @@ impl CoreEngine {
                         }
                         StreamEvent::Error(e) => {
                             self.emit("log", json!({ "level": "error", "message": e }));
+                            stream_err = Some(e);
                         }
                         StreamEvent::ToolCall { .. } => {}
                     }
                 }
-                let _ = stream_task.await;
+                match stream_task.await {
+                    Ok(Err(err)) => {
+                        let msg = err.to_string();
+                        self.emit("log", json!({ "level": "error", "message": msg }));
+                        stream_err = Some(msg);
+                    }
+                    Err(join_err) => {
+                        let msg = format!("Stream task panicked: {join_err}");
+                        self.emit("log", json!({ "level": "error", "message": msg }));
+                        stream_err = Some(msg);
+                    }
+                    Ok(Ok(())) => {}
+                }
                 self.active_turns.remove(&sid);
+
+                if acc_text.is_empty()
+                    && let Some(err) = stream_err
+                {
+                    acc_text = format!(
+                        "Error from {} ({}): {}",
+                        self.config.provider, self.config.model, err
+                    );
+                }
 
                 let done_at = Self::now_iso();
                 let assistant_msg = Message {
@@ -495,21 +618,45 @@ impl CoreEngine {
                 Ok(json!({ "ok": true, "model": model }))
             }
             "models.list" => {
+                let (api_key, _, _) = self.resolve_api_key().await;
                 let models = self
                     .active_provider()
-                    .list_models("")
+                    .list_models(&api_key)
                     .await
                     .unwrap_or_default();
                 Ok(json!({ "models": models }))
             }
 
             // ---- OpenCode ----
-            "opencode.status" | "opencode.refresh" | "opencode.restart" => {
+            "opencode.status" => {
                 let status = self.opencode.status().await;
+                self.emit("opencode.status", json!({ "status": status }));
+                Ok(json!({ "status": status }))
+            }
+            "opencode.refresh" => {
+                let dir = params
+                    .get("directory")
+                    .and_then(Value::as_str)
+                    .or(Some(self.default_workdir.as_str()));
+                let status = self.opencode.refresh(dir).await;
+                self.emit("opencode.status", json!({ "status": status }));
+                Ok(json!({ "status": status }))
+            }
+            "opencode.restart" => {
+                let dir = params
+                    .get("directory")
+                    .and_then(Value::as_str)
+                    .or(Some(self.default_workdir.as_str()));
+                let status = self.opencode.restart(dir).await;
+                self.emit("opencode.status", json!({ "status": status }));
                 Ok(json!({ "status": status }))
             }
             "opencode.models" => {
-                let models = self.opencode.list_models().await.unwrap_or_default();
+                let dir = params
+                    .get("directory")
+                    .and_then(Value::as_str)
+                    .or(Some(self.default_workdir.as_str()));
+                let models = self.opencode.list_models(dir).await.unwrap_or_default();
                 Ok(json!({ "models": models }))
             }
 

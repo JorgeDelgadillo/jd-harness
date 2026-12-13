@@ -390,6 +390,14 @@ impl LlmProvider for OpenAiCompatibleProvider {
             .client
             .post(format!("{}/chat/completions", self.base_url))
             .json(&body);
+        if self.id == "openrouter" {
+            http_req = http_req
+                .header(
+                    "HTTP-Referer",
+                    "https://github.com/JorgeDelgadillo/jd-harness",
+                )
+                .header("X-Title", "jd-harness");
+        }
         if !req.api_key.is_empty() {
             http_req = http_req.bearer_auth(&req.api_key);
         }
@@ -412,6 +420,10 @@ impl LlmProvider for OpenAiCompatibleProvider {
                     let Ok(ev) = ev else { continue };
                     if ev.data.trim() == "[DONE]" { break; }
                     let Ok(data) = serde_json::from_str::<Value>(&ev.data) else { continue };
+                    if let Some(err_msg) = data.pointer("/error/message").and_then(Value::as_str) {
+                        let _ = tx.send(StreamEvent::Error(err_msg.to_owned())).await;
+                        continue;
+                    }
                     if let Some(delta) = data.pointer("/choices/0/delta/content").and_then(Value::as_str) {
                         let _ = tx.send(StreamEvent::TextDelta(delta.to_owned())).await;
                     }

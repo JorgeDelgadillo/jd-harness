@@ -1,22 +1,29 @@
-//! Embeddable pure-Rust jd-core library + JSON-Lines stdio server loop.
+//! Embeddable pure-Rust jd-core library + bidirectional JSON-Lines stdio server loop.
 
 #![forbid(unsafe_code)]
 
 pub mod engine;
 pub mod tools;
 
-use engine::CoreEngine;
-use jd_contracts::{CORE_VERSION, CoreEvent, CoreRequest};
+use engine::{CoreEngine, ShellRpc};
+use jd_contracts::{CORE_VERSION, CoreEvent, CoreRequest, CoreResponse};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 pub async fn run_stdio_server(home_dir: PathBuf, default_workdir: String) -> Result<(), String> {
     let (event_tx, mut event_rx) = mpsc::unbounded_channel::<CoreEvent>();
-    let mut engine = CoreEngine::open(home_dir, default_workdir, event_tx)?;
-
     let (out_tx, mut out_rx) = mpsc::unbounded_channel::<String>();
+    let pending_shell: Arc<Mutex<HashMap<String, oneshot::Sender<Value>>>> =
+        Arc::new(Mutex::new(HashMap::new()));
+
+    let shell_rpc = ShellRpc::new(out_tx.clone(), Arc::clone(&pending_shell));
+    let mut engine =
+        CoreEngine::open(home_dir, default_workdir, event_tx)?.with_shell_rpc(shell_rpc);
+
     let writer_task = tokio::spawn(async move {
         let mut stdout = tokio::io::stdout();
         while let Some(line) = out_rx.recv().await {
@@ -44,18 +51,43 @@ pub async fn run_stdio_server(home_dir: PathBuf, default_workdir: String) -> Res
         let _ = out_tx.send(line);
     }
 
-    let mut lines = BufReader::new(tokio::io::stdin()).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
+    // Separate stdin reader task so reverse-RPC responses (`secrets.get`) are
+    // delivered immediately even while `engine.dispatch` is awaiting them.
+    let (req_tx, mut req_rx) = mpsc::unbounded_channel::<CoreRequest>();
+    let pending_reader = Arc::clone(&pending_shell);
+    let reader_task = tokio::spawn(async move {
+        let mut lines = BufReader::new(tokio::io::stdin()).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let Ok(val) = serde_json::from_str::<Value>(trimmed) else {
+                continue;
+            };
+            match val.get("kind").and_then(Value::as_str) {
+                Some("request") => {
+                    if let Ok(req) = serde_json::from_value::<CoreRequest>(val) {
+                        let _ = req_tx.send(req);
+                    }
+                }
+                Some("response") => {
+                    if let Ok(resp) = serde_json::from_value::<CoreResponse>(val) {
+                        let sender = pending_reader
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .remove(&resp.id);
+                        if let Some(tx) = sender {
+                            let _ = tx.send(resp.result.unwrap_or(Value::Null));
+                        }
+                    }
+                }
+                _ => {}
+            }
         }
-        let Ok(req) = serde_json::from_str::<CoreRequest>(trimmed) else {
-            continue;
-        };
-        if req.kind != "request" {
-            continue;
-        }
+    });
+
+    while let Some(req) = req_rx.recv().await {
         let params = req.params.unwrap_or(Value::Object(Default::default()));
         let resp = engine.dispatch(&req.id, &req.method, params).await;
         if let Ok(resp_line) = serde_json::to_string(&resp) {
@@ -65,6 +97,7 @@ pub async fn run_stdio_server(home_dir: PathBuf, default_workdir: String) -> Res
 
     drop(out_tx);
     drop(engine);
+    let _ = reader_task.await;
     let _ = event_task.await;
     let _ = writer_task.await;
     Ok(())
