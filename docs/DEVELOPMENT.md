@@ -8,8 +8,9 @@ live in `CONTRIBUTING.md`; this file covers how we write code.
 - **TypeScript, strict mode.** `strict`, `noUncheckedIndexedAccess`,
   `exactOptionalPropertyTypes` on. No implicit `any`. No non-null
   assertions unless a comment justifies each.
-- **Rust** (Tauri shell only): `rustfmt` defaults, `clippy` clean for new
-  code.
+- **Rust** (`rust/workspace/`, `apps/desktop/src-tauri/`, `rust/desktop-ui/`):
+  `rustfmt` defaults, `cargo clippy --all-targets -- -D warnings` clean,
+  and `#![forbid(unsafe_code)]` across core library crates.
 - Formatting is enforced with Prettier (`pnpm format`, `pnpm format:check`).
   Typecheck, tests, and the frontend build run in CI on every push and PR.
 - Prefer boring, explicit code. The core must stay small and readable —
@@ -59,8 +60,11 @@ entry in the local `docs/plan/06-decisions.md` when that directory exists:
   tool-call upserts without a browser.
 - The agent loop gets golden/trace tests: given a scripted provider
   response sequence, assert the observable event stream.
-- Rust unit tests cover shell-side validation; a real core sidecar smoke
-  exercises the JSON Lines protocol end to end.
+- Rust unit and integration tests cover all 8 crates in `rust/workspace/`
+  (storage migrations, permissions, tools, providers, MCP, OpenCode, and
+  engine loops) plus shell-side validation in `apps/desktop/src-tauri/`;
+  `jd-xtask smoke-core` and `scripts/smoke-core-stdio.mjs` exercise the
+  JSON Lines protocol end to end against both Rust and TypeScript cores.
 - **Pending:** full Tauri WebDriver e2e (`tauri-driver` + WebKitWebDriver)
   is not implemented yet. Current coverage is component/state tests, the
   core stdio smoke, engine integration tests, and Rust unit tests.

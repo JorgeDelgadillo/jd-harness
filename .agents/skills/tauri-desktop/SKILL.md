@@ -6,35 +6,45 @@ description: Work on the jd-harness Tauri 2 shell — IPC contracts, the Node si
 # Tauri Desktop
 
 jd-harness ships as a Tauri 2 app (Rust shell + web frontend). Decision
-D-002: Tauri over Electron; decision D-003: the agent core runs as a
-**Node sidecar**, not inside the Rust shell.
+D-002: Tauri over Electron. Decision D-033 (superseding D-003): the
+pure-Rust `jd-core` engine runs **embedded in-process** inside the Tauri
+shell by default — eliminating the Node runtime and sidecar pipes in
+packaged installers — while retaining `JD_USE_NODE_CORE=1` as an optional
+development fallback to the legacy TypeScript sidecar.
 
-## Structure (once code exists)
+## Structure
 
 ```
 apps/desktop/
 ├── src/            # frontend (React + Tailwind)
-└── src-tauri/      # Rust shell: windowing, sidecar mgmt, keychain bridge
+└── src-tauri/      # Rust shell: windowing, embedded jd-core host, keychain bridge
+rust/workspace/
+└── crates/jd-core/ # embeddable pure-Rust agent core crate
 ```
 
 ## Project and session state
 
 Keep `activeProjectId` separate from `activeId`. The active project filters the sidebar chats; activating a chat also selects its owning project. Switching or creating a project clears the previous chat view before opening the selected project's chat or empty state. All GUI session creation paths pass `projectId`; never rely on the sidecar's launch directory.
 
-## The sidecar contract
+## The core host contract
 
-- The Rust shell **starts and can restart** the Node core process; it
-  owns the lifecycle but never duplicates core logic. Automatic crash
-  restart is a target, not implemented yet.
-- The frontend talks to the core via the shell's IPC (typed commands +
-  events). Keep one typed contract module shared by frontend and core
-  (`packages/contracts`).
+- The Rust shell hosts `jd_core::engine::CoreEngine` in-process via
+  `Arc<CoreEngine>` with concurrent `&self` RPC dispatch on
+  `tauri::async_runtime` and direct in-process `SecretLookup` backed by
+  `keyring`. On `RunEvent::Exit` and `restart_core`, the shell calls
+  `engine.shutdown().await` so child processes (OpenCode, stdio MCP) exit
+  cleanly.
+- The shell never duplicates agent business logic; `jd-core` remains
+  transport-agnostic and also compiles as a standalone JSON Lines stdio
+  binary (`cargo build --bin jd-core`).
+- The frontend talks to the core via the shell's IPC (`core_command` +
+  `core-event`). Keep wire contracts aligned across `packages/contracts`
+  and `rust/workspace/crates/jd-contracts`.
 - Core events to surface: token deltas, tool-call state transitions
   (pending → approved → running → done), permission asks, MCP server
   status, session updates, usage updates.
-- On core crash: the UI currently reports `core.died` and offers a
-  manual restart. Automatic restart with a session-resume handshake is a
-  target.
+- Legacy fallback: setting `JD_USE_NODE_CORE=1` (or `JD_CORE_ENTRY`)
+  spawns the Node sidecar over stdio and emits `core.died` if it exits.
 
 ## Security defaults
 
