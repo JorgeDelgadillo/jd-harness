@@ -3,6 +3,8 @@
 #![forbid(unsafe_code)]
 
 pub mod engine;
+pub mod permissions;
+pub mod skills;
 pub mod tools;
 
 use engine::{CoreEngine, ShellRpc};
@@ -231,6 +233,179 @@ mod tests {
             msgs[3]["content"][0]["text"],
             json!("File says: hello from rust tool")
         );
+        let _ = std::fs::remove_dir_all(tmp);
+    }
+
+    #[tokio::test]
+    async fn engine_gates_write_tool_via_permission_request_and_response() {
+        let tmp = std::env::temp_dir().join(format!("jd-core-perm-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let fake = FakeProvider::with_turns(vec![
+            vec![
+                StreamEvent::ToolCall {
+                    call_id: "w1".into(),
+                    name: "write_file".into(),
+                    input: json!({"path": "out.txt", "content": "approved"}),
+                },
+                StreamEvent::Done {
+                    usage: jd_contracts::Usage {
+                        input_tokens: 8,
+                        output_tokens: 4,
+                    },
+                },
+            ],
+            vec![
+                StreamEvent::TextDelta("Done writing.".into()),
+                StreamEvent::Done {
+                    usage: jd_contracts::Usage {
+                        input_tokens: 12,
+                        output_tokens: 4,
+                    },
+                },
+            ],
+        ]);
+        let mut engine = CoreEngine::open(tmp.clone(), tmp.to_string_lossy().into_owned(), tx)
+            .unwrap()
+            .with_provider(Arc::new(fake));
+
+        let sid = engine
+            .dispatch("1", "session.create", json!({"title": "perm-test"}))
+            .await
+            .result
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+
+        let _ = engine
+            .dispatch(
+                "2",
+                "message.send",
+                json!({"sessionId": sid, "content": "write out.txt"}),
+            )
+            .await;
+
+        // Wait for permission.requested and respond with allow + remember=true.
+        let mut req_id = None;
+        while let Some(ev) = rx.recv().await {
+            if ev.event == "permission.requested" {
+                req_id = ev.params["request"]["requestId"]
+                    .as_str()
+                    .map(str::to_owned);
+                break;
+            }
+        }
+        let req_id = req_id.expect("expected permission.requested event");
+        let resp = engine
+            .dispatch(
+                "3",
+                "permission.respond",
+                json!({"requestId": req_id, "decision": "allow", "remember": true}),
+            )
+            .await;
+        assert!(resp.error.is_none());
+
+        while let Some(ev) = rx.recv().await {
+            if ev.event == "turn.completed" {
+                break;
+            }
+        }
+        assert_eq!(
+            std::fs::read_to_string(tmp.join("out.txt")).unwrap(),
+            "approved"
+        );
+        let metrics = engine
+            .dispatch("4", "session.metrics.get", json!({"sessionId": sid}))
+            .await
+            .result
+            .unwrap();
+        assert_eq!(metrics["metrics"]["permissionPrompts"], json!(1));
+        let _ = std::fs::remove_dir_all(tmp);
+    }
+
+    #[tokio::test]
+    async fn engine_supports_btw_send_branching_and_skills_discovery() {
+        let tmp = std::env::temp_dir().join(format!("jd-core-p0-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(tmp.join(".agents/skills/demo-skill")).unwrap();
+        std::fs::write(
+            tmp.join(".agents/skills/demo-skill/SKILL.md"),
+            "---\nname: Demo Skill\ndescription: Test skill\n---\nInstructions",
+        )
+        .unwrap();
+
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let fake = FakeProvider::with_turns(vec![vec![
+            StreamEvent::TextDelta("BTW reply".into()),
+            StreamEvent::Done {
+                usage: jd_contracts::Usage {
+                    input_tokens: 5,
+                    output_tokens: 3,
+                },
+            },
+        ]]);
+        let mut engine = CoreEngine::open(tmp.clone(), tmp.to_string_lossy().into_owned(), tx)
+            .unwrap()
+            .with_provider(Arc::new(fake));
+
+        let sid = engine
+            .dispatch("1", "session.create", json!({"title": "root"}))
+            .await
+            .result
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+
+        // Skills discovery
+        let skills_res = engine
+            .dispatch("2", "skills.list", json!({"sessionId": sid}))
+            .await
+            .result
+            .unwrap();
+        assert_eq!(skills_res["skills"][0]["id"], json!("demo-skill"));
+
+        // Session branching
+        let branch_res = engine
+            .dispatch("3", "session.branch", json!({"sessionId": sid}))
+            .await
+            .result
+            .unwrap();
+        assert!(
+            branch_res["session"]["title"]
+                .as_str()
+                .unwrap()
+                .contains("branch")
+        );
+
+        // BTW send turn
+        let tid = engine
+            .dispatch("4", "btw.create", json!({"sessionId": sid, "mode": "ask"}))
+            .await
+            .result
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let _ = engine
+            .dispatch(
+                "5",
+                "btw.send",
+                json!({"threadId": tid, "content": "quick q"}),
+            )
+            .await;
+        while let Some(ev) = rx.recv().await {
+            if ev.event == "btw.turn.completed" {
+                break;
+            }
+        }
+        let opened = engine
+            .dispatch("6", "btw.open", json!({"threadId": tid}))
+            .await
+            .result
+            .unwrap();
+        assert_eq!(opened["messages"].as_array().unwrap().len(), 2);
         let _ = std::fs::remove_dir_all(tmp);
     }
 }

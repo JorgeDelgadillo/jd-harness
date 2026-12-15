@@ -562,14 +562,67 @@ impl LlmProvider for GoogleProvider {
         "google"
     }
 
-    async fn list_models(&self, _api_key: &str) -> Result<Vec<ModelInfo>> {
-        Ok(vec![ModelInfo {
-            id: "gemini-2.5-pro".into(),
-            name: "Gemini 2.5 Pro".into(),
-            context_length: Some(1_000_000),
-            input_price_per_m_tok: Some(1.25),
-            output_price_per_m_tok: Some(10.0),
-        }])
+    async fn list_models(&self, api_key: &str) -> Result<Vec<ModelInfo>> {
+        if !api_key.is_empty()
+            && let Ok(resp) = self
+                .client
+                .get(format!("{}/models?pageSize=1000", self.base_url))
+                .header("x-goog-api-key", api_key)
+                .send()
+                .await
+            && resp.status().is_success()
+            && let Ok(val) = resp.json::<Value>().await
+            && let Some(arr) = val.get("models").and_then(Value::as_array)
+        {
+            let mut out: Vec<ModelInfo> = arr
+                .iter()
+                .filter(|m| {
+                    m.get("supportedGenerationMethods")
+                        .and_then(Value::as_array)
+                        .is_some_and(|methods| {
+                            methods
+                                .iter()
+                                .any(|v| v.as_str() == Some("generateContent"))
+                        })
+                })
+                .filter_map(|m| {
+                    let raw = m.get("name")?.as_str()?;
+                    let id = raw.strip_prefix("models/").unwrap_or(raw).to_owned();
+                    let name = m
+                        .get("displayName")
+                        .and_then(Value::as_str)
+                        .unwrap_or(&id)
+                        .to_owned();
+                    Some(ModelInfo {
+                        id,
+                        name,
+                        context_length: m.get("inputTokenLimit").and_then(Value::as_u64),
+                        input_price_per_m_tok: None,
+                        output_price_per_m_tok: None,
+                    })
+                })
+                .collect();
+            if !out.is_empty() {
+                out.sort_by(|a, b| a.id.cmp(&b.id));
+                return Ok(out);
+            }
+        }
+        Ok(vec![
+            ModelInfo {
+                id: "gemini-2.5-pro".into(),
+                name: "Gemini 2.5 Pro".into(),
+                context_length: Some(1_000_000),
+                input_price_per_m_tok: Some(1.25),
+                output_price_per_m_tok: Some(10.0),
+            },
+            ModelInfo {
+                id: "gemini-2.5-flash".into(),
+                name: "Gemini 2.5 Flash".into(),
+                context_length: Some(1_000_000),
+                input_price_per_m_tok: Some(0.30),
+                output_price_per_m_tok: Some(2.50),
+            },
+        ])
     }
 
     async fn stream(
@@ -578,36 +631,89 @@ impl LlmProvider for GoogleProvider {
         tx: mpsc::Sender<StreamEvent>,
         cancel: CancellationToken,
     ) -> Result<()> {
-        let contents: Vec<Value> = req
-            .messages
-            .iter()
-            .map(|m| {
-                let role = if m.role == Role::User {
-                    "user"
-                } else {
-                    "model"
-                };
-                let parts: Vec<Value> = m
-                    .content
-                    .iter()
-                    .filter_map(|b| match b {
-                        ContentBlock::Text { text } => Some(json!({"text": text})),
-                        _ => None,
-                    })
-                    .collect();
-                json!({"role": role, "parts": parts})
-            })
-            .collect();
+        let mut call_names = std::collections::HashMap::<String, String>::new();
+        for m in &req.messages {
+            for b in &m.content {
+                if let ContentBlock::ToolCall { call_id, name, .. } = b {
+                    call_names.insert(call_id.clone(), name.clone());
+                }
+            }
+        }
 
+        let mut contents: Vec<Value> = Vec::new();
+        for m in &req.messages {
+            let role = if m.role == Role::User {
+                "user"
+            } else {
+                "model"
+            };
+            let mut parts: Vec<Value> = Vec::new();
+            for b in &m.content {
+                match b {
+                    ContentBlock::Text { text } if !text.is_empty() => {
+                        parts.push(json!({"text": text}));
+                    }
+                    ContentBlock::ToolCall { name, input, .. } => {
+                        parts.push(json!({
+                            "functionCall": { "name": name, "args": input }
+                        }));
+                    }
+                    ContentBlock::ToolResult {
+                        call_id,
+                        content,
+                        is_error,
+                    } => {
+                        let name = call_names
+                            .get(call_id)
+                            .map(String::as_str)
+                            .unwrap_or("tool");
+                        parts.push(json!({
+                            "functionResponse": {
+                                "name": name,
+                                "response": { "content": content, "isError": is_error }
+                            }
+                        }));
+                    }
+                    _ => {}
+                }
+            }
+            if !parts.is_empty() {
+                contents.push(json!({"role": role, "parts": parts}));
+            }
+        }
+
+        let model = req.model.strip_prefix("models/").unwrap_or(&req.model);
         let url = format!(
-            "{}/models/{}:streamGenerateContent?alt=sse&key={}",
-            self.base_url, req.model, req.api_key
+            "{}/models/{model}:streamGenerateContent?alt=sse",
+            self.base_url
         );
-        let body = json!({
+        let mut body = json!({
             "systemInstruction": {"parts": [{"text": req.system}]},
             "contents": contents,
+            "generationConfig": {"maxOutputTokens": req.max_tokens},
         });
-        let resp = self.client.post(&url).json(&body).send().await?;
+        if !req.tools.is_empty() {
+            let decls: Vec<Value> = req
+                .tools
+                .iter()
+                .map(|t| {
+                    json!({
+                        "name": t.name,
+                        "description": t.description,
+                        "parameters": t.input_schema
+                    })
+                })
+                .collect();
+            body["tools"] = json!([{ "functionDeclarations": decls }]);
+        }
+
+        let resp = self
+            .client
+            .post(&url)
+            .header("x-goog-api-key", &req.api_key)
+            .json(&body)
+            .send()
+            .await?;
         if !resp.status().is_success() {
             let status = resp.status().as_u16();
             let message = resp.text().await.unwrap_or_default();
@@ -617,15 +723,43 @@ impl LlmProvider for GoogleProvider {
         let mut sse = resp.bytes_stream().eventsource();
         let mut input_tokens = 0i64;
         let mut output_tokens = 0i64;
+        let mut call_seq = 0u64;
+        let mut seen_calls = std::collections::HashSet::<String>::new();
+
         loop {
             tokio::select! {
                 _ = cancel.cancelled() => return Err(ProviderError::Aborted),
                 item = sse.next() => {
                     let Some(ev) = item else { break };
                     let Ok(ev) = ev else { continue };
+                    if ev.data.trim() == "[DONE]" { break; }
                     let Ok(data) = serde_json::from_str::<Value>(&ev.data) else { continue };
-                    if let Some(text) = data.pointer("/candidates/0/content/parts/0/text").and_then(Value::as_str) {
-                        let _ = tx.send(StreamEvent::TextDelta(text.to_owned())).await;
+                    if let Some(err_msg) = data.pointer("/error/message").and_then(Value::as_str) {
+                        let _ = tx.send(StreamEvent::Error(err_msg.to_owned())).await;
+                        continue;
+                    }
+                    if let Some(parts) = data.pointer("/candidates/0/content/parts").and_then(Value::as_array) {
+                        for part in parts {
+                            if let Some(text) = part.get("text").and_then(Value::as_str)
+                                && !text.is_empty()
+                            {
+                                let _ = tx.send(StreamEvent::TextDelta(text.to_owned())).await;
+                            }
+                            if let Some(fc) = part.get("functionCall")
+                                && let Some(name) = fc.get("name").and_then(Value::as_str)
+                            {
+                                let input = fc.get("args").cloned().unwrap_or_else(|| json!({}));
+                                let dedup = format!("{name}:{input}");
+                                if seen_calls.insert(dedup) {
+                                    call_seq += 1;
+                                    let _ = tx.send(StreamEvent::ToolCall {
+                                        call_id: format!("gemini-call-{call_seq}"),
+                                        name: name.to_owned(),
+                                        input,
+                                    }).await;
+                                }
+                            }
+                        }
                     }
                     if let Some(u) = data.pointer("/usageMetadata/promptTokenCount").and_then(Value::as_i64) {
                         input_tokens = u;

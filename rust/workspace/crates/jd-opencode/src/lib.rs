@@ -4,14 +4,22 @@
 
 #![forbid(unsafe_code)]
 
-use jd_contracts::{ModelInfo, OpenCodeAccount, OpenCodeProviderStatus, OpenCodeStatus};
+use eventsource_stream::Eventsource;
+use futures_util::StreamExt;
+use jd_contracts::{
+    ModelInfo, OpenCodeAccount, OpenCodeLoginAttempt, OpenCodeLoginState, OpenCodeProviderStatus,
+    OpenCodeStatus,
+};
 use reqwest::Client;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 use tokio::net::TcpListener;
 use tokio::process::{Child, Command};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 #[derive(Debug, thiserror::Error)]
@@ -45,6 +53,28 @@ pub enum OpenCodeEvent {
         status: String,
         message: Option<String>,
         attempt: Option<u32>,
+    },
+    ToolStart {
+        session_id: String,
+        call_id: String,
+        name: String,
+    },
+    ToolCall {
+        session_id: String,
+        call_id: String,
+        input: Value,
+    },
+    ToolResult {
+        session_id: String,
+        call_id: String,
+        content: String,
+        is_error: bool,
+    },
+    Usage {
+        session_id: String,
+        input_tokens: i64,
+        output_tokens: i64,
+        cost: f64,
     },
     Idle {
         session_id: String,
@@ -98,6 +128,76 @@ pub fn map_opencode_event(event: &Value) -> Option<OpenCodeEvent> {
             message: None,
             attempt: None,
         }),
+        "session.tool.input.started" => Some(OpenCodeEvent::ToolStart {
+            session_id,
+            call_id: data
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned(),
+            name: data
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("tool")
+                .to_owned(),
+        }),
+        "session.tool.called" => Some(OpenCodeEvent::ToolCall {
+            session_id,
+            call_id: data
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned(),
+            input: data.get("input").cloned().unwrap_or_else(|| json!({})),
+        }),
+        "session.tool.success" => Some(OpenCodeEvent::ToolResult {
+            session_id,
+            call_id: data
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned(),
+            content: data
+                .get("content")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|p| p.get("text").and_then(Value::as_str))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                })
+                .unwrap_or_default(),
+            is_error: false,
+        }),
+        "session.tool.failed" => Some(OpenCodeEvent::ToolResult {
+            session_id,
+            call_id: data
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned(),
+            content: data
+                .get("error")
+                .and_then(|e| {
+                    e.as_str()
+                        .or_else(|| e.get("message").and_then(Value::as_str))
+                })
+                .unwrap_or("OpenCode tool call failed")
+                .to_owned(),
+            is_error: true,
+        }),
+        "session.usage.updated" => Some(OpenCodeEvent::Usage {
+            session_id,
+            input_tokens: data
+                .pointer("/tokens/input")
+                .and_then(Value::as_i64)
+                .unwrap_or(0),
+            output_tokens: data
+                .pointer("/tokens/output")
+                .and_then(Value::as_i64)
+                .unwrap_or(0),
+            cost: data.get("cost").and_then(Value::as_f64).unwrap_or(0.0),
+        }),
         "session.idle" => Some(OpenCodeEvent::Idle { session_id }),
         "session.execution.succeeded" => Some(OpenCodeEvent::Done {
             session_id,
@@ -130,6 +230,7 @@ pub struct OpenCodeHost {
     child: Option<Child>,
     last_status: OpenCodeStatus,
     cached_models: Vec<ModelInfo>,
+    login_attempts: HashMap<String, String>,
 }
 
 impl Default for OpenCodeHost {
@@ -248,6 +349,7 @@ impl OpenCodeHost {
             child: None,
             last_status: OpenCodeStatus::default(),
             cached_models: Vec::new(),
+            login_attempts: HashMap::new(),
         }
     }
 
@@ -495,6 +597,333 @@ impl OpenCodeHost {
             return Ok(Vec::new());
         }
         Ok(self.cached_models.clone())
+    }
+
+    pub fn connection_info(&self) -> Option<(String, Option<String>)> {
+        self.server_url.clone().map(|u| (u, self.password.clone()))
+    }
+
+    async fn post_json(&self, path: &str, body: Value) -> Result<Value> {
+        let url = self
+            .server_url
+            .as_deref()
+            .ok_or_else(|| OpenCodeError::Unavailable("OpenCode server not started".into()))?;
+        let mut req = self.client.post(format!("{url}{path}")).json(&body);
+        if let Some(pw) = &self.password {
+            req = req.basic_auth("opencode", Some(pw));
+        }
+        let resp = req.send().await?;
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let text = resp.text().await.unwrap_or_default();
+            return Err(OpenCodeError::Unavailable(format!(
+                "OpenCode HTTP {status} on {path}: {text}"
+            )));
+        }
+        Ok(resp.json().await.unwrap_or_else(|_| json!({})))
+    }
+
+    async fn delete_req(&self, path: &str, query: &[(&str, String)]) -> Result<()> {
+        let url = self
+            .server_url
+            .as_deref()
+            .ok_or_else(|| OpenCodeError::Unavailable("OpenCode server not started".into()))?;
+        let mut req = self.client.delete(format!("{url}{path}"));
+        if !query.is_empty() {
+            req = req.query(query);
+        }
+        if let Some(pw) = &self.password {
+            req = req.basic_auth("opencode", Some(pw));
+        }
+        let resp = req.send().await?;
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let text = resp.text().await.unwrap_or_default();
+            return Err(OpenCodeError::Unavailable(format!(
+                "OpenCode HTTP {status} on DELETE {path}: {text}"
+            )));
+        }
+        Ok(())
+    }
+
+    pub async fn create_session(
+        &mut self,
+        directory: &str,
+        title: Option<&str>,
+        model: Option<&str>,
+    ) -> Result<String> {
+        self.ensure_started().await?;
+        let mut body = json!({ "location": { "directory": directory } });
+        if let Some(t) = title {
+            body["title"] = Value::String(t.to_owned());
+        }
+        if let Some(m) = model
+            && let Some((prov, id)) = m.split_once('/')
+        {
+            body["model"] = json!({ "providerID": prov, "id": id });
+        }
+        let val = self.post_json("/api/session", body).await?;
+        val.get("id")
+            .or_else(|| val.pointer("/data/id"))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .ok_or_else(|| {
+                OpenCodeError::Unavailable("OpenCode session.create returned no id".into())
+            })
+    }
+
+    pub async fn switch_model(&mut self, session_id: &str, model: &str) -> Result<()> {
+        let Some((prov, id)) = model.split_once('/') else {
+            return Err(OpenCodeError::Unavailable(format!(
+                "Invalid OpenCode model id: {model}"
+            )));
+        };
+        self.ensure_started().await?;
+        let _ = self
+            .post_json(
+                &format!("/api/session/{session_id}/model"),
+                json!({ "model": { "providerID": prov, "id": id } }),
+            )
+            .await?;
+        Ok(())
+    }
+
+    pub async fn send_prompt(&mut self, session_id: &str, text: &str) -> Result<()> {
+        self.ensure_started().await?;
+        let _ = self
+            .post_json(
+                &format!("/api/session/{session_id}/prompt"),
+                json!({ "text": text }),
+            )
+            .await?;
+        Ok(())
+    }
+
+    pub async fn interrupt(&mut self, session_id: &str) -> Result<()> {
+        self.ensure_started().await?;
+        let _ = self
+            .post_json(&format!("/api/session/{session_id}/interrupt"), json!({}))
+            .await;
+        Ok(())
+    }
+
+    pub async fn activate_account(&mut self, credential_id: &str) -> Result<()> {
+        self.ensure_started().await?;
+        let _ = self
+            .post_json(
+                &format!("/api/credential/{credential_id}/activate"),
+                json!({}),
+            )
+            .await?;
+        Ok(())
+    }
+
+    pub async fn remove_account(&mut self, credential_id: &str) -> Result<()> {
+        self.ensure_started().await?;
+        self.delete_req(&format!("/api/credential/{credential_id}"), &[])
+            .await
+    }
+
+    pub async fn start_login(&mut self, directory: &str) -> Result<OpenCodeLoginAttempt> {
+        self.ensure_started().await?;
+        let loc_q = vec![("location[directory]", directory.to_owned())];
+        let ints_val = self.get_json("/api/integration", &loc_q).await?;
+        let ints = ints_val
+            .get("data")
+            .and_then(Value::as_array)
+            .or_else(|| ints_val.as_array())
+            .cloned()
+            .unwrap_or_default();
+        let integration = ints
+            .iter()
+            .find(|i| i.get("id").and_then(Value::as_str) == Some("opencode"))
+            .or_else(|| {
+                ints.iter().find(|i| {
+                    i.get("name")
+                        .and_then(Value::as_str)
+                        .is_some_and(|n| n.to_lowercase().contains("opencode"))
+                })
+            })
+            .ok_or_else(|| OpenCodeError::Unavailable("OpenCode integration not found".into()))?;
+        let int_id = integration
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or("opencode")
+            .to_owned();
+        let method_id = integration
+            .get("methods")
+            .and_then(Value::as_array)
+            .and_then(|m| {
+                m.iter()
+                    .find(|e| e.get("type").and_then(Value::as_str) == Some("oauth"))
+            })
+            .and_then(|m| m.get("id").and_then(Value::as_str))
+            .ok_or_else(|| {
+                OpenCodeError::Unavailable("No OAuth method on OpenCode integration".into())
+            })?;
+
+        let resp = self
+            .post_json(
+                &format!("/api/integration/{int_id}/connect/oauth"),
+                json!({
+                    "methodID": method_id,
+                    "location": { "directory": directory }
+                }),
+            )
+            .await?;
+        let d = resp.get("data").unwrap_or(&resp);
+        let attempt_id = d
+            .get("attemptID")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned();
+        self.login_attempts.insert(attempt_id.clone(), int_id);
+        Ok(OpenCodeLoginAttempt {
+            attempt_id,
+            url: d
+                .get("url")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned(),
+            instructions: d
+                .get("instructions")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned(),
+            mode: d
+                .get("mode")
+                .and_then(Value::as_str)
+                .unwrap_or("auto")
+                .to_owned(),
+            paste: d.get("paste").and_then(Value::as_bool).unwrap_or(false),
+        })
+    }
+
+    pub async fn login_status(
+        &mut self,
+        attempt_id: &str,
+        directory: &str,
+    ) -> Result<OpenCodeLoginState> {
+        self.ensure_started().await?;
+        let int_id = self
+            .login_attempts
+            .get(attempt_id)
+            .cloned()
+            .unwrap_or_else(|| "opencode".into());
+        let loc_q = vec![("location[directory]", directory.to_owned())];
+        let resp = self
+            .get_json(
+                &format!("/api/integration/{int_id}/connect/oauth/{attempt_id}"),
+                &loc_q,
+            )
+            .await?;
+        let d = resp.get("data").unwrap_or(&resp);
+        let status = d
+            .get("status")
+            .and_then(Value::as_str)
+            .unwrap_or("pending")
+            .to_owned();
+        let message = d.get("message").and_then(Value::as_str).map(str::to_owned);
+        Ok(OpenCodeLoginState { status, message })
+    }
+
+    pub async fn complete_login(
+        &mut self,
+        attempt_id: &str,
+        code: Option<&str>,
+        directory: &str,
+    ) -> Result<()> {
+        self.ensure_started().await?;
+        let int_id = self
+            .login_attempts
+            .get(attempt_id)
+            .cloned()
+            .unwrap_or_else(|| "opencode".into());
+        let mut body = json!({ "location": { "directory": directory } });
+        if let Some(c) = code {
+            body["code"] = Value::String(c.to_owned());
+        }
+        let _ = self
+            .post_json(
+                &format!("/api/integration/{int_id}/connect/oauth/{attempt_id}/complete"),
+                body,
+            )
+            .await?;
+        Ok(())
+    }
+
+    pub async fn cancel_login(&mut self, attempt_id: &str, directory: &str) -> Result<()> {
+        self.ensure_started().await?;
+        let int_id = self
+            .login_attempts
+            .remove(attempt_id)
+            .unwrap_or_else(|| "opencode".into());
+        let loc_q = vec![("location[directory]", directory.to_owned())];
+        self.delete_req(
+            &format!("/api/integration/{int_id}/connect/oauth/{attempt_id}"),
+            &loc_q,
+        )
+        .await
+    }
+
+    /// Subscribe to `/api/event` SSE for a single turn until `Idle`, `Done`, or `cancel`.
+    pub async fn stream_turn_events(
+        base_url: String,
+        password: Option<String>,
+        opencode_session_id: String,
+        tx: mpsc::Sender<OpenCodeEvent>,
+        cancel: CancellationToken,
+    ) -> Result<()> {
+        let client = Client::new();
+        let mut req = client
+            .get(format!("{base_url}/api/event"))
+            .header("Accept", "text/event-stream");
+        if let Some(pw) = &password {
+            req = req.basic_auth("opencode", Some(pw));
+        }
+        let resp = req.send().await?;
+        if !resp.status().is_success() {
+            return Err(OpenCodeError::Unavailable(format!(
+                "OpenCode SSE HTTP {}",
+                resp.status()
+            )));
+        }
+        let mut sse = resp.bytes_stream().eventsource();
+        loop {
+            tokio::select! {
+                _ = cancel.cancelled() => break,
+                item = sse.next() => {
+                    let Some(ev) = item else { break };
+                    let Ok(ev) = ev else { continue };
+                    let Ok(val) = serde_json::from_str::<Value>(&ev.data) else { continue };
+                    let Some(mapped) = map_opencode_event(&val) else { continue };
+                    let matches_session = match &mapped {
+                        OpenCodeEvent::Text { session_id, .. }
+                        | OpenCodeEvent::ReasoningStart { session_id, .. }
+                        | OpenCodeEvent::Reasoning { session_id, .. }
+                        | OpenCodeEvent::Status { session_id, .. }
+                        | OpenCodeEvent::ToolStart { session_id, .. }
+                        | OpenCodeEvent::ToolCall { session_id, .. }
+                        | OpenCodeEvent::ToolResult { session_id, .. }
+                        | OpenCodeEvent::Usage { session_id, .. }
+                        | OpenCodeEvent::Idle { session_id }
+                        | OpenCodeEvent::Done { session_id, .. } => session_id == &opencode_session_id,
+                    };
+                    if !matches_session {
+                        continue;
+                    }
+                    let terminal = matches!(
+                        mapped,
+                        OpenCodeEvent::Idle { .. } | OpenCodeEvent::Done { .. }
+                    );
+                    let _ = tx.send(mapped).await;
+                    if terminal {
+                        break;
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 }
 

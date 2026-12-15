@@ -87,6 +87,24 @@ impl McpHost {
             .collect()
     }
 
+    pub fn list_discovered_tools(&self, server_filter: Option<&str>) -> Vec<DiscoveredTool> {
+        self.servers
+            .iter()
+            .filter(|(name, _)| server_filter.is_none_or(|f| f == name.as_str()))
+            .flat_map(|(_, s)| s.tools.iter().cloned())
+            .collect()
+    }
+
+    pub async fn restart_server(&mut self, name: &str) -> Result<McpServerStatus> {
+        let cfg = self
+            .servers
+            .get(name)
+            .map(|m| m.config.clone())
+            .ok_or_else(|| McpError::Protocol(format!("Unknown MCP server: {name}")))?;
+        self.servers.remove(name);
+        self.add_server(name.to_owned(), cfg).await
+    }
+
     pub async fn add_server(
         &mut self,
         name: String,

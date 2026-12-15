@@ -697,12 +697,15 @@ dependencies = [
 name = "jd-opencode"
 version = "0.6.1"
 dependencies = [
+ "eventsource-stream",
+ "futures-util",
  "jd-contracts",
  "reqwest",
  "serde",
  "serde_json",
  "thiserror",
  "tokio",
+ "tokio-util",
  "uuid",
 ]
 

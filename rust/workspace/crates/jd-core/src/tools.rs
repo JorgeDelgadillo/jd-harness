@@ -2,12 +2,63 @@
 
 #![forbid(unsafe_code)]
 
-use jd_contracts::{FileContent, FileEntry, GitDiff, GitFileChange, GitStatus, ToolResult};
+use jd_contracts::{
+    ArtifactRef, ArtifactSlice, FileContent, FileEntry, GitDiff, GitFileChange, GitStatus,
+    ToolResult,
+};
 use jd_providers::ToolSchema;
 use serde_json::{Value, json};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use tokio::process::Command;
+
+pub const DEFAULT_ARTIFACT_SLICE_CHARS: usize = 4_000;
+pub const MAX_ARTIFACT_SLICE_CHARS: usize = 12_000;
+
+pub fn slice_artifact(
+    r#ref: &ArtifactRef,
+    content: &str,
+    offset: Option<usize>,
+    limit: Option<usize>,
+    query: Option<&str>,
+) -> ArtifactSlice {
+    let off = offset.unwrap_or(0);
+    let lim = limit
+        .unwrap_or(DEFAULT_ARTIFACT_SLICE_CHARS)
+        .clamp(1, MAX_ARTIFACT_SLICE_CHARS);
+    let source = if let Some(q) = query.map(str::trim).filter(|s| !s.is_empty()) {
+        let lower = q.to_lowercase();
+        let matched: Vec<String> = content
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| line.to_lowercase().contains(&lower))
+            .map(|(i, line)| format!("L{}: {line}", i + 1))
+            .collect();
+        if matched.is_empty() {
+            format!("(no lines matching \"{q}\")")
+        } else {
+            matched.join("\n")
+        }
+    } else {
+        content.to_owned()
+    };
+
+    let chars: Vec<char> = source.chars().collect();
+    let start = off.min(chars.len());
+    let end = (start + lim).min(chars.len());
+    let slice: String = chars[start..end].iter().collect();
+    let has_more = end < chars.len();
+    ArtifactSlice {
+        id: r#ref.id.clone(),
+        tool_name: r#ref.tool_name.clone(),
+        total_chars: r#ref.total_chars,
+        total_lines: r#ref.total_lines,
+        offset: off,
+        limit: lim,
+        content: slice,
+        has_more,
+    }
+}
 
 pub fn native_tool_schemas() -> Vec<ToolSchema> {
     vec![
@@ -90,6 +141,20 @@ pub fn native_tool_schemas() -> Vec<ToolSchema> {
                     "url": { "type": "string" }
                 },
                 "required": ["url"]
+            }),
+        },
+        ToolSchema {
+            name: "read_artifact".into(),
+            description: "Inspect a bounded slice or search matching lines inside a truncated tool-output artifact from this session.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "artifact_id": { "type": "string" },
+                    "offset": { "type": "integer" },
+                    "limit": { "type": "integer" },
+                    "query": { "type": "string" }
+                },
+                "required": ["artifact_id"]
             }),
         },
     ]
