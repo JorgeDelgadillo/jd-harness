@@ -24,7 +24,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 use tokio::sync::{Mutex as AsyncMutex, mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
@@ -111,11 +111,15 @@ impl Default for CoreConfig {
 
 type PendingPermissions = Arc<Mutex<HashMap<String, oneshot::Sender<(PermissionEffect, bool)>>>>;
 
+/// Direct in-process secret lookup callback (used when `jd-core` is embedded
+/// inside the Tauri shell so keychain reads skip stdio reverse-RPC).
+pub type SecretLookup = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
 pub struct CoreEngine {
     pub home_dir: PathBuf,
     pub default_workdir: String,
     pub storage: Arc<Mutex<Storage>>,
-    pub config: CoreConfig,
+    pub config: RwLock<CoreConfig>,
     pub mcp: Arc<AsyncMutex<McpHost>>,
     pub opencode: Arc<AsyncMutex<OpenCodeHost>>,
     pub event_tx: mpsc::UnboundedSender<CoreEvent>,
@@ -124,6 +128,7 @@ pub struct CoreEngine {
     pending_permissions: PendingPermissions,
     override_provider: Option<Arc<dyn LlmProvider>>,
     shell_rpc: Option<ShellRpc>,
+    secret_lookup: Option<SecretLookup>,
 }
 
 impl CoreEngine {
@@ -146,7 +151,7 @@ impl CoreEngine {
             home_dir,
             default_workdir,
             storage: Arc::new(Mutex::new(storage)),
-            config,
+            config: RwLock::new(config),
             mcp: Arc::new(AsyncMutex::new(McpHost::new())),
             opencode: Arc::new(AsyncMutex::new(OpenCodeHost::default())),
             event_tx,
@@ -155,11 +160,28 @@ impl CoreEngine {
             pending_permissions: Arc::new(Mutex::new(HashMap::new())),
             override_provider: None,
             shell_rpc: None,
+            secret_lookup: None,
         })
     }
 
     fn db(&self) -> std::sync::MutexGuard<'_, Storage> {
         self.storage.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn config_snapshot(&self) -> CoreConfig {
+        self.config
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    fn update_config(&self, mutate: impl FnOnce(&mut CoreConfig)) {
+        let snapshot = {
+            let mut guard = self.config.write().unwrap_or_else(|e| e.into_inner());
+            mutate(&mut guard);
+            guard.clone()
+        };
+        self.save_config_snapshot(&snapshot);
     }
 
     pub fn with_provider(mut self, provider: Arc<dyn LlmProvider>) -> Self {
@@ -172,20 +194,74 @@ impl CoreEngine {
         self
     }
 
+    pub fn with_secret_lookup(mut self, lookup: SecretLookup) -> Self {
+        self.secret_lookup = Some(lookup);
+        self
+    }
+
+    /// Gracefully cancel active turns and terminate child processes (OpenCode,
+    /// stdio MCP servers). Call before exiting or restarting an embedded engine.
+    pub async fn shutdown(&self) {
+        {
+            let mut turns = self.active_turns.lock().unwrap_or_else(|e| e.into_inner());
+            for (_, tok) in turns.drain() {
+                tok.cancel();
+            }
+        }
+        {
+            let mut btw = self
+                .active_btw_turns
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            for (_, tok) in btw.drain() {
+                tok.cancel();
+            }
+        }
+        {
+            let mut perms = self
+                .pending_permissions
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            for (_, tx) in perms.drain() {
+                let _ = tx.send((PermissionEffect::Deny, false));
+            }
+        }
+        self.opencode.lock().await.shutdown();
+        self.mcp.lock().await.shutdown();
+    }
+
+    /// Reconnect any MCP servers persisted in `config.json` on startup.
+    pub async fn start_configured_mcp_servers(&self) {
+        let servers = self.config_snapshot().mcp_servers;
+        for (name, cfg) in servers {
+            let res = self.mcp.lock().await.add_server(name, cfg).await;
+            if let Ok(status) = res {
+                self.emit("mcp.status", json!({ "status": status }));
+            }
+        }
+    }
+
     async fn resolve_api_key(&self) -> (String, &'static str, bool) {
         if self.override_provider.is_some() {
             return (String::new(), "", false);
         }
-        let (_, _, secret_key, requires_api_key) = Self::provider_meta(&self.config.provider);
+        let provider_id = self.config_snapshot().provider;
+        let (_, _, secret_key, requires_api_key) = Self::provider_meta(&provider_id);
         if !requires_api_key {
             return (String::new(), secret_key, false);
+        }
+        if let Some(lookup) = &self.secret_lookup
+            && let Some(val) = lookup(secret_key)
+            && !val.is_empty()
+        {
+            return (val, secret_key, true);
         }
         if let Some(rpc) = &self.shell_rpc
             && let Some(val) = rpc.get_secret(secret_key).await
         {
             return (val, secret_key, true);
         }
-        let env_name = match self.config.provider.as_str() {
+        let env_name = match provider_id.as_str() {
             "anthropic" => "ANTHROPIC_API_KEY",
             "openai" => "OPENAI_API_KEY",
             "openrouter" => "OPENROUTER_API_KEY",
@@ -196,9 +272,9 @@ impl CoreEngine {
         (env_val, secret_key, true)
     }
 
-    fn save_config(&self) {
+    fn save_config_snapshot(&self, cfg: &CoreConfig) {
         let cfg_path = self.home_dir.join("config.json");
-        if let Ok(text) = serde_json::to_string_pretty(&self.config) {
+        if let Ok(text) = serde_json::to_string_pretty(cfg) {
             let _ = fs::write(cfg_path, text);
         }
     }
@@ -231,7 +307,7 @@ impl CoreEngine {
         if let Some(p) = &self.override_provider {
             return Arc::clone(p);
         }
-        match self.config.provider.as_str() {
+        match self.config_snapshot().provider.as_str() {
             "openrouter" => Arc::new(OpenAiCompatibleProvider::openrouter()),
             "openai" => Arc::new(OpenAiCompatibleProvider::openai()),
             "ollama" => Arc::new(OpenAiCompatibleProvider::ollama()),
@@ -241,7 +317,7 @@ impl CoreEngine {
         }
     }
 
-    pub async fn dispatch(&mut self, id: &str, method: &str, params: Value) -> CoreResponse {
+    pub async fn dispatch(&self, id: &str, method: &str, params: Value) -> CoreResponse {
         match self.handle(method, params).await {
             Ok(result) => CoreResponse::ok(id, result),
             Err((code, msg)) => CoreResponse::err(id, code, msg),
@@ -249,11 +325,7 @@ impl CoreEngine {
     }
 
     #[allow(clippy::too_many_lines)]
-    async fn handle(
-        &mut self,
-        method: &str,
-        params: Value,
-    ) -> Result<Value, (&'static str, String)> {
+    async fn handle(&self, method: &str, params: Value) -> Result<Value, (&'static str, String)> {
         let now = Self::now_iso();
         match method {
             // ---- Projects ----
@@ -307,16 +379,10 @@ impl CoreEngine {
                             None
                         });
                 let title = params.get("title").and_then(Value::as_str);
+                let backend = self.config_snapshot().agent_backend;
                 let sess = self
                     .db()
-                    .create_session(
-                        &id,
-                        project_id,
-                        workdir,
-                        title,
-                        Some(self.config.agent_backend),
-                        &now,
-                    )
+                    .create_session(&id, project_id, workdir, title, Some(backend), &now)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 self.emit("session.created", json!({ "session": sess }));
                 serde_json::to_value(sess).map_err(|e| ("internal_error", e.to_string()))
@@ -442,8 +508,7 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "model is required".into()))?
                     .to_owned();
-                self.config.opencode_model = model.clone();
-                self.save_config();
+                self.update_config(|c| c.opencode_model = model.clone());
                 let oc_sid = self.db().get_opencode_session_id(sid).ok().flatten();
                 if let Some(oc_sid) = oc_sid {
                     let mut oc = self.opencode.lock().await;
@@ -503,10 +568,11 @@ impl CoreEngine {
                     let event_tx = self.event_tx.clone();
                     let workdir = session.workdir.clone();
                     let title = session.title.clone();
-                    let oc_model = if self.config.opencode_model.is_empty() {
+                    let cfg_oc_model = self.config_snapshot().opencode_model;
+                    let oc_model = if cfg_oc_model.is_empty() {
                         None
                     } else {
-                        Some(self.config.opencode_model.clone())
+                        Some(cfg_oc_model)
                     };
 
                     tokio::spawn(async move {
@@ -557,9 +623,10 @@ impl CoreEngine {
                 }
 
                 let provider = self.active_provider();
-                let provider_name = self.config.provider.clone();
-                let model_name = self.config.model.clone();
-                let permission_mode = self.config.permission_mode;
+                let cfg = self.config_snapshot();
+                let provider_name = cfg.provider;
+                let model_name = cfg.model;
+                let permission_mode = cfg.permission_mode;
                 let storage = Arc::clone(&self.storage);
                 let mcp = Arc::clone(&self.mcp);
                 let active_turns = Arc::clone(&self.active_turns);
@@ -687,17 +754,17 @@ impl CoreEngine {
 
             // ---- Config & Models ----
             "config.get" => {
-                let (pid, _, secret_key, requires_api_key) =
-                    Self::provider_meta(&self.config.provider);
+                let cfg = self.config_snapshot();
+                let (pid, _, secret_key, requires_api_key) = Self::provider_meta(&cfg.provider);
                 Ok(json!({
                     "provider": pid,
-                    "model": self.config.model,
+                    "model": cfg.model,
                     "version": CORE_VERSION,
                     "secretKey": secret_key,
                     "requiresApiKey": requires_api_key,
-                    "permissionMode": self.config.permission_mode,
-                    "agentBackend": self.config.agent_backend,
-                    "opencodeModel": self.config.opencode_model,
+                    "permissionMode": cfg.permission_mode,
+                    "agentBackend": cfg.agent_backend,
+                    "opencodeModel": cfg.opencode_model,
                 }))
             }
             "config.setModel" => {
@@ -706,8 +773,7 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "model is required".into()))?
                     .to_owned();
-                self.config.model = model.clone();
-                self.save_config();
+                self.update_config(|c| c.model = model.clone());
                 Ok(json!({ "ok": true, "model": model }))
             }
             "config.setProvider" => {
@@ -717,9 +783,10 @@ impl CoreEngine {
                     .ok_or(("invalid_params", "provider is required".into()))?;
                 let (pid, default_model, secret_key, requires_api_key) =
                     Self::provider_meta(provider);
-                self.config.provider = pid.to_owned();
-                self.config.model = default_model.to_owned();
-                self.save_config();
+                self.update_config(|c| {
+                    c.provider = pid.to_owned();
+                    c.model = default_model.to_owned();
+                });
                 Ok(json!({
                     "ok": true,
                     "provider": pid,
@@ -732,16 +799,14 @@ impl CoreEngine {
                 let mode: PermissionMode =
                     serde_json::from_value(params.get("mode").cloned().unwrap_or(Value::Null))
                         .map_err(|e| ("invalid_params", e.to_string()))?;
-                self.config.permission_mode = mode;
-                self.save_config();
+                self.update_config(|c| c.permission_mode = mode);
                 Ok(json!({ "ok": true, "mode": mode }))
             }
             "config.setBackend" => {
                 let backend: AgentBackend =
                     serde_json::from_value(params.get("backend").cloned().unwrap_or(Value::Null))
                         .map_err(|e| ("invalid_params", e.to_string()))?;
-                self.config.agent_backend = backend;
-                self.save_config();
+                self.update_config(|c| c.agent_backend = backend);
                 Ok(json!({ "ok": true, "backend": backend }))
             }
             "config.setOpenCodeModel" => {
@@ -750,8 +815,7 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .unwrap_or("")
                     .to_owned();
-                self.config.opencode_model = model.clone();
-                self.save_config();
+                self.update_config(|c| c.opencode_model = model.clone());
                 Ok(json!({ "ok": true, "model": model }))
             }
             "models.list" => {
@@ -1009,8 +1073,9 @@ impl CoreEngine {
                 let config: McpServerConfig =
                     serde_json::from_value(params.get("config").cloned().unwrap_or(Value::Null))
                         .map_err(|e| ("invalid_params", e.to_string()))?;
-                self.config.mcp_servers.insert(name.clone(), config.clone());
-                self.save_config();
+                self.update_config(|c| {
+                    c.mcp_servers.insert(name.clone(), config.clone());
+                });
                 let status = self
                     .mcp
                     .lock()
@@ -1027,8 +1092,9 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "name is required".into()))?;
                 self.mcp.lock().await.remove_server(name);
-                self.config.mcp_servers.remove(name);
-                self.save_config();
+                self.update_config(|c| {
+                    c.mcp_servers.remove(name);
+                });
                 Ok(json!({ "ok": true }))
             }
             "mcp.server.restart" | "mcp.server.authorize" => {
@@ -1330,7 +1396,7 @@ impl CoreEngine {
                     tool_schemas.retain(|t| READ_ONLY_BTW_TOOLS.contains(&t.name.as_str()));
                 }
                 let provider = self.active_provider();
-                let model_name = self.config.model.clone();
+                let model_name = self.config_snapshot().model;
                 let storage = Arc::clone(&self.storage);
                 let active_btw = Arc::clone(&self.active_btw_turns);
                 let event_tx = self.event_tx.clone();

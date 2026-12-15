@@ -156,7 +156,18 @@ impl McpHost {
     }
 
     pub fn remove_server(&mut self, name: &str) {
-        self.servers.remove(name);
+        if let Some(mut managed) = self.servers.remove(name)
+            && let Some(ClientTransport::Stdio { mut child, .. }) = managed.transport.take()
+        {
+            let _ = child.start_kill();
+        }
+    }
+
+    pub fn shutdown(&mut self) {
+        let names: Vec<String> = self.servers.keys().cloned().collect();
+        for name in names {
+            self.remove_server(&name);
+        }
     }
 
     pub async fn call_tool(

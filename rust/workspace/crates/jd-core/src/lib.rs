@@ -23,8 +23,14 @@ pub async fn run_stdio_server(home_dir: PathBuf, default_workdir: String) -> Res
         Arc::new(Mutex::new(HashMap::new()));
 
     let shell_rpc = ShellRpc::new(out_tx.clone(), Arc::clone(&pending_shell));
-    let mut engine =
-        CoreEngine::open(home_dir, default_workdir, event_tx)?.with_shell_rpc(shell_rpc);
+    let engine =
+        Arc::new(CoreEngine::open(home_dir, default_workdir, event_tx)?.with_shell_rpc(shell_rpc));
+    {
+        let eng = Arc::clone(&engine);
+        tokio::spawn(async move {
+            eng.start_configured_mcp_servers().await;
+        });
+    }
 
     let writer_task = tokio::spawn(async move {
         let mut stdout = tokio::io::stdout();
@@ -90,13 +96,18 @@ pub async fn run_stdio_server(home_dir: PathBuf, default_workdir: String) -> Res
     });
 
     while let Some(req) = req_rx.recv().await {
-        let params = req.params.unwrap_or(Value::Object(Default::default()));
-        let resp = engine.dispatch(&req.id, &req.method, params).await;
-        if let Ok(resp_line) = serde_json::to_string(&resp) {
-            let _ = out_tx.send(resp_line);
-        }
+        let eng = Arc::clone(&engine);
+        let out_tx_resp = out_tx.clone();
+        tokio::spawn(async move {
+            let params = req.params.unwrap_or(Value::Object(Default::default()));
+            let resp = eng.dispatch(&req.id, &req.method, params).await;
+            if let Ok(resp_line) = serde_json::to_string(&resp) {
+                let _ = out_tx_resp.send(resp_line);
+            }
+        });
     }
 
+    engine.shutdown().await;
     drop(out_tx);
     drop(engine);
     let _ = reader_task.await;
@@ -124,7 +135,7 @@ mod tests {
                 },
             },
         ]]);
-        let mut engine = CoreEngine::open(tmp.clone(), tmp.to_string_lossy().into_owned(), tx)
+        let engine = CoreEngine::open(tmp.clone(), tmp.to_string_lossy().into_owned(), tx)
             .unwrap()
             .with_provider(Arc::new(fake));
 
@@ -191,7 +202,7 @@ mod tests {
                 },
             ],
         ]);
-        let mut engine = CoreEngine::open(tmp.clone(), tmp.to_string_lossy().into_owned(), tx)
+        let engine = CoreEngine::open(tmp.clone(), tmp.to_string_lossy().into_owned(), tx)
             .unwrap()
             .with_provider(Arc::new(fake));
 
@@ -266,7 +277,7 @@ mod tests {
                 },
             ],
         ]);
-        let mut engine = CoreEngine::open(tmp.clone(), tmp.to_string_lossy().into_owned(), tx)
+        let engine = CoreEngine::open(tmp.clone(), tmp.to_string_lossy().into_owned(), tx)
             .unwrap()
             .with_provider(Arc::new(fake));
 
@@ -345,7 +356,7 @@ mod tests {
                 },
             },
         ]]);
-        let mut engine = CoreEngine::open(tmp.clone(), tmp.to_string_lossy().into_owned(), tx)
+        let engine = CoreEngine::open(tmp.clone(), tmp.to_string_lossy().into_owned(), tx)
             .unwrap()
             .with_provider(Arc::new(fake));
 

@@ -599,6 +599,14 @@ impl OpenCodeHost {
         Ok(self.cached_models.clone())
     }
 
+    pub fn shutdown(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            let _ = child.start_kill();
+        }
+        self.server_url = None;
+        self.password = None;
+    }
+
     pub fn connection_info(&self) -> Option<(String, Option<String>)> {
         self.server_url.clone().map(|u| (u, self.password.clone()))
     }
