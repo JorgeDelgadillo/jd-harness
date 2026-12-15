@@ -266,8 +266,15 @@ fn start_embedded_core(app: &AppHandle, state: &Arc<CoreState>) -> Result<(), St
         }
     });
 
-    let engine =
-        Arc::new(CoreEngine::open(home, workdir_str, event_tx)?.with_secret_lookup(secret_lookup));
+    let engine = Arc::new(
+        CoreEngine::open(home, workdir_str, event_tx)?.with_keychain(
+            secret_lookup,
+            Arc::new(|key, value| match value {
+                Some(secret) => set_secret(key.to_owned(), secret.to_owned()),
+                None => delete_secret(key.to_owned()),
+            }),
+        ),
+    );
     *state.embedded.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&engine));
 
     let app_for_events = app.clone();

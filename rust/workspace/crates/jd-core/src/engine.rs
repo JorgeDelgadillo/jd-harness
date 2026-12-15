@@ -3,6 +3,9 @@
 
 #![forbid(unsafe_code)]
 
+mod context;
+mod elicitation;
+mod stream;
 use crate::{permissions, skills, tools};
 use chrono::Utc;
 use jd_contracts::{
@@ -109,6 +112,75 @@ impl Default for CoreConfig {
     }
 }
 
+type Turns = Arc<Mutex<HashMap<String, CancellationToken>>>;
+
+// Own the slot until all writes and permission cleanup have finished. Send the
+// terminal event under the same lock so a subsequent turn cannot overtake it.
+struct Turn {
+    slots: Turns,
+    id: String,
+    cancel: CancellationToken,
+    events: mpsc::UnboundedSender<CoreEvent>,
+    params: Value,
+    started: bool,
+}
+
+impl Turn {
+    fn reserve(
+        slots: &Turns,
+        id: &str,
+        events: &mpsc::UnboundedSender<CoreEvent>,
+        params: Value,
+    ) -> Result<Self, (&'static str, String)> {
+        let mut active = slots.lock().unwrap_or_else(|e| e.into_inner());
+        if active.contains_key(id) {
+            return Err(("turn_active", "A turn is already running".into()));
+        }
+        let cancel = CancellationToken::new();
+        active.insert(id.to_owned(), cancel.clone());
+        Ok(Self {
+            slots: slots.clone(),
+            id: id.to_owned(),
+            cancel,
+            events: events.clone(),
+            params,
+            started: false,
+        })
+    }
+    fn abort(slots: &Turns, id: &str) -> bool {
+        let active = slots.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(token) = active.get(id)
+            && !token.is_cancelled()
+        {
+            token.cancel();
+            return true;
+        }
+        false
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        let mut active = self.slots.lock().unwrap_or_else(|e| e.into_inner());
+        if active.remove(&self.id).is_some() && self.started {
+            let prefix = if self.params.get("threadId").is_some() {
+                "btw."
+            } else {
+                ""
+            };
+            let end = if self.cancel.is_cancelled() {
+                "aborted"
+            } else {
+                "completed"
+            };
+            let _ = self.events.send(CoreEvent::new(
+                format!("{prefix}turn.{end}"),
+                self.params.take(),
+            ));
+        }
+    }
+}
+
 type PendingPermissions = Arc<Mutex<HashMap<String, oneshot::Sender<(PermissionEffect, bool)>>>>;
 
 /// Direct in-process secret lookup callback (used when `jd-core` is embedded
@@ -123,8 +195,9 @@ pub struct CoreEngine {
     pub mcp: Arc<AsyncMutex<McpHost>>,
     pub opencode: Arc<AsyncMutex<OpenCodeHost>>,
     pub event_tx: mpsc::UnboundedSender<CoreEvent>,
-    active_turns: Arc<Mutex<HashMap<String, CancellationToken>>>,
-    active_btw_turns: Arc<Mutex<HashMap<String, CancellationToken>>>,
+    active_turns: Turns,
+    active_btw_turns: Turns,
+    prompts: elicitation::Prompts,
     pending_permissions: PendingPermissions,
     override_provider: Option<Arc<dyn LlmProvider>>,
     shell_rpc: Option<ShellRpc>,
@@ -138,15 +211,10 @@ impl CoreEngine {
         event_tx: mpsc::UnboundedSender<CoreEvent>,
     ) -> Result<Self, String> {
         fs::create_dir_all(&home_dir).map_err(|e| e.to_string())?;
+        let config = crate::profile::prepare(&home_dir)?;
         let db_path = home_dir.join("jd-harness.db");
-        let storage =
-            Storage::open(db_path.to_str().unwrap_or(":memory:")).map_err(|e| e.to_string())?;
-        let cfg_path = home_dir.join("config.json");
-        let config = fs::read_to_string(&cfg_path)
-            .ok()
-            .and_then(|s| serde_json::from_str::<CoreConfig>(&s).ok())
-            .unwrap_or_default();
-
+        let storage = Storage::open(db_path.to_str().ok_or("Invalid database path")?)
+            .map_err(|e| e.to_string())?;
         Ok(Self {
             home_dir,
             default_workdir,
@@ -157,6 +225,7 @@ impl CoreEngine {
             event_tx,
             active_turns: Arc::new(Mutex::new(HashMap::new())),
             active_btw_turns: Arc::new(Mutex::new(HashMap::new())),
+            prompts: Default::default(),
             pending_permissions: Arc::new(Mutex::new(HashMap::new())),
             override_provider: None,
             shell_rpc: None,
@@ -175,13 +244,17 @@ impl CoreEngine {
             .clone()
     }
 
-    fn update_config(&self, mutate: impl FnOnce(&mut CoreConfig)) {
-        let snapshot = {
-            let mut guard = self.config.write().unwrap_or_else(|e| e.into_inner());
-            mutate(&mut guard);
-            guard.clone()
-        };
-        self.save_config_snapshot(&snapshot);
+    fn update_config(
+        &self,
+        mutate: impl FnOnce(&mut CoreConfig),
+    ) -> Result<(), (&'static str, String)> {
+        let mut guard = self.config.write().unwrap_or_else(|e| e.into_inner());
+        let mut next = guard.clone();
+        mutate(&mut next);
+        crate::profile::save(&self.home_dir, &guard, &next)
+            .map_err(|e| ("config_error", e.to_string()))?;
+        *guard = next;
+        Ok(())
     }
 
     pub fn with_provider(mut self, provider: Arc<dyn LlmProvider>) -> Self {
@@ -191,6 +264,18 @@ impl CoreEngine {
 
     pub fn with_shell_rpc(mut self, shell_rpc: ShellRpc) -> Self {
         self.shell_rpc = Some(shell_rpc);
+        self
+    }
+
+    pub fn with_keychain(mut self, read: SecretLookup, write: jd_mcp::oauth::WriteSecret) -> Self {
+        self.mcp
+            .try_lock()
+            .expect("configure before starting the engine")
+            .set_vault(jd_mcp::oauth::Vault {
+                read: read.clone(),
+                write,
+            });
+        self.secret_lookup = Some(read);
         self
     }
 
@@ -272,13 +357,6 @@ impl CoreEngine {
         (env_val, secret_key, true)
     }
 
-    fn save_config_snapshot(&self, cfg: &CoreConfig) {
-        let cfg_path = self.home_dir.join("config.json");
-        if let Ok(text) = serde_json::to_string_pretty(cfg) {
-            let _ = fs::write(cfg_path, text);
-        }
-    }
-
     fn emit(&self, event: &str, params: Value) {
         let _ = self.event_tx.send(CoreEvent::new(event, params));
     }
@@ -287,7 +365,7 @@ impl CoreEngine {
         Utc::now().to_rfc3339()
     }
 
-    fn provider_meta(id: &str) -> (&'static str, &'static str, &'static str, bool) {
+    pub(crate) fn provider_meta(id: &str) -> (&'static str, &'static str, &'static str, bool) {
         match id {
             "openrouter" => (
                 "openrouter",
@@ -430,45 +508,47 @@ impl CoreEngine {
                     .get_session(sid)
                     .map_err(|e| ("storage_error", e.to_string()))?
                     .ok_or(("not_found", "Unknown session".into()))?;
-                let msgs = self
-                    .db()
+                if orig.backend == AgentBackend::Opencode {
+                    return Err((
+                        "branch_unsupported",
+                        "OpenCode sessions cannot be branched".into(),
+                    ));
+                }
+                let db = self.db();
+                let mut msgs = db
                     .list_messages(sid)
                     .map_err(|e| ("storage_error", e.to_string()))?;
-                let new_id = Uuid::new_v4().to_string();
-                let branch_title = if orig.title.is_empty() {
-                    "Branched session".to_owned()
-                } else {
-                    format!("{} (branch)", orig.title)
+                let mut end = match up_to_msg {
+                    Some(id) => {
+                        msgs.iter()
+                            .position(|m| m.id == id)
+                            .ok_or(("unknown_message", format!("No message with id: {id}")))?
+                            + 1
+                    }
+                    None => msgs.len(),
                 };
-                let branched = self
-                    .db()
-                    .create_session(
-                        &new_id,
-                        Some(&orig.project_id),
-                        None,
-                        Some(&branch_title),
-                        Some(orig.backend),
+                if end == 0 {
+                    return Err(("empty_session", "There is nothing to branch yet".into()));
+                }
+                while msgs.get(end).is_some_and(|m| {
+                    m.role == Role::User
+                        && m.content
+                            .iter()
+                            .all(|b| matches!(b, ContentBlock::ToolResult { .. }))
+                }) {
+                    end += 1;
+                }
+                let branched = db
+                    .branch(
+                        &orig,
+                        &Uuid::new_v4().to_string(),
+                        &mut msgs[..end],
                         &now,
+                        || Uuid::new_v4().to_string(),
                     )
                     .map_err(|e| ("storage_error", e.to_string()))?;
-                for m in msgs {
-                    let stop = up_to_msg == Some(m.id.as_str());
-                    let cloned = Message {
-                        id: Uuid::new_v4().to_string(),
-                        session_id: branched.id.clone(),
-                        role: m.role,
-                        content: m.content,
-                        created_at: m.created_at,
-                        usage: m.usage,
-                    };
-                    self.db()
-                        .append_message(&cloned)
-                        .map_err(|e| ("storage_error", e.to_string()))?;
-                    if stop {
-                        break;
-                    }
-                }
                 self.emit("session.created", json!({ "session": branched }));
+                self.emit("session.updated", json!({ "session": branched }));
                 Ok(json!({ "session": branched }))
             }
             "session.search" => {
@@ -508,7 +588,7 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "model is required".into()))?
                     .to_owned();
-                self.update_config(|c| c.opencode_model = model.clone());
+                self.update_config(|c| c.opencode_model = model.clone())?;
                 let oc_sid = self.db().get_opencode_session_id(sid).ok().flatten();
                 if let Some(oc_sid) = oc_sid {
                     let mut oc = self.opencode.lock().await;
@@ -535,6 +615,13 @@ impl CoreEngine {
                     .map_err(|e| ("storage_error", e.to_string()))?
                     .ok_or(("not_found", "Unknown session".into()))?;
 
+                let mut turn = Turn::reserve(
+                    &self.active_turns,
+                    &sid,
+                    &self.event_tx,
+                    json!({"sessionId":sid}),
+                )?;
+                let cancel = turn.cancel.clone();
                 let user_msg = Message {
                     id: Uuid::new_v4().to_string(),
                     session_id: sid.clone(),
@@ -548,23 +635,17 @@ impl CoreEngine {
                 self.db()
                     .append_message(&user_msg)
                     .map_err(|e| ("storage_error", e.to_string()))?;
+                turn.started = true;
                 self.emit(
                     "message.completed",
                     json!({ "sessionId": sid, "message": user_msg }),
                 );
                 self.emit("turn.started", json!({ "sessionId": sid }));
 
-                let cancel = CancellationToken::new();
-                self.active_turns
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .insert(sid.clone(), cancel.clone());
-
                 // Route to OpenCode backend when session.backend == Opencode.
                 if session.backend == AgentBackend::Opencode {
                     let opencode = Arc::clone(&self.opencode);
                     let storage = Arc::clone(&self.storage);
-                    let active_turns = Arc::clone(&self.active_turns);
                     let event_tx = self.event_tx.clone();
                     let workdir = session.workdir.clone();
                     let title = session.title.clone();
@@ -576,30 +657,29 @@ impl CoreEngine {
                     };
 
                     tokio::spawn(async move {
-                        run_opencode_turn(
-                            opencode,
-                            storage,
-                            active_turns,
-                            event_tx,
-                            sid,
-                            workdir,
-                            title,
-                            oc_model,
-                            content,
-                            cancel,
-                        )
-                        .await;
+                        let _turn = turn;
+                        tokio::select! {
+                            biased;
+                            _ = cancel.cancelled() => {
+                                let oc_sid=storage.lock().unwrap_or_else(|e|e.into_inner()).get_opencode_session_id(&sid).ok().flatten();
+                                if let Some(id)=oc_sid {
+                                    let _=opencode.lock().await.interrupt(&id).await;
+                                }
+                            }
+                            _ = run_opencode_turn(
+                            opencode.clone(), storage.clone(), event_tx, sid.clone(), workdir, title, oc_model, content, cancel.child_token()
+                            ) => {}
+                        }
                     });
                     return Ok(json!({ "ok": true }));
                 }
 
                 // Native backend: resolve API key first.
                 let (api_key, secret_key, requires_api_key) = self.resolve_api_key().await;
+                if cancel.is_cancelled() {
+                    return Ok(json!({"ok":true}));
+                }
                 if requires_api_key && api_key.is_empty() {
-                    self.active_turns
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .remove(&sid);
                     self.emit("secrets.missing", json!({ "key": secret_key }));
                     let msg_text = format!(
                         "Missing API key ({secret_key}). Set it in Settings or export the environment variable."
@@ -618,7 +698,7 @@ impl CoreEngine {
                         "message.completed",
                         json!({ "sessionId": sid, "message": err_msg }),
                     );
-                    self.emit("turn.completed", json!({ "sessionId": sid }));
+
                     return Ok(json!({ "ok": true }));
                 }
 
@@ -629,7 +709,7 @@ impl CoreEngine {
                 let permission_mode = cfg.permission_mode;
                 let storage = Arc::clone(&self.storage);
                 let mcp = Arc::clone(&self.mcp);
-                let active_turns = Arc::clone(&self.active_turns);
+                let prompts = self.prompts.clone();
                 let pending_perms = Arc::clone(&self.pending_permissions);
                 let event_tx = self.event_tx.clone();
                 let workdir = session.workdir.clone();
@@ -638,13 +718,16 @@ impl CoreEngine {
                 let mut tool_schemas = tools::native_tool_schemas();
                 let session_mcp = self.db().get_session_mcp_servers(&sid).unwrap_or_default();
                 if !session_mcp.is_empty() {
-                    let mcp_guard = self.mcp.lock().await;
+                    let mcp_guard = tokio::select! {
+                        _=cancel.cancelled()=>return Ok(json!({"ok":true})),
+                        guard=self.mcp.lock()=>guard,
+                    };
                     for entry in &session_mcp {
                         for dt in mcp_guard.list_discovered_tools(Some(&entry.server)) {
-                            let allowed = entry
-                                .tools
-                                .as_ref()
-                                .is_none_or(|list| list.contains(&dt.info.name));
+                            let allowed = entry.tools.as_ref().is_none_or(|list| {
+                                list.contains(&dt.info.name)
+                                    || list.contains(&dt.info.prefixed_name)
+                            });
                             if allowed {
                                 tool_schemas.push(ToolSchema {
                                     name: dt.info.prefixed_name,
@@ -678,12 +761,24 @@ impl CoreEngine {
                     &now[..now.len().min(10)],
                     tool_names.join(", ")
                 );
+                let base_len = system_prompt.len();
+                let task_state = self
+                    .db()
+                    .get_task_state(&sid)
+                    .ok()
+                    .flatten()
+                    .map(|state| format!("Structured task state: {}", json!(state)));
+                if let Some(state) = &task_state {
+                    system_prompt.push_str("\n\n");
+                    system_prompt.push_str(state);
+                }
                 if !extra_sections.is_empty() {
                     system_prompt.push_str("\n\n");
                     system_prompt.push_str(&extra_sections.join("\n\n"));
                 }
 
                 tokio::spawn(async move {
+                    let _turn = turn;
                     run_native_turn(NativeTurnArgs {
                         sid,
                         workdir,
@@ -693,11 +788,14 @@ impl CoreEngine {
                         model_name,
                         permission_mode,
                         system_prompt,
+                        base_len,
+                        skills: extra_sections,
+                        task_state,
                         tool_schemas,
                         storage,
                         mcp,
-                        active_turns,
                         pending_perms,
+                        prompts,
                         event_tx,
                         cancel,
                     })
@@ -711,21 +809,9 @@ impl CoreEngine {
                     .get("sessionId")
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "sessionId is required".into()))?;
-                if let Some(tok) = self
-                    .active_turns
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .remove(sid)
-                {
-                    tok.cancel();
+                if Turn::abort(&self.active_turns, sid) {
+                    let _ = self.db().increment_session_metric(sid, "aborts", &now);
                 }
-                let oc_sid = self.db().get_opencode_session_id(sid).ok().flatten();
-                if let Some(oc_sid) = oc_sid {
-                    let mut oc = self.opencode.lock().await;
-                    let _ = oc.interrupt(&oc_sid).await;
-                }
-                let _ = self.db().increment_session_metric(sid, "aborts", &now);
-                self.emit("turn.aborted", json!({ "sessionId": sid }));
                 Ok(json!({ "ok": true }))
             }
             "permission.respond" => {
@@ -773,7 +859,7 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "model is required".into()))?
                     .to_owned();
-                self.update_config(|c| c.model = model.clone());
+                self.update_config(|c| c.model = model.clone())?;
                 Ok(json!({ "ok": true, "model": model }))
             }
             "config.setProvider" => {
@@ -786,7 +872,7 @@ impl CoreEngine {
                 self.update_config(|c| {
                     c.provider = pid.to_owned();
                     c.model = default_model.to_owned();
-                });
+                })?;
                 Ok(json!({
                     "ok": true,
                     "provider": pid,
@@ -799,14 +885,14 @@ impl CoreEngine {
                 let mode: PermissionMode =
                     serde_json::from_value(params.get("mode").cloned().unwrap_or(Value::Null))
                         .map_err(|e| ("invalid_params", e.to_string()))?;
-                self.update_config(|c| c.permission_mode = mode);
+                self.update_config(|c| c.permission_mode = mode)?;
                 Ok(json!({ "ok": true, "mode": mode }))
             }
             "config.setBackend" => {
                 let backend: AgentBackend =
                     serde_json::from_value(params.get("backend").cloned().unwrap_or(Value::Null))
                         .map_err(|e| ("invalid_params", e.to_string()))?;
-                self.update_config(|c| c.agent_backend = backend);
+                self.update_config(|c| c.agent_backend = backend)?;
                 Ok(json!({ "ok": true, "backend": backend }))
             }
             "config.setOpenCodeModel" => {
@@ -815,7 +901,7 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .unwrap_or("")
                     .to_owned();
-                self.update_config(|c| c.opencode_model = model.clone());
+                self.update_config(|c| c.opencode_model = model.clone())?;
                 Ok(json!({ "ok": true, "model": model }))
             }
             "models.list" => {
@@ -1075,7 +1161,7 @@ impl CoreEngine {
                         .map_err(|e| ("invalid_params", e.to_string()))?;
                 self.update_config(|c| {
                     c.mcp_servers.insert(name.clone(), config.clone());
-                });
+                })?;
                 let status = self
                     .mcp
                     .lock()
@@ -1091,13 +1177,57 @@ impl CoreEngine {
                     .get("name")
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "name is required".into()))?;
-                self.mcp.lock().await.remove_server(name);
+                self.mcp
+                    .lock()
+                    .await
+                    .forget_server(name)
+                    .map_err(|e| ("mcp_error", e.to_string()))?;
                 self.update_config(|c| {
                     c.mcp_servers.remove(name);
-                });
+                })?;
                 Ok(json!({ "ok": true }))
             }
-            "mcp.server.restart" | "mcp.server.authorize" => {
+            "mcp.server.authorize" => {
+                let name = params["name"]
+                    .as_str()
+                    .ok_or(("invalid_params", "name is required".into()))?;
+                let (auth, mut status, mut stopped) = self
+                    .mcp
+                    .lock()
+                    .await
+                    .begin_login(name)
+                    .map_err(|e| ("mcp_error", e.to_string()))?;
+                let result = tokio::select! {
+                    biased;
+                    _=&mut stopped=>return Err(("mcp_error","Server removed or restarted".into())),
+                    result=auth.login(|url|{
+                        status.state=jd_contracts::McpServerState::AuthRequired;
+                        status.auth_url=Some(url);
+                        status.error=None;
+                        self.emit("mcp.status",json!({"status":status}));
+                    })=>result
+                };
+                let mut host = self.mcp.lock().await;
+                if stopped
+                    .try_recv()
+                    .is_err_and(|e| matches!(e, tokio::sync::oneshot::error::TryRecvError::Closed))
+                {
+                    return Err(("mcp_error", "Server removed or restarted".into()));
+                }
+                if let Err(err) = result {
+                    status.auth_url = None;
+                    status.error = Some(err.to_string());
+                    self.emit("mcp.status", json!({"status":status}));
+                    return Err(("mcp_error", err.to_string()));
+                }
+                let connected = host
+                    .restart_server(name)
+                    .await
+                    .map_err(|e| ("mcp_error", e.to_string()))?;
+                self.emit("mcp.status", json!({"status":connected}));
+                Ok(json!({"ok":true}))
+            }
+            "mcp.server.restart" => {
                 let name = params
                     .get("name")
                     .and_then(Value::as_str)
@@ -1113,14 +1243,7 @@ impl CoreEngine {
                 Ok(json!({ "ok": true }))
             }
             "mcp.elicitation.respond" => {
-                let request_id = params
-                    .get("requestId")
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
-                self.emit(
-                    "mcp.elicitation.resolved",
-                    json!({ "requestId": request_id }),
-                );
+                self.prompts.respond(&params)?;
                 Ok(json!({ "ok": true }))
             }
             "session.mcp.get" => {
@@ -1355,6 +1478,13 @@ impl CoreEngine {
                     .map_err(|e| ("storage_error", e.to_string()))?
                     .ok_or(("not_found", "Unknown parent session".into()))?;
 
+                let mut turn = Turn::reserve(
+                    &self.active_btw_turns,
+                    &tid,
+                    &self.event_tx,
+                    json!({"sessionId":thread.session_id,"threadId":tid}),
+                )?;
+                let cancel = turn.cancel.clone();
                 let user_msg = BtwMessage {
                     id: Uuid::new_v4().to_string(),
                     thread_id: tid.clone(),
@@ -1366,6 +1496,7 @@ impl CoreEngine {
                 self.db()
                     .append_btw_message(&user_msg)
                     .map_err(|e| ("storage_error", e.to_string()))?;
+                turn.started = true;
                 self.emit(
                     "btw.message.completed",
                     json!({ "sessionId": thread.session_id, "threadId": tid, "message": user_msg }),
@@ -1376,50 +1507,48 @@ impl CoreEngine {
                 );
 
                 let (api_key, secret_key, requires_api_key) = self.resolve_api_key().await;
+                if cancel.is_cancelled() {
+                    return Ok(json!({"ok":true}));
+                }
                 if requires_api_key && api_key.is_empty() {
                     self.emit("secrets.missing", json!({ "key": secret_key }));
-                    self.emit(
-                        "btw.turn.completed",
-                        json!({ "sessionId": thread.session_id, "threadId": tid }),
-                    );
                     return Ok(json!({ "ok": true }));
                 }
-
-                let cancel = CancellationToken::new();
-                self.active_btw_turns
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .insert(tid.clone(), cancel.clone());
 
                 let mut tool_schemas = tools::native_tool_schemas();
                 if thread.mode == BtwMode::Ask {
                     tool_schemas.retain(|t| READ_ONLY_BTW_TOOLS.contains(&t.name.as_str()));
                 }
                 let provider = self.active_provider();
-                let model_name = self.config_snapshot().model;
-                let storage = Arc::clone(&self.storage);
-                let active_btw = Arc::clone(&self.active_btw_turns);
-                let event_tx = self.event_tx.clone();
-                let workdir = session.workdir.clone();
-                let sid = thread.session_id.clone();
-                let mode = thread.mode;
-
+                let cfg = self.config_snapshot();
+                let system_prompt = format!(
+                    "You are jd-harness running an isolated BTW ({}) side conversation.\nWorking directory: {}\nThis side conversation is isolated from the main session transcript.",
+                    thread.mode.as_str(),
+                    session.workdir
+                );
+                let args = NativeTurnArgs {
+                    sid: thread.session_id,
+                    workdir: session.workdir,
+                    api_key,
+                    provider,
+                    provider_name: cfg.provider,
+                    model_name: cfg.model,
+                    permission_mode: cfg.permission_mode,
+                    base_len: system_prompt.len(),
+                    system_prompt,
+                    skills: vec![],
+                    task_state: None,
+                    tool_schemas,
+                    storage: self.storage.clone(),
+                    mcp: self.mcp.clone(),
+                    prompts: self.prompts.clone(),
+                    pending_perms: self.pending_permissions.clone(),
+                    event_tx: self.event_tx.clone(),
+                    cancel,
+                };
                 tokio::spawn(async move {
-                    run_btw_turn(
-                        sid,
-                        tid,
-                        mode,
-                        workdir,
-                        api_key,
-                        provider,
-                        model_name,
-                        tool_schemas,
-                        storage,
-                        active_btw,
-                        event_tx,
-                        cancel,
-                    )
-                    .await;
+                    let _turn = turn;
+                    run_btw_turn(tid, args).await;
                 });
 
                 Ok(json!({ "ok": true }))
@@ -1429,20 +1558,7 @@ impl CoreEngine {
                     .get("threadId")
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "threadId is required".into()))?;
-                if let Some(tok) = self
-                    .active_btw_turns
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .remove(tid)
-                {
-                    tok.cancel();
-                }
-                if let Ok(Some(t)) = self.db().get_btw_thread(tid) {
-                    self.emit(
-                        "btw.turn.aborted",
-                        json!({ "sessionId": t.session_id, "threadId": tid }),
-                    );
-                }
+                Turn::abort(&self.active_btw_turns, tid);
                 Ok(json!({ "ok": true }))
             }
             "btw.clear" => {
@@ -1589,23 +1705,31 @@ struct NativeTurnArgs {
     model_name: String,
     permission_mode: PermissionMode,
     system_prompt: String,
+    base_len: usize,
+    skills: Vec<String>,
+    task_state: Option<String>,
     tool_schemas: Vec<ToolSchema>,
     storage: Arc<Mutex<Storage>>,
     mcp: Arc<AsyncMutex<McpHost>>,
-    active_turns: Arc<Mutex<HashMap<String, CancellationToken>>>,
+    prompts: elicitation::Prompts,
     pending_perms: PendingPermissions,
     event_tx: mpsc::UnboundedSender<CoreEvent>,
     cancel: CancellationToken,
 }
 
 async fn execute_tool_with_artifacts(
-    storage: &Arc<Mutex<Storage>>,
-    mcp: &Arc<AsyncMutex<McpHost>>,
-    sid: &str,
-    workdir: &str,
+    args: &NativeTurnArgs,
     name: &str,
     input: &Value,
+    persist: bool,
 ) -> ToolResult {
+    let NativeTurnArgs {
+        storage,
+        mcp,
+        sid,
+        workdir,
+        ..
+    } = args;
     if name == "read_artifact" {
         let aid = input
             .get("artifact_id")
@@ -1656,11 +1780,16 @@ async fn execute_tool_with_artifacts(
         };
     }
 
-    let raw = if let Some(rest) = name.strip_prefix("mcp__")
+    let mut raw = if let Some(rest) = name.strip_prefix("mcp__")
         && let Some((server, tool_name)) = rest.split_once("__")
     {
         let guard = mcp.lock().await;
-        match guard.call_tool(server, tool_name, input.clone()).await {
+        match guard
+            .call_with_input(server, tool_name, input.clone(), |params| {
+                args.prompts.ask(&args.event_tx, server, params)
+            })
+            .await
+        {
             Ok(r) => r,
             Err(e) => ToolResult {
                 content: format!("MCP tool error: {e}"),
@@ -1673,6 +1802,12 @@ async fn execute_tool_with_artifacts(
 
     if raw.content.chars().count() > ARTIFACT_SPILLOVER_CHARS {
         let preview: String = raw.content.chars().take(1_500).collect();
+        if !persist {
+            return ToolResult {
+                content: format!("{preview}\n[truncated]"),
+                is_error: raw.is_error,
+            };
+        }
         let art_id = Uuid::new_v4().to_string();
         let now = Utc::now().to_rfc3339();
         let saved = {
@@ -1689,8 +1824,209 @@ async fn execute_tool_with_artifacts(
                 is_error: raw.is_error,
             };
         }
+        raw.content = format!("{preview}\n[truncated: artifact storage unavailable]");
     }
     raw
+}
+
+async fn run_tools(
+    args: &NativeTurnArgs,
+    thread: Option<&str>,
+    tool_calls: Vec<(String, String, Value)>,
+) -> Vec<ContentBlock> {
+    let emit = |event: &str, mut params: Value| {
+        let mut name = event;
+        if let Some(tid) = thread {
+            if event == "toolcall.updated" {
+                name = "btw.toolcall.updated";
+                params["sessionId"] = json!(args.sid);
+                params["threadId"] = json!(tid);
+            } else if event == "permission.requested" {
+                params["request"]["threadId"] = json!(tid);
+            }
+        }
+        let _ = args.event_tx.send(CoreEvent::new(name, params));
+    };
+    let mut result_blocks: Vec<ContentBlock> = Vec::with_capacity(tool_calls.len());
+    for (call_id, name, input) in tool_calls {
+        if args.cancel.is_cancelled() {
+            result_blocks.push(ContentBlock::ToolResult {
+                call_id,
+                content: "Cancelled".into(),
+                is_error: true,
+            });
+            continue;
+        }
+        if !args.tool_schemas.iter().any(|t| t.name == name) {
+            result_blocks.push(ContentBlock::ToolResult {
+                call_id,
+                content: format!("Tool {name} is unavailable in this session"),
+                is_error: true,
+            });
+            continue;
+        }
+        // Evaluate permissions via PermissionEngine.
+        let rules = {
+            let db = args.storage.lock().unwrap_or_else(|e| e.into_inner());
+            db.list_rules().unwrap_or_default()
+        };
+        let perm_engine = permissions::PermissionEngine::new(rules);
+        let mut decision = perm_engine.decide(&name, &input);
+        if decision == PermissionEffect::Ask && args.permission_mode == PermissionMode::Auto {
+            decision = PermissionEffect::Allow;
+        }
+
+        if decision == PermissionEffect::Ask {
+            let req_id = Uuid::new_v4().to_string();
+            let (ptx, prx) = oneshot::channel();
+            args.pending_perms
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(req_id.clone(), ptx);
+            {
+                let db = args.storage.lock().unwrap_or_else(|e| e.into_inner());
+                let _ = db.increment_session_metric(
+                    &args.sid,
+                    "permission_prompts",
+                    &Utc::now().to_rfc3339(),
+                );
+            }
+            emit(
+                "toolcall.updated",
+                json!({
+                    "call": ToolCallInfo {
+                        call_id: call_id.clone(),
+                        session_id: args.sid.clone(),
+                        name: name.clone(),
+                        input: input.clone(),
+                        state: ToolCallState::Pending,
+                        result: None,
+                        is_error: false,
+                        duration_ms: None,
+                        detail: None,
+                    }
+                }),
+            );
+            emit(
+                "permission.requested",
+                json!({
+                    "request": PermissionRequest {
+                        request_id: req_id.clone(),
+                        session_id: args.sid.clone(),
+                        call: PermissionCall {
+                            call_id: call_id.clone(),
+                            name: name.clone(),
+                            input: input.clone(),
+                        },
+                    }
+                }),
+            );
+
+            let resolved = tokio::select! {
+                _ = args.cancel.cancelled() => (PermissionEffect::Deny, false),
+                ans = prx => ans.unwrap_or((PermissionEffect::Deny, false)),
+            };
+            args.pending_perms
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&req_id);
+            decision = resolved.0;
+            emit(
+                "permission.resolved",
+                json!({ "requestId": req_id, "decision": decision }),
+            );
+            if resolved.1 {
+                let now = Utc::now().to_rfc3339();
+                let rule = permissions::build_remember_rule(&name, &input, decision, &now);
+                let db = args.storage.lock().unwrap_or_else(|e| e.into_inner());
+                let _ = db.add_rule(&rule, &now);
+            }
+        }
+
+        if decision == PermissionEffect::Deny {
+            {
+                let db = args.storage.lock().unwrap_or_else(|e| e.into_inner());
+                let _ = db.increment_session_metric(
+                    &args.sid,
+                    "permission_denials",
+                    &Utc::now().to_rfc3339(),
+                );
+            }
+            let denied_text = "Permission denied by user".to_owned();
+            emit(
+                "toolcall.updated",
+                json!({
+                    "call": ToolCallInfo {
+                        call_id: call_id.clone(),
+                        session_id: args.sid.clone(),
+                        name: name.clone(),
+                        input: input.clone(),
+                        state: ToolCallState::Denied,
+                        result: Some(denied_text.clone()),
+                        is_error: true,
+                        duration_ms: Some(0),
+                        detail: None,
+                    }
+                }),
+            );
+            result_blocks.push(ContentBlock::ToolResult {
+                call_id,
+                content: denied_text,
+                is_error: true,
+            });
+            continue;
+        }
+
+        emit(
+            "toolcall.updated",
+            json!({
+                "call": ToolCallInfo {
+                    call_id: call_id.clone(),
+                    session_id: args.sid.clone(),
+                    name: name.clone(),
+                    input: input.clone(),
+                    state: ToolCallState::Running,
+                    result: None,
+                    is_error: false,
+                    duration_ms: None,
+                    detail: None,
+                }
+            }),
+        );
+
+        let started = std::time::Instant::now();
+        let res = tokio::select! {
+            biased;
+            _=args.cancel.cancelled()=>ToolResult{content:"Cancelled".into(),is_error:true},
+            result=execute_tool_with_artifacts(args,&name,&input,thread.is_none())=>result,
+        };
+        let elapsed_ms = started.elapsed().as_millis() as u64;
+
+        emit(
+            "toolcall.updated",
+            json!({
+                "call": ToolCallInfo {
+                    call_id: call_id.clone(),
+                    session_id: args.sid.clone(),
+                    name: name.clone(),
+                    input: input.clone(),
+                    state: if res.is_error { ToolCallState::Failed } else { ToolCallState::Done },
+                    result: Some(res.content.clone()),
+                    is_error: res.is_error,
+                    duration_ms: Some(elapsed_ms),
+                    detail: None,
+                }
+            }),
+        );
+
+        result_blocks.push(ContentBlock::ToolResult {
+            call_id,
+            content: res.content,
+            is_error: res.is_error,
+        });
+    }
+
+    result_blocks
 }
 
 async fn run_native_turn(args: NativeTurnArgs) {
@@ -1703,19 +2039,15 @@ async fn run_native_turn(args: NativeTurnArgs) {
         if args.cancel.is_cancelled() {
             break;
         }
-        let history = {
-            let db = args.storage.lock().unwrap_or_else(|e| e.into_inner());
-            db.list_messages(&args.sid).unwrap_or_default()
+        let provider_msgs = tokio::select! {
+            biased;
+            _=args.cancel.cancelled()=>break,
+            prepared=context::prepare(&args,_step as u32+1)=>match prepared{
+                Ok(messages)=>messages,
+                Err(message)=>{emit("log",json!({"level":"error","message":message}));break;}
+            }
         };
-        let provider_msgs: Vec<ProviderMessage> = history
-            .into_iter()
-            .map(|m| ProviderMessage {
-                role: m.role,
-                content: m.content,
-            })
-            .collect();
 
-        let (stx, mut srx) = mpsc::channel(64);
         let req = StreamRequest {
             api_key: args.api_key.clone(),
             model: args.model_name.clone(),
@@ -1725,63 +2057,38 @@ async fn run_native_turn(args: NativeTurnArgs) {
             max_tokens: 4096,
         };
 
-        let prov = Arc::clone(&args.provider);
-        let cancel_step = args.cancel.clone();
-        let stream_task = tokio::spawn(async move { prov.stream(req, stx, cancel_step).await });
-
         let assistant_id = Uuid::new_v4().to_string();
-        let mut acc_text = String::new();
-        let mut tool_calls: Vec<(String, String, Value)> = Vec::new();
-        let mut final_usage = None;
-        let mut stream_err: Option<String> = None;
-
-        while let Some(ev) = srx.recv().await {
-            match ev {
-                StreamEvent::TextDelta(d) => {
-                    acc_text.push_str(&d);
-                    emit(
-                        "message.delta",
-                        json!({ "sessionId": args.sid, "messageId": assistant_id, "delta": d }),
-                    );
-                }
-                StreamEvent::ToolCall {
-                    call_id,
-                    name,
-                    input,
-                } => tool_calls.push((call_id, name, input)),
-                StreamEvent::Done { usage } => final_usage = Some(usage),
-                StreamEvent::Error(e) => {
-                    emit("log", json!({ "level": "error", "message": e }));
-                    stream_err = Some(e);
-                }
+        let stream::Reply {
+            text: mut acc_text,
+            calls: tool_calls,
+            usage: final_usage,
+            error,
+        } = stream::run(
+            args.provider.as_ref(),
+            req,
+            &args.cancel,
+            |delta| {
+                emit(
+                    "message.delta",
+                    json!({"sessionId":args.sid,"messageId":assistant_id,"delta":delta}),
+                )
+            },
+            || stream::record_retry(&args.storage, &args.sid, &args.event_tx),
+        )
+        .await;
+        if args.cancel.is_cancelled() && acc_text.is_empty() {
+            break;
+        }
+        if let Some(err) = error {
+            emit("log", json!({"level":"error","message":err}));
+            if acc_text.is_empty() {
+                acc_text = format!(
+                    "Error from {} ({}): {err}",
+                    args.provider_name, args.model_name
+                );
             }
         }
-
-        match stream_task.await {
-            Ok(Err(err)) => {
-                let msg = err.to_string();
-                emit("log", json!({ "level": "error", "message": msg }));
-                stream_err = Some(msg);
-            }
-            Err(join_err) => {
-                let msg = format!("Stream task panicked: {join_err}");
-                emit("log", json!({ "level": "error", "message": msg }));
-                stream_err = Some(msg);
-            }
-            Ok(Ok(())) => {}
-        }
-
-        if acc_text.is_empty()
-            && tool_calls.is_empty()
-            && let Some(err) = stream_err
-        {
-            acc_text = format!(
-                "Error from {} ({}): {err}",
-                args.provider_name, args.model_name
-            );
-        }
-
-        let mut blocks: Vec<ContentBlock> = Vec::new();
+        let mut blocks = Vec::new();
         if !acc_text.is_empty() {
             blocks.push(ContentBlock::Text { text: acc_text });
         }
@@ -1832,176 +2139,11 @@ async fn run_native_turn(args: NativeTurnArgs) {
             json!({ "sessionId": args.sid, "message": assistant_msg }),
         );
 
-        if tool_calls.is_empty() || args.cancel.is_cancelled() {
+        if tool_calls.is_empty() {
             break;
         }
 
-        let mut result_blocks: Vec<ContentBlock> = Vec::with_capacity(tool_calls.len());
-        for (call_id, name, input) in tool_calls {
-            // Evaluate permissions via PermissionEngine.
-            let rules = {
-                let db = args.storage.lock().unwrap_or_else(|e| e.into_inner());
-                db.list_rules().unwrap_or_default()
-            };
-            let perm_engine = permissions::PermissionEngine::new(rules);
-            let mut decision = perm_engine.decide(&name, &input);
-            if decision == PermissionEffect::Ask && args.permission_mode == PermissionMode::Auto {
-                decision = PermissionEffect::Allow;
-            }
-
-            if decision == PermissionEffect::Ask {
-                let req_id = Uuid::new_v4().to_string();
-                let (ptx, prx) = oneshot::channel();
-                args.pending_perms
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .insert(req_id.clone(), ptx);
-                {
-                    let db = args.storage.lock().unwrap_or_else(|e| e.into_inner());
-                    let _ = db.increment_session_metric(
-                        &args.sid,
-                        "permission_prompts",
-                        &Utc::now().to_rfc3339(),
-                    );
-                }
-                emit(
-                    "toolcall.updated",
-                    json!({
-                        "call": ToolCallInfo {
-                            call_id: call_id.clone(),
-                            session_id: args.sid.clone(),
-                            name: name.clone(),
-                            input: input.clone(),
-                            state: ToolCallState::Pending,
-                            result: None,
-                            is_error: false,
-                            duration_ms: None,
-                            detail: None,
-                        }
-                    }),
-                );
-                emit(
-                    "permission.requested",
-                    json!({
-                        "request": PermissionRequest {
-                            request_id: req_id.clone(),
-                            session_id: args.sid.clone(),
-                            call: PermissionCall {
-                                call_id: call_id.clone(),
-                                name: name.clone(),
-                                input: input.clone(),
-                            },
-                        }
-                    }),
-                );
-
-                let resolved = tokio::select! {
-                    _ = args.cancel.cancelled() => (PermissionEffect::Deny, false),
-                    ans = prx => ans.unwrap_or((PermissionEffect::Deny, false)),
-                };
-                args.pending_perms
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .remove(&req_id);
-                decision = resolved.0;
-                emit(
-                    "permission.resolved",
-                    json!({ "requestId": req_id, "decision": decision }),
-                );
-                if resolved.1 {
-                    let now = Utc::now().to_rfc3339();
-                    let rule = permissions::build_remember_rule(&name, &input, decision, &now);
-                    let db = args.storage.lock().unwrap_or_else(|e| e.into_inner());
-                    let _ = db.add_rule(&rule, &now);
-                }
-            }
-
-            if decision == PermissionEffect::Deny {
-                {
-                    let db = args.storage.lock().unwrap_or_else(|e| e.into_inner());
-                    let _ = db.increment_session_metric(
-                        &args.sid,
-                        "permission_denials",
-                        &Utc::now().to_rfc3339(),
-                    );
-                }
-                let denied_text = "Permission denied by user".to_owned();
-                emit(
-                    "toolcall.updated",
-                    json!({
-                        "call": ToolCallInfo {
-                            call_id: call_id.clone(),
-                            session_id: args.sid.clone(),
-                            name: name.clone(),
-                            input: input.clone(),
-                            state: ToolCallState::Denied,
-                            result: Some(denied_text.clone()),
-                            is_error: true,
-                            duration_ms: Some(0),
-                            detail: None,
-                        }
-                    }),
-                );
-                result_blocks.push(ContentBlock::ToolResult {
-                    call_id,
-                    content: denied_text,
-                    is_error: true,
-                });
-                continue;
-            }
-
-            emit(
-                "toolcall.updated",
-                json!({
-                    "call": ToolCallInfo {
-                        call_id: call_id.clone(),
-                        session_id: args.sid.clone(),
-                        name: name.clone(),
-                        input: input.clone(),
-                        state: ToolCallState::Running,
-                        result: None,
-                        is_error: false,
-                        duration_ms: None,
-                        detail: None,
-                    }
-                }),
-            );
-
-            let started = std::time::Instant::now();
-            let res = execute_tool_with_artifacts(
-                &args.storage,
-                &args.mcp,
-                &args.sid,
-                &args.workdir,
-                &name,
-                &input,
-            )
-            .await;
-            let elapsed_ms = started.elapsed().as_millis() as u64;
-
-            emit(
-                "toolcall.updated",
-                json!({
-                    "call": ToolCallInfo {
-                        call_id: call_id.clone(),
-                        session_id: args.sid.clone(),
-                        name: name.clone(),
-                        input: input.clone(),
-                        state: if res.is_error { ToolCallState::Failed } else { ToolCallState::Done },
-                        result: Some(res.content.clone()),
-                        is_error: res.is_error,
-                        duration_ms: Some(elapsed_ms),
-                        detail: None,
-                    }
-                }),
-            );
-
-            result_blocks.push(ContentBlock::ToolResult {
-                call_id,
-                content: res.content,
-                is_error: res.is_error,
-            });
-        }
+        let result_blocks = run_tools(&args, None, tool_calls).await;
 
         let tool_msg = Message {
             id: Uuid::new_v4().to_string(),
@@ -2020,19 +2162,12 @@ async fn run_native_turn(args: NativeTurnArgs) {
             json!({ "sessionId": args.sid, "message": tool_msg }),
         );
     }
-
-    args.active_turns
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&args.sid);
-    emit("turn.completed", json!({ "sessionId": args.sid }));
 }
 
 #[allow(clippy::too_many_arguments)]
 async fn run_opencode_turn(
     opencode: Arc<AsyncMutex<OpenCodeHost>>,
     storage: Arc<Mutex<Storage>>,
-    active_turns: Arc<Mutex<HashMap<String, CancellationToken>>>,
     event_tx: mpsc::UnboundedSender<CoreEvent>,
     sid: String,
     workdir: String,
@@ -2095,11 +2230,7 @@ async fn run_opencode_turn(
                 "message.completed",
                 json!({ "sessionId": sid, "message": err_msg }),
             );
-            active_turns
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .remove(&sid);
-            emit("turn.completed", json!({ "sessionId": sid }));
+
             return;
         }
     };
@@ -2139,11 +2270,7 @@ async fn run_opencode_turn(
             "message.completed",
             json!({ "sessionId": sid, "message": err_msg }),
         );
-        active_turns
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&sid);
-        emit("turn.completed", json!({ "sessionId": sid }));
+
         return;
     }
 
@@ -2271,6 +2398,8 @@ async fn run_opencode_turn(
             OpenCodeEvent::ReasoningStart { .. } => {}
         }
     }
+    cancel.cancel();
+    sse_task.abort();
     let _ = sse_task.await;
 
     let done_at = Utc::now().to_rfc3339();
@@ -2308,37 +2437,24 @@ async fn run_opencode_turn(
         "message.completed",
         json!({ "sessionId": sid, "message": assistant_msg }),
     );
-    active_turns
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&sid);
-    emit("turn.completed", json!({ "sessionId": sid }));
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn run_btw_turn(
-    sid: String,
-    tid: String,
-    mode: BtwMode,
-    workdir: String,
-    api_key: String,
-    provider: Arc<dyn LlmProvider>,
-    model_name: String,
-    tool_schemas: Vec<ToolSchema>,
-    storage: Arc<Mutex<Storage>>,
-    active_btw: Arc<Mutex<HashMap<String, CancellationToken>>>,
-    event_tx: mpsc::UnboundedSender<CoreEvent>,
-    cancel: CancellationToken,
-) {
+async fn run_btw_turn(tid: String, args: NativeTurnArgs) {
+    let NativeTurnArgs {
+        sid,
+        storage,
+        event_tx,
+        cancel,
+        system_prompt: system,
+        api_key,
+        model_name,
+        tool_schemas,
+        provider,
+        ..
+    } = &args;
     let emit = |event: &str, params: Value| {
         let _ = event_tx.send(CoreEvent::new(event, params));
     };
-
-    let system = format!(
-        "You are jd-harness running an isolated BTW ({}) side conversation.\nWorking directory: {workdir}\nThis side conversation is isolated from the main session transcript.",
-        mode.as_str()
-    );
-
     for _step in 0..8 {
         if cancel.is_cancelled() {
             break;
@@ -2355,7 +2471,6 @@ async fn run_btw_turn(
             })
             .collect();
 
-        let (stx, mut srx) = mpsc::channel(64);
         let req = StreamRequest {
             api_key: api_key.clone(),
             model: model_name.clone(),
@@ -2364,39 +2479,33 @@ async fn run_btw_turn(
             tools: tool_schemas.clone(),
             max_tokens: 4096,
         };
-        let prov = Arc::clone(&provider);
-        let cancel_step = cancel.clone();
-        let stream_task = tokio::spawn(async move { prov.stream(req, stx, cancel_step).await });
-
         let msg_id = Uuid::new_v4().to_string();
-        let mut acc_text = String::new();
-        let mut tool_calls: Vec<(String, String, Value)> = Vec::new();
-        let mut final_usage = None;
-
-        while let Some(ev) = srx.recv().await {
-            match ev {
-                StreamEvent::TextDelta(d) => {
-                    acc_text.push_str(&d);
-                    emit(
-                        "btw.message.delta",
-                        json!({ "sessionId": sid, "threadId": tid, "messageId": msg_id, "delta": d }),
-                    );
-                }
-                StreamEvent::ToolCall {
-                    call_id,
-                    name,
-                    input,
-                } => tool_calls.push((call_id, name, input)),
-                StreamEvent::Done { usage } => final_usage = Some(usage),
-                StreamEvent::Error(e) => {
-                    if acc_text.is_empty() {
-                        acc_text = format!("BTW error: {e}");
-                    }
-                }
-            }
+        let stream::Reply {
+            text: mut acc_text,
+            calls: tool_calls,
+            usage: final_usage,
+            error,
+        } = stream::run(
+            provider.as_ref(),
+            req,
+            cancel,
+            |delta| {
+                emit(
+                    "btw.message.delta",
+                    json!({"sessionId":sid,"threadId":tid,"messageId":msg_id,"delta":delta}),
+                )
+            },
+            || stream::record_retry(storage, sid, event_tx),
+        )
+        .await;
+        if cancel.is_cancelled() && acc_text.is_empty() {
+            break;
         }
-        let _ = stream_task.await;
-
+        if let Some(err) = error
+            && acc_text.is_empty()
+        {
+            acc_text = format!("BTW error: {err}");
+        }
         let mut blocks = Vec::new();
         if !acc_text.is_empty() {
             blocks.push(ContentBlock::Text { text: acc_text });
@@ -2425,45 +2534,11 @@ async fn run_btw_turn(
             json!({ "sessionId": sid, "threadId": tid, "message": assistant_msg }),
         );
 
-        if tool_calls.is_empty() || cancel.is_cancelled() {
+        if tool_calls.is_empty() {
             break;
         }
 
-        let mut result_blocks = Vec::new();
-        for (call_id, name, input) in tool_calls {
-            let res = if mode == BtwMode::Ask && !READ_ONLY_BTW_TOOLS.contains(&name.as_str()) {
-                ToolResult {
-                    content: format!("Tool '{name}' is disabled in read-only /btw:ask mode"),
-                    is_error: true,
-                }
-            } else {
-                tools::execute_native_tool(&workdir, &name, &input).await
-            };
-            emit(
-                "btw.toolcall.updated",
-                json!({
-                    "sessionId": sid,
-                    "threadId": tid,
-                    "call": ToolCallInfo {
-                        call_id: call_id.clone(),
-                        session_id: sid.clone(),
-                        name,
-                        input,
-                        state: if res.is_error { ToolCallState::Failed } else { ToolCallState::Done },
-                        result: Some(res.content.clone()),
-                        is_error: res.is_error,
-                        duration_ms: None,
-                        detail: None,
-                    }
-                }),
-            );
-            result_blocks.push(ContentBlock::ToolResult {
-                call_id,
-                content: res.content,
-                is_error: res.is_error,
-            });
-        }
-
+        let result_blocks = run_tools(&args, Some(&tid), tool_calls).await;
         let tool_msg = BtwMessage {
             id: Uuid::new_v4().to_string(),
             thread_id: tid.clone(),
@@ -2481,13 +2556,4 @@ async fn run_btw_turn(
             json!({ "sessionId": sid, "threadId": tid, "message": tool_msg }),
         );
     }
-
-    active_btw
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&tid);
-    emit(
-        "btw.turn.completed",
-        json!({ "sessionId": sid, "threadId": tid }),
-    );
 }

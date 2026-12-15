@@ -390,6 +390,7 @@ pub async fn execute_native_tool(workdir: &str, name: &str, input: &Value) -> To
         "bash" => {
             let command = input.get("command").and_then(Value::as_str).unwrap_or("");
             match Command::new("bash")
+                .kill_on_drop(true)
                 .arg("-lc")
                 .arg(command)
                 .current_dir(workdir)

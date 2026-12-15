@@ -4,6 +4,7 @@
 
 pub mod engine;
 pub mod permissions;
+mod profile;
 pub mod skills;
 pub mod tools;
 
@@ -377,9 +378,67 @@ mod tests {
             .unwrap();
         assert_eq!(skills_res["skills"][0]["id"], json!("demo-skill"));
 
+        assert_eq!(
+            engine
+                .dispatch("empty", "session.branch", json!({"sessionId":sid}))
+                .await
+                .error
+                .unwrap()
+                .code,
+            "empty_session"
+        );
+        {
+            use jd_contracts::{ContentBlock, Message, Role};
+            let mut db = engine.storage.lock().unwrap();
+            db.set_session_skill(&sid, "demo-skill", true).unwrap();
+            db.set_session_mcp_server(&sid, "demo", true, None).unwrap();
+            db.save_artifact("original", &sid, "read_file", "full", "preview", "now")
+                .unwrap();
+            for (id, role, block) in [
+                (
+                    "1",
+                    Role::Assistant,
+                    ContentBlock::ToolCall {
+                        call_id: "call".into(),
+                        name: "read_file".into(),
+                        input: json!({}),
+                    },
+                ),
+                (
+                    "2",
+                    Role::User,
+                    ContentBlock::ToolResult {
+                        call_id: "call".into(),
+                        content: "[artifact id=original]".into(),
+                        is_error: false,
+                    },
+                ),
+                (
+                    "3",
+                    Role::User,
+                    ContentBlock::Text {
+                        text: "later".into(),
+                    },
+                ),
+            ] {
+                db.append_message(&Message {
+                    id: id.into(),
+                    session_id: sid.clone(),
+                    role,
+                    content: vec![block],
+                    created_at: id.into(),
+                    usage: None,
+                })
+                .unwrap();
+            }
+        }
         // Session branching
         let branch_res = engine
-            .dispatch("3", "session.branch", json!({"sessionId": sid}))
+            .dispatch(
+                "3",
+                "session.branch",
+                json!({"sessionId": sid,"messageId":"1"}),
+            )
             .await
             .result
             .unwrap();
@@ -390,6 +449,23 @@ mod tests {
                 .contains("branch")
         );
 
+        {
+            let branch = branch_res["session"]["id"].as_str().unwrap();
+            let db = engine.storage.lock().unwrap();
+            let messages = db.list_messages(branch).unwrap();
+            assert_eq!(messages.len(), 2);
+            let artifact = &db.list_artifacts(branch).unwrap()[0];
+            assert_ne!(artifact.id, "original");
+            assert_eq!(
+                json!(messages[1])["content"][0]["content"],
+                format!("[artifact id={}]", artifact.id)
+            );
+            assert_eq!(db.get_session_skills(branch).unwrap(), ["demo-skill"]);
+            assert_eq!(
+                db.get_session_mcp_servers(branch).unwrap()[0].server,
+                "demo"
+            );
+        }
         // BTW send turn
         let tid = engine
             .dispatch("4", "btw.create", json!({"sessionId": sid, "mode": "ask"}))
@@ -420,3 +496,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(tmp);
     }
 }
+
+#[cfg(test)]
+mod regression;
