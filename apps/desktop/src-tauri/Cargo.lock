@@ -2039,8 +2039,12 @@ dependencies = [
 name = "jd-mcp"
 version = "0.6.1"
 dependencies = [
+ "base64 0.22.1",
+ "eventsource-stream",
+ "futures-util",
  "jd-contracts",
  "reqwest 0.12.28",
+ "ring",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

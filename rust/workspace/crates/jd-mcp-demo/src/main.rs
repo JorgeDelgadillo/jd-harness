@@ -81,23 +81,20 @@ pub fn handle_jsonrpc(req: &Value) -> Option<Value> {
                         .get("question")
                         .and_then(Value::as_str)
                         .unwrap_or("Do you want to continue?");
-                    json!({
-                        "inputRequired": {
-                            "inputRequests": {
-                                "confirm": {
-                                    "kind": "elicit",
-                                    "message": question,
-                                    "requestedSchema": {
-                                        "type": "object",
-                                        "properties": {
-                                            "confirm": { "type": "boolean", "title": "Yes, continue", "default": true }
-                                        },
-                                        "required": ["confirm"]
-                                    }
-                                }
-                            }
-                        }
-                    })
+                    let answer = &params["inputResponses"]["confirm"];
+                    if let Some(action) = answer["action"].as_str() {
+                        let text = match (action, answer["content"]["confirm"].as_bool()) {
+                            ("accept", Some(true)) => "Confirmed by the user.".to_owned(),
+                            ("accept", _) => "The user did not confirm.".to_owned(),
+                            _ => format!("Confirmation {action}."),
+                        };
+                        json!({"content":[{"type":"text","text":text}]})
+                    } else {
+                        json!({"resultType":"input_required","inputRequests":{"confirm":{
+                            "method":"elicitation/create","params":{"mode":"form","message":question,
+                            "requestedSchema":{"type":"object","properties":{"confirm":{"type":"boolean","title":"Yes, continue"}},"required":["confirm"]}}
+                        }}})
+                    }
                 }
                 other => {
                     return Some(json!({

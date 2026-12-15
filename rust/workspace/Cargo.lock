@@ -654,6 +654,7 @@ dependencies = [
 name = "jd-core"
 version = "0.6.1"
 dependencies = [
+ "async-trait",
  "chrono",
  "jd-contracts",
  "jd-mcp",
@@ -674,8 +675,12 @@ dependencies = [
 name = "jd-mcp"
 version = "0.6.1"
 dependencies = [
+ "base64 0.22.1",
+ "eventsource-stream",
+ "futures-util",
  "jd-contracts",
  "reqwest",
+ "ring",
  "serde",
  "serde_json",
  "thiserror",
