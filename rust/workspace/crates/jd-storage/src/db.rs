@@ -226,3 +226,28 @@ fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
     let _ = conn.pragma_update(None, "foreign_keys", "ON");
     res
 }
+
+/// Snapshot committed pages, including WAL frames, without migrating the source.
+pub fn snapshot_legacy(source: &std::path::Path, target: &std::path::Path) -> rusqlite::Result<()> {
+    let conn = Connection::open_with_flags(source, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let version: String = conn.query_row(
+        "SELECT value FROM meta WHERE key='schema_version'",
+        [],
+        |row| row.get(0),
+    )?;
+    if !matches!(version.parse::<usize>(), Ok(v) if v > 0 && v <= MIGRATIONS.len()) {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    conn.execute(
+        "VACUUM INTO ?1",
+        [target
+            .to_str()
+            .ok_or_else(|| rusqlite::Error::InvalidPath(target.into()))?],
+    )?;
+    let copy = Connection::open(target)?;
+    let check: String = copy.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
+    if check != "ok" {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    Ok(())
+}

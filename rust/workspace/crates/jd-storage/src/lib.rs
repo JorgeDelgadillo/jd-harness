@@ -199,6 +199,63 @@ impl Storage {
         })
     }
 
+    /// Copy a validated transcript prefix and the session-owned data it references.
+    /// A failed copy must never leave an incomplete branch in the sidebar.
+    pub fn branch(
+        &self,
+        source: &Session,
+        id: &str,
+        messages: &mut [Message],
+        now: &str,
+        new_id: impl Fn() -> String,
+    ) -> Result<Session> {
+        let tx = self.conn.unchecked_transaction()?;
+        let title = format!(
+            "{} (branch)",
+            if source.title.is_empty() {
+                "Session"
+            } else {
+                &source.title
+            }
+        );
+        tx.execute("INSERT INTO sessions(id,title,project_id,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)",params![id,title,source.project_id,now])?;
+        tx.execute(
+            "UPDATE projects SET updated_at=?1 WHERE id=?2",
+            params![now, source.project_id],
+        )?;
+        tx.execute("INSERT INTO session_mcp_servers SELECT ?1,server_name,enabled_tools FROM session_mcp_servers WHERE session_id=?2", [id,&source.id])?;
+        tx.execute(
+            "INSERT INTO session_skills SELECT ?1,skill_id FROM session_skills WHERE session_id=?2",
+            [id, &source.id],
+        )?;
+        tx.execute("INSERT INTO session_task_state SELECT ?1,state_json,?3 FROM session_task_state WHERE session_id=?2", [id,&source.id,now])?;
+        let mut ids = Vec::new();
+        for artifact in self.list_artifacts(&source.id)? {
+            let copy = new_id();
+            tx.execute("INSERT INTO session_artifacts SELECT ?1,?2,tool_name,content,total_chars,total_lines,preview,created_at FROM session_artifacts WHERE id=?3",params![copy,id,artifact.id])?;
+            ids.push((
+                format!("artifact id={}", artifact.id),
+                format!("artifact id={copy}"),
+            ));
+        }
+        for msg in messages {
+            for block in &mut msg.content {
+                if let ContentBlock::ToolResult { content, .. } = block {
+                    for (old, new) in &ids {
+                        *content = content.replace(old, new);
+                    }
+                }
+            }
+            tx.execute("INSERT INTO messages(id,session_id,role,content,usage,created_at) VALUES(?1,?2,?3,?4,?5,?6)",
+                params![new_id(),id,msg.role.as_str(),serde_json::to_string(&msg.content)?,msg.usage.as_ref().map(serde_json::to_string).transpose()?,msg.created_at])?;
+        }
+        let branch = self
+            .get_session(id)?
+            .ok_or_else(|| StorageError::Invalid("Missing branch".into()))?;
+        tx.commit()?;
+        Ok(branch)
+    }
+
     pub fn list_sessions(&self) -> Result<Vec<Session>> {
         let mut stmt = self.conn.prepare(
             "SELECT s.id, s.title, s.project_id, p.workdir, s.backend, s.created_at, s.updated_at \
@@ -535,13 +592,17 @@ impl Storage {
         let row = self
             .conn
             .query_row(
-                "SELECT state_json FROM session_task_state WHERE session_id = ?1",
+                "SELECT state_json, updated_at FROM session_task_state WHERE session_id = ?1",
                 [session_id],
-                |row| row.get::<_, String>(0),
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
             )
             .optional()?;
         match row {
-            Some(json) => Ok(Some(serde_json::from_str(&json)?)),
+            Some((json, updated_at)) => {
+                let mut state: TaskState = serde_json::from_str(&json)?;
+                state.updated_at = updated_at;
+                Ok(Some(state))
+            }
             None => Ok(None),
         }
     }
@@ -958,17 +1019,25 @@ impl Storage {
         if q.is_empty() {
             return Ok(Vec::new());
         }
-        let like = format!("%{}%", q.to_lowercase());
+        let escaped = q.replace('!', "!!").replace('%', "!%").replace('_', "!_");
+        let like = format!("%{escaped}%");
         let mut stmt = self.conn.prepare(
             "SELECT m.session_id, s.title, m.id, m.role, m.content, m.created_at \
              FROM messages m JOIN sessions s ON s.id = m.session_id \
-             WHERE lower(m.content) LIKE ?1 ORDER BY m.created_at DESC LIMIT ?2",
+             WHERE m.content LIKE ?1 ESCAPE '!' COLLATE NOCASE ORDER BY m.created_at DESC LIMIT ?2",
         )?;
         let rows = stmt
             .query_map(params![like, limit as i64], |row| {
                 let role_s: String = row.get(3)?;
                 let content_s: String = row.get(4)?;
-                let snippet: String = content_s.chars().take(160).collect();
+                let blocks: Vec<ContentBlock> = serde_json::from_str(&content_s).map_err(|e| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        4,
+                        rusqlite::types::Type::Text,
+                        Box::new(e),
+                    )
+                })?;
+                let snippet = search_snippet(blocks, q);
                 Ok(SessionSearchHit {
                     session_id: row.get(0)?,
                     session_title: row.get(1)?,
@@ -985,6 +1054,41 @@ impl Storage {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows)
     }
+}
+
+fn search_snippet(blocks: Vec<ContentBlock>, query: &str) -> String {
+    let text = blocks
+        .into_iter()
+        .map(|block| match block {
+            ContentBlock::Text { text } => text,
+            ContentBlock::ToolCall { name, input, .. } => format!("{name} {input}"),
+            ContentBlock::ToolResult { content, .. } => content,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let lower = text.to_lowercase();
+    let Some(offset) = lower.find(&query.to_lowercase()) else {
+        return text
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .take(180)
+            .collect();
+    };
+    let index = lower[..offset].encode_utf16().count();
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let start = index.saturating_sub(90).min(units.len());
+    let end = (index + query.encode_utf16().count() + 90).min(units.len());
+    let snippet = String::from_utf16_lossy(&units[start..end])
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!(
+        "{}{snippet}{}",
+        if start > 0 { "…" } else { "" },
+        if end < units.len() { "…" } else { "" }
+    )
 }
 
 #[cfg(test)]
