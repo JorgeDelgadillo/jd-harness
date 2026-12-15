@@ -738,7 +738,10 @@ impl CoreEngine {
 
             // ---- OpenCode ----
             "opencode.status" => {
-                let status = self.opencode.status().await;
+                let status = self
+                    .opencode
+                    .status(Some(self.default_workdir.as_str()))
+                    .await;
                 self.emit("opencode.status", json!({ "status": status }));
                 Ok(json!({ "status": status }))
             }

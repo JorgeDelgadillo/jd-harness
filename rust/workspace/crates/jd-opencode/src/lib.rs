@@ -198,7 +198,10 @@ fn parse_models_payload(val: &Value) -> Vec<ModelInfo> {
     items
         .iter()
         .filter_map(|m| {
-            let raw_id = m.get("id")?.as_str()?;
+            let raw_id = m
+                .get("modelID")
+                .or_else(|| m.get("id"))
+                .and_then(Value::as_str)?;
             let provider_id = m
                 .get("providerID")
                 .or_else(|| m.get("providerId"))
@@ -216,8 +219,14 @@ fn parse_models_payload(val: &Value) -> Vec<ModelInfo> {
                 .pointer("/limit/context")
                 .or_else(|| m.get("contextLength"))
                 .and_then(Value::as_u64);
-            let input_price_per_m_tok = m.pointer("/cost/input").and_then(Value::as_f64);
-            let output_price_per_m_tok = m.pointer("/cost/output").and_then(Value::as_f64);
+            let input_price_per_m_tok = m
+                .pointer("/cost/0/input")
+                .or_else(|| m.pointer("/cost/input"))
+                .and_then(Value::as_f64);
+            let output_price_per_m_tok = m
+                .pointer("/cost/0/output")
+                .or_else(|| m.pointer("/cost/output"))
+                .and_then(Value::as_f64);
             Some(ModelInfo {
                 id,
                 name,
@@ -364,9 +373,9 @@ impl OpenCodeHost {
         Ok(resp.json().await.unwrap_or_else(|_| json!({})))
     }
 
-    pub async fn status(&mut self) -> OpenCodeStatus {
+    pub async fn status(&mut self, directory: Option<&str>) -> OpenCodeStatus {
         if !self.last_status.running {
-            return self.refresh(None).await;
+            return self.refresh(directory).await;
         }
         self.last_status.clone()
     }
@@ -391,9 +400,12 @@ impl OpenCodeHost {
             return self.last_status.clone();
         }
 
-        let loc_query: Vec<(&str, String)> = directory
-            .map(|d| vec![("location", json!({ "directory": d }).to_string())])
-            .unwrap_or_default();
+        let dir_owned = directory.map(str::to_owned).unwrap_or_else(|| {
+            std::env::current_dir()
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_else(|_| ".".to_owned())
+        });
+        let loc_query: Vec<(&str, String)> = vec![("location[directory]", dir_owned)];
 
         let creds_val = self
             .get_json("/api/credential", &[])
