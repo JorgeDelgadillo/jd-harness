@@ -429,46 +429,53 @@ fn write_line(state: &Arc<CoreState>, message: &Value) {
 }
 
 /// Generic relay: the webview calls this for every core command.
+/// Runs off the main UI thread so slow RPCs (model discovery, OpenCode startup)
+/// never freeze the desktop window.
 #[tauri::command]
-fn core_command(
+async fn core_command(
     state: State<'_, Arc<CoreState>>,
     method: String,
     params: Value,
 ) -> Result<Value, String> {
-    let id = format!("c{}", NEXT_ID.fetch_add(1, Ordering::Relaxed));
-    let (tx, rx) = mpsc::channel::<Value>();
-    state
-        .pending
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(id.clone(), tx);
+    let state = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let id = format!("c{}", NEXT_ID.fetch_add(1, Ordering::Relaxed));
+        let (tx, rx) = mpsc::channel::<Value>();
+        state
+            .pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id.clone(), tx);
 
-    write_line(
-        state.inner(),
-        &json!({"kind": "request", "id": id, "method": method, "params": params}),
-    );
+        write_line(
+            &state,
+            &json!({"kind": "request", "id": id, "method": method, "params": params}),
+        );
 
-    match rx.recv_timeout(Duration::from_secs(60)) {
-        Ok(response) => {
-            if let Some(error) = response.get("error") {
-                Err(error
-                    .get("message")
-                    .and_then(Value::as_str)
-                    .unwrap_or("core error")
-                    .to_string())
-            } else {
-                Ok(response.get("result").cloned().unwrap_or(Value::Null))
+        match rx.recv_timeout(Duration::from_secs(60)) {
+            Ok(response) => {
+                if let Some(error) = response.get("error") {
+                    Err(error
+                        .get("message")
+                        .and_then(Value::as_str)
+                        .unwrap_or("core error")
+                        .to_string())
+                } else {
+                    Ok(response.get("result").cloned().unwrap_or(Value::Null))
+                }
+            }
+            Err(_) => {
+                state
+                    .pending
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(&id);
+                Err("timed out waiting for the core".into())
             }
         }
-        Err(_) => {
-            state
-                .pending
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .remove(&id);
-            Err("timed out waiting for the core".into())
-        }
-    }
+    })
+    .await
+    .map_err(|e| format!("core_command task failed: {e}"))?
 }
 
 #[tauri::command]

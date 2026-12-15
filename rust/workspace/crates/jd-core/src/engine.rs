@@ -108,12 +108,12 @@ impl Default for CoreConfig {
 pub struct CoreEngine {
     pub home_dir: PathBuf,
     pub default_workdir: String,
-    pub storage: Storage,
+    pub storage: Arc<Mutex<Storage>>,
     pub config: CoreConfig,
     pub mcp: McpHost,
     pub opencode: OpenCodeHost,
     pub event_tx: mpsc::UnboundedSender<CoreEvent>,
-    active_turns: HashMap<String, CancellationToken>,
+    active_turns: Arc<Mutex<HashMap<String, CancellationToken>>>,
     override_provider: Option<Arc<dyn LlmProvider>>,
     shell_rpc: Option<ShellRpc>,
 }
@@ -137,15 +137,19 @@ impl CoreEngine {
         Ok(Self {
             home_dir,
             default_workdir,
-            storage,
+            storage: Arc::new(Mutex::new(storage)),
             config,
             mcp: McpHost::new(),
             opencode: OpenCodeHost::default(),
             event_tx,
-            active_turns: HashMap::new(),
+            active_turns: Arc::new(Mutex::new(HashMap::new())),
             override_provider: None,
             shell_rpc: None,
         })
+    }
+
+    fn db(&self) -> std::sync::MutexGuard<'_, Storage> {
+        self.storage.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn with_provider(mut self, provider: Arc<dyn LlmProvider>) -> Self {
@@ -244,7 +248,7 @@ impl CoreEngine {
             // ---- Projects ----
             "project.list" => {
                 let projects = self
-                    .storage
+                    .db()
                     .list_projects()
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 Ok(json!({ "projects": projects }))
@@ -260,7 +264,7 @@ impl CoreEngine {
                     .unwrap_or(workdir);
                 let id = Uuid::new_v4().to_string();
                 let proj = self
-                    .storage
+                    .db()
                     .create_project(&id, name, workdir, &now)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 self.emit("project.created", json!({ "project": proj }));
@@ -271,7 +275,7 @@ impl CoreEngine {
                     .get("projectId")
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "projectId is required".into()))?;
-                self.storage
+                self.db()
                     .delete_project(pid)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 self.emit("project.deleted", json!({ "projectId": pid }));
@@ -293,7 +297,7 @@ impl CoreEngine {
                         });
                 let title = params.get("title").and_then(Value::as_str);
                 let sess = self
-                    .storage
+                    .db()
                     .create_session(
                         &id,
                         project_id,
@@ -308,7 +312,7 @@ impl CoreEngine {
             }
             "session.list" => {
                 let sessions = self
-                    .storage
+                    .db()
                     .list_sessions()
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 Ok(json!({ "sessions": sessions }))
@@ -319,11 +323,11 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "sessionId is required".into()))?;
                 let messages = self
-                    .storage
+                    .db()
                     .list_messages(sid)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 let usage = self
-                    .storage
+                    .db()
                     .get_session_usage(sid)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 Ok(json!({ "messages": messages, "usage": usage }))
@@ -333,7 +337,7 @@ impl CoreEngine {
                     .get("sessionId")
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "sessionId is required".into()))?;
-                self.storage
+                self.db()
                     .delete_session(sid)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 Ok(json!({ "ok": true }))
@@ -341,7 +345,7 @@ impl CoreEngine {
             "session.search" => {
                 let query = params.get("query").and_then(Value::as_str).unwrap_or("");
                 let hits = self
-                    .storage
+                    .db()
                     .search_messages(query, 50)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 Ok(json!({ "hits": hits }))
@@ -354,11 +358,11 @@ impl CoreEngine {
                 let backend: AgentBackend =
                     serde_json::from_value(params.get("backend").cloned().unwrap_or(Value::Null))
                         .map_err(|e| ("invalid_params", e.to_string()))?;
-                self.storage
+                self.db()
                     .set_session_backend(sid, backend)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 let session = self
-                    .storage
+                    .db()
                     .get_session(sid)
                     .map_err(|e| ("storage_error", e.to_string()))?
                     .ok_or(("not_found", "Unknown session".into()))?;
@@ -379,7 +383,7 @@ impl CoreEngine {
                     .ok_or(("invalid_params", "content is required".into()))?
                     .to_owned();
                 let session = self
-                    .storage
+                    .db()
                     .get_session(&sid)
                     .map_err(|e| ("storage_error", e.to_string()))?
                     .ok_or(("not_found", "Unknown session".into()))?;
@@ -392,7 +396,7 @@ impl CoreEngine {
                     created_at: now.clone(),
                     usage: None,
                 };
-                self.storage
+                self.db()
                     .append_message(&user_msg)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 self.emit(
@@ -416,7 +420,7 @@ impl CoreEngine {
                         created_at: Self::now_iso(),
                         usage: None,
                     };
-                    let _ = self.storage.append_message(&err_msg);
+                    let _ = self.db().append_message(&err_msg);
                     self.emit(
                         "message.completed",
                         json!({ "sessionId": sid, "message": err_msg }),
@@ -426,8 +430,19 @@ impl CoreEngine {
                 }
 
                 let cancel = CancellationToken::new();
-                self.active_turns.insert(sid.clone(), cancel.clone());
+                self.active_turns
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(sid.clone(), cancel.clone());
+
                 let provider = self.active_provider();
+                let provider_name = self.config.provider.clone();
+                let model_name = self.config.model.clone();
+                let storage = Arc::clone(&self.storage);
+                let active_turns = Arc::clone(&self.active_turns);
+                let event_tx = self.event_tx.clone();
+                let workdir = session.workdir.clone();
+
                 let tool_schemas = tools::native_tool_schemas();
                 let tool_names: Vec<&str> = tool_schemas.iter().map(|t| t.name.as_str()).collect();
                 let system_prompt = format!(
@@ -439,208 +454,219 @@ impl CoreEngine {
                     - Make minimal, focused edits.\n\
                     - After using tools, briefly report what you did.\n\
                     - Available tools: {}.",
-                    session.workdir,
+                    workdir,
                     &now[..now.len().min(10)],
                     tool_names.join(", ")
                 );
 
-                const MAX_STEPS: usize = 16;
-                for _step in 0..MAX_STEPS {
-                    if cancel.is_cancelled() {
-                        break;
-                    }
-                    let history = self
-                        .storage
-                        .list_messages(&sid)
-                        .map_err(|e| ("storage_error", e.to_string()))?;
-                    let provider_msgs: Vec<ProviderMessage> = history
-                        .into_iter()
-                        .map(|m| ProviderMessage {
-                            role: m.role,
-                            content: m.content,
-                        })
-                        .collect();
-
-                    let (stx, mut srx) = mpsc::channel(64);
-                    let req = StreamRequest {
-                        api_key: api_key.clone(),
-                        model: self.config.model.clone(),
-                        system: system_prompt.clone(),
-                        messages: provider_msgs,
-                        tools: tool_schemas.clone(),
-                        max_tokens: 4096,
+                // Run the streaming + multi-step tool loop in the background so
+                // `message.send` returns immediately and the UI / `turn.abort` stay responsive.
+                tokio::spawn(async move {
+                    let emit = |event: &str, params: Value| {
+                        let _ = event_tx.send(CoreEvent::new(event, params));
                     };
 
-                    let prov = Arc::clone(&provider);
-                    let cancel_step = cancel.clone();
-                    let stream_task =
-                        tokio::spawn(async move { prov.stream(req, stx, cancel_step).await });
+                    const MAX_STEPS: usize = 16;
+                    for _step in 0..MAX_STEPS {
+                        if cancel.is_cancelled() {
+                            break;
+                        }
+                        let history = {
+                            let db = storage.lock().unwrap_or_else(|e| e.into_inner());
+                            db.list_messages(&sid).unwrap_or_default()
+                        };
+                        let provider_msgs: Vec<ProviderMessage> = history
+                            .into_iter()
+                            .map(|m| ProviderMessage {
+                                role: m.role,
+                                content: m.content,
+                            })
+                            .collect();
 
-                    let assistant_id = Uuid::new_v4().to_string();
-                    let mut acc_text = String::new();
-                    let mut tool_calls: Vec<(String, String, Value)> = Vec::new();
-                    let mut final_usage = None;
-                    let mut stream_err: Option<String> = None;
+                        let (stx, mut srx) = mpsc::channel(64);
+                        let req = StreamRequest {
+                            api_key: api_key.clone(),
+                            model: model_name.clone(),
+                            system: system_prompt.clone(),
+                            messages: provider_msgs,
+                            tools: tool_schemas.clone(),
+                            max_tokens: 4096,
+                        };
 
-                    while let Some(ev) = srx.recv().await {
-                        match ev {
-                            StreamEvent::TextDelta(d) => {
-                                acc_text.push_str(&d);
-                                self.emit(
-                                    "message.delta",
-                                    json!({ "sessionId": sid, "messageId": assistant_id, "delta": d }),
+                        let prov = Arc::clone(&provider);
+                        let cancel_step = cancel.clone();
+                        let stream_task =
+                            tokio::spawn(async move { prov.stream(req, stx, cancel_step).await });
+
+                        let assistant_id = Uuid::new_v4().to_string();
+                        let mut acc_text = String::new();
+                        let mut tool_calls: Vec<(String, String, Value)> = Vec::new();
+                        let mut final_usage = None;
+                        let mut stream_err: Option<String> = None;
+
+                        while let Some(ev) = srx.recv().await {
+                            match ev {
+                                StreamEvent::TextDelta(d) => {
+                                    acc_text.push_str(&d);
+                                    emit(
+                                        "message.delta",
+                                        json!({ "sessionId": sid, "messageId": assistant_id, "delta": d }),
+                                    );
+                                }
+                                StreamEvent::ToolCall {
+                                    call_id,
+                                    name,
+                                    input,
+                                } => {
+                                    tool_calls.push((call_id, name, input));
+                                }
+                                StreamEvent::Done { usage } => {
+                                    final_usage = Some(usage);
+                                }
+                                StreamEvent::Error(e) => {
+                                    emit("log", json!({ "level": "error", "message": e }));
+                                    stream_err = Some(e);
+                                }
+                            }
+                        }
+
+                        match stream_task.await {
+                            Ok(Err(err)) => {
+                                let msg = err.to_string();
+                                emit("log", json!({ "level": "error", "message": msg }));
+                                stream_err = Some(msg);
+                            }
+                            Err(join_err) => {
+                                let msg = format!("Stream task panicked: {join_err}");
+                                emit("log", json!({ "level": "error", "message": msg }));
+                                stream_err = Some(msg);
+                            }
+                            Ok(Ok(())) => {}
+                        }
+
+                        if acc_text.is_empty()
+                            && tool_calls.is_empty()
+                            && let Some(err) = stream_err
+                        {
+                            acc_text = format!("Error from {provider_name} ({model_name}): {err}");
+                        }
+
+                        let mut blocks: Vec<ContentBlock> = Vec::new();
+                        if !acc_text.is_empty() {
+                            blocks.push(ContentBlock::Text { text: acc_text });
+                        }
+                        for (call_id, name, input) in &tool_calls {
+                            blocks.push(ContentBlock::ToolCall {
+                                call_id: call_id.clone(),
+                                name: name.clone(),
+                                input: input.clone(),
+                            });
+                        }
+
+                        let done_at = Self::now_iso();
+                        let assistant_msg = Message {
+                            id: assistant_id,
+                            session_id: sid.clone(),
+                            role: Role::Assistant,
+                            content: blocks,
+                            created_at: done_at.clone(),
+                            usage: final_usage.clone(),
+                        };
+                        {
+                            let mut db = storage.lock().unwrap_or_else(|e| e.into_inner());
+                            let _ = db.append_message(&assistant_msg);
+                            if let Some(u) = final_usage {
+                                let _ = db.append_usage(
+                                    &sid,
+                                    &provider_name,
+                                    &model_name,
+                                    u.input_tokens,
+                                    u.output_tokens,
+                                    None,
+                                    None,
+                                    &done_at,
                                 );
                             }
-                            StreamEvent::ToolCall {
+                        }
+                        emit(
+                            "message.completed",
+                            json!({ "sessionId": sid, "message": assistant_msg }),
+                        );
+
+                        if tool_calls.is_empty() || cancel.is_cancelled() {
+                            break;
+                        }
+
+                        let mut result_blocks: Vec<ContentBlock> =
+                            Vec::with_capacity(tool_calls.len());
+                        for (call_id, name, input) in tool_calls {
+                            let running_info = ToolCallInfo {
+                                call_id: call_id.clone(),
+                                session_id: sid.clone(),
+                                name: name.clone(),
+                                input: input.clone(),
+                                state: ToolCallState::Running,
+                                result: None,
+                                is_error: false,
+                                duration_ms: None,
+                                detail: None,
+                            };
+                            emit("toolcall.updated", json!({ "call": running_info }));
+
+                            let started = std::time::Instant::now();
+                            let res = tools::execute_native_tool(&workdir, &name, &input).await;
+                            let elapsed_ms = started.elapsed().as_millis() as u64;
+                            let bounded: String = res.content.chars().take(32_000).collect();
+
+                            let finished_info = ToolCallInfo {
+                                call_id: call_id.clone(),
+                                session_id: sid.clone(),
+                                name: name.clone(),
+                                input: input.clone(),
+                                state: if res.is_error {
+                                    ToolCallState::Failed
+                                } else {
+                                    ToolCallState::Done
+                                },
+                                result: Some(bounded.clone()),
+                                is_error: res.is_error,
+                                duration_ms: Some(elapsed_ms),
+                                detail: None,
+                            };
+                            emit("toolcall.updated", json!({ "call": finished_info }));
+
+                            result_blocks.push(ContentBlock::ToolResult {
                                 call_id,
-                                name,
-                                input,
-                            } => {
-                                tool_calls.push((call_id, name, input));
-                            }
-                            StreamEvent::Done { usage } => {
-                                final_usage = Some(usage);
-                            }
-                            StreamEvent::Error(e) => {
-                                self.emit("log", json!({ "level": "error", "message": e }));
-                                stream_err = Some(e);
-                            }
+                                content: bounded,
+                                is_error: res.is_error,
+                            });
                         }
-                    }
 
-                    match stream_task.await {
-                        Ok(Err(err)) => {
-                            let msg = err.to_string();
-                            self.emit("log", json!({ "level": "error", "message": msg }));
-                            stream_err = Some(msg);
+                        let tool_msg = Message {
+                            id: Uuid::new_v4().to_string(),
+                            session_id: sid.clone(),
+                            role: Role::User,
+                            content: result_blocks,
+                            created_at: Self::now_iso(),
+                            usage: None,
+                        };
+                        {
+                            let mut db = storage.lock().unwrap_or_else(|e| e.into_inner());
+                            let _ = db.append_message(&tool_msg);
                         }
-                        Err(join_err) => {
-                            let msg = format!("Stream task panicked: {join_err}");
-                            self.emit("log", json!({ "level": "error", "message": msg }));
-                            stream_err = Some(msg);
-                        }
-                        Ok(Ok(())) => {}
-                    }
-
-                    if acc_text.is_empty()
-                        && tool_calls.is_empty()
-                        && let Some(err) = stream_err
-                    {
-                        acc_text = format!(
-                            "Error from {} ({}): {}",
-                            self.config.provider, self.config.model, err
+                        emit(
+                            "message.completed",
+                            json!({ "sessionId": sid, "message": tool_msg }),
                         );
                     }
 
-                    let mut blocks: Vec<ContentBlock> = Vec::new();
-                    if !acc_text.is_empty() {
-                        blocks.push(ContentBlock::Text { text: acc_text });
-                    }
-                    for (call_id, name, input) in &tool_calls {
-                        blocks.push(ContentBlock::ToolCall {
-                            call_id: call_id.clone(),
-                            name: name.clone(),
-                            input: input.clone(),
-                        });
-                    }
+                    active_turns
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .remove(&sid);
+                    emit("turn.completed", json!({ "sessionId": sid }));
+                });
 
-                    let done_at = Self::now_iso();
-                    let assistant_msg = Message {
-                        id: assistant_id,
-                        session_id: sid.clone(),
-                        role: Role::Assistant,
-                        content: blocks,
-                        created_at: done_at.clone(),
-                        usage: final_usage.clone(),
-                    };
-                    self.storage
-                        .append_message(&assistant_msg)
-                        .map_err(|e| ("storage_error", e.to_string()))?;
-                    if let Some(u) = final_usage {
-                        let _ = self.storage.append_usage(
-                            &sid,
-                            &self.config.provider,
-                            &self.config.model,
-                            u.input_tokens,
-                            u.output_tokens,
-                            None,
-                            None,
-                            &done_at,
-                        );
-                    }
-                    self.emit(
-                        "message.completed",
-                        json!({ "sessionId": sid, "message": assistant_msg }),
-                    );
-
-                    if tool_calls.is_empty() {
-                        break;
-                    }
-
-                    // Execute requested tools and append ToolResult blocks for the next step.
-                    let mut result_blocks: Vec<ContentBlock> = Vec::with_capacity(tool_calls.len());
-                    for (call_id, name, input) in tool_calls {
-                        let running_info = ToolCallInfo {
-                            call_id: call_id.clone(),
-                            session_id: sid.clone(),
-                            name: name.clone(),
-                            input: input.clone(),
-                            state: ToolCallState::Running,
-                            result: None,
-                            is_error: false,
-                            duration_ms: None,
-                            detail: None,
-                        };
-                        self.emit("toolcall.updated", json!({ "call": running_info }));
-
-                        let started = std::time::Instant::now();
-                        let res = tools::execute_native_tool(&session.workdir, &name, &input).await;
-                        let elapsed_ms = started.elapsed().as_millis() as u64;
-                        let bounded: String = res.content.chars().take(32_000).collect();
-
-                        let finished_info = ToolCallInfo {
-                            call_id: call_id.clone(),
-                            session_id: sid.clone(),
-                            name: name.clone(),
-                            input: input.clone(),
-                            state: if res.is_error {
-                                ToolCallState::Failed
-                            } else {
-                                ToolCallState::Done
-                            },
-                            result: Some(bounded.clone()),
-                            is_error: res.is_error,
-                            duration_ms: Some(elapsed_ms),
-                            detail: None,
-                        };
-                        self.emit("toolcall.updated", json!({ "call": finished_info }));
-
-                        result_blocks.push(ContentBlock::ToolResult {
-                            call_id,
-                            content: bounded,
-                            is_error: res.is_error,
-                        });
-                    }
-
-                    let tool_msg = Message {
-                        id: Uuid::new_v4().to_string(),
-                        session_id: sid.clone(),
-                        role: Role::User,
-                        content: result_blocks,
-                        created_at: Self::now_iso(),
-                        usage: None,
-                    };
-                    self.storage
-                        .append_message(&tool_msg)
-                        .map_err(|e| ("storage_error", e.to_string()))?;
-                    self.emit(
-                        "message.completed",
-                        json!({ "sessionId": sid, "message": tool_msg }),
-                    );
-                }
-
-                self.active_turns.remove(&sid);
-                self.emit("turn.completed", json!({ "sessionId": sid }));
                 Ok(json!({ "ok": true }))
             }
             "turn.abort" => {
@@ -648,10 +674,15 @@ impl CoreEngine {
                     .get("sessionId")
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "sessionId is required".into()))?;
-                if let Some(tok) = self.active_turns.remove(sid) {
+                if let Some(tok) = self
+                    .active_turns
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(sid)
+                {
                     tok.cancel();
                 }
-                let _ = self.storage.increment_session_metric(sid, "aborts", &now);
+                let _ = self.db().increment_session_metric(sid, "aborts", &now);
                 self.emit("turn.aborted", json!({ "sessionId": sid }));
                 Ok(json!({ "ok": true }))
             }
@@ -776,7 +807,7 @@ impl CoreEngine {
             "usage.get" => {
                 let sid = params.get("sessionId").and_then(Value::as_str);
                 let sessions = self
-                    .storage
+                    .db()
                     .get_usage_breakdown(sid)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 Ok(json!({ "sessions": sessions }))
@@ -787,7 +818,7 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "sessionId is required".into()))?;
                 let metrics = self
-                    .storage
+                    .db()
                     .get_session_metrics(sid)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 Ok(json!({ "metrics": metrics }))
@@ -800,7 +831,7 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "sessionId is required".into()))?;
                 let sess = self
-                    .storage
+                    .db()
                     .get_session(sid)
                     .map_err(|e| ("storage_error", e.to_string()))?
                     .ok_or(("not_found", "Unknown session".into()))?;
@@ -821,7 +852,7 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "path is required".into()))?;
                 let sess = self
-                    .storage
+                    .db()
                     .get_session(sid)
                     .map_err(|e| ("storage_error", e.to_string()))?
                     .ok_or(("not_found", "Unknown session".into()))?;
@@ -835,7 +866,7 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "sessionId is required".into()))?;
                 let sess = self
-                    .storage
+                    .db()
                     .get_session(sid)
                     .map_err(|e| ("storage_error", e.to_string()))?
                     .ok_or(("not_found", "Unknown session".into()))?;
@@ -853,7 +884,7 @@ impl CoreEngine {
                     .and_then(Value::as_bool)
                     .unwrap_or(false);
                 let sess = self
-                    .storage
+                    .db()
                     .get_session(sid)
                     .map_err(|e| ("storage_error", e.to_string()))?
                     .ok_or(("not_found", "Unknown session".into()))?;
@@ -902,7 +933,7 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "sessionId is required".into()))?;
                 let servers = self
-                    .storage
+                    .db()
                     .get_session_mcp_servers(sid)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 Ok(json!({ "servers": servers }))
@@ -924,7 +955,7 @@ impl CoreEngine {
                     .get("tools")
                     .and_then(|v| serde_json::from_value(v.clone()).ok());
                 let servers = self
-                    .storage
+                    .db()
                     .set_session_mcp_server(sid, server, enabled, tools.as_deref())
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 self.emit(
@@ -941,7 +972,7 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "sessionId is required".into()))?;
                 let active = self
-                    .storage
+                    .db()
                     .get_session_skills(sid)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 Ok(json!({ "skills": [], "activeSkillIds": active }))
@@ -960,7 +991,7 @@ impl CoreEngine {
                     .and_then(Value::as_bool)
                     .unwrap_or(true);
                 let active_ids = self
-                    .storage
+                    .db()
                     .set_session_skill(sid, skill_id, active)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 self.emit(
@@ -977,7 +1008,7 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "sessionId is required".into()))?;
                 let state = self
-                    .storage
+                    .db()
                     .get_task_state(sid)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 Ok(json!({ "taskState": state }))
@@ -995,7 +1026,7 @@ impl CoreEngine {
                 )
                 .map_err(|e| ("invalid_params", e.to_string()))?;
                 state.updated_at = now;
-                self.storage
+                self.db()
                     .set_task_state(sid, &state)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 self.emit(
@@ -1010,7 +1041,7 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "sessionId is required".into()))?;
                 let artifacts = self
-                    .storage
+                    .db()
                     .list_artifacts(sid)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 Ok(json!({ "artifacts": artifacts }))
@@ -1023,7 +1054,7 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "sessionId is required".into()))?;
                 let threads = self
-                    .storage
+                    .db()
                     .list_btw_threads(sid)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 Ok(json!({ "threads": threads }))
@@ -1043,7 +1074,7 @@ impl CoreEngine {
                 let title = params.get("title").and_then(Value::as_str).unwrap_or("");
                 let id = Uuid::new_v4().to_string();
                 let thread = self
-                    .storage
+                    .db()
                     .create_btw_thread(&id, sid, mode, title, &now)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 self.emit("btw.created", json!({ "thread": thread }));
@@ -1055,12 +1086,12 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "threadId is required".into()))?;
                 let thread = self
-                    .storage
+                    .db()
                     .get_btw_thread(tid)
                     .map_err(|e| ("storage_error", e.to_string()))?
                     .ok_or(("not_found", "Unknown BTW thread".into()))?;
                 let messages = self
-                    .storage
+                    .db()
                     .list_btw_messages(tid)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 Ok(json!({ "thread": thread, "messages": messages, "turnActive": false }))
@@ -1071,11 +1102,11 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "threadId is required".into()))?;
                 let thread = self
-                    .storage
+                    .db()
                     .get_btw_thread(tid)
                     .map_err(|e| ("storage_error", e.to_string()))?
                     .ok_or(("not_found", "Unknown BTW thread".into()))?;
-                self.storage
+                self.db()
                     .clear_btw_messages(tid, &now)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 self.emit(
@@ -1090,10 +1121,10 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .ok_or(("invalid_params", "threadId is required".into()))?;
                 let thread = self
-                    .storage
+                    .db()
                     .get_btw_thread(tid)
                     .map_err(|e| ("storage_error", e.to_string()))?;
-                self.storage
+                self.db()
                     .delete_btw_thread(tid)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 if let Some(t) = thread {
@@ -1117,12 +1148,12 @@ impl CoreEngine {
                 )
                 .map_err(|e| ("invalid_params", e.to_string()))?;
                 let thread = self
-                    .storage
+                    .db()
                     .get_btw_thread(tid)
                     .map_err(|e| ("storage_error", e.to_string()))?
                     .ok_or(("not_found", "Unknown BTW thread".into()))?;
                 let msgs = self
-                    .storage
+                    .db()
                     .list_btw_messages(tid)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 let body = msgs
@@ -1163,7 +1194,7 @@ impl CoreEngine {
                     created_at: now,
                     usage: None,
                 };
-                self.storage
+                self.db()
                     .append_message(&msg)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 Ok(json!({ "message": msg }))
@@ -1178,7 +1209,7 @@ impl CoreEngine {
                     .and_then(Value::as_str)
                     .unwrap_or("markdown");
                 let msgs = self
-                    .storage
+                    .db()
                     .list_messages(sid)
                     .map_err(|e| ("storage_error", e.to_string()))?;
                 let ext = if format == "json" { "json" } else { "md" };

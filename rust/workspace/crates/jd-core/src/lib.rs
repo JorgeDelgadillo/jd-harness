@@ -140,20 +140,21 @@ mod tests {
             .await;
         assert!(send.error.is_none());
 
+        let mut saw_completed = false;
+        while let Some(ev) = rx.recv().await {
+            if ev.event == "turn.completed" {
+                saw_completed = true;
+                break;
+            }
+        }
+        assert!(saw_completed);
+
         let open = engine
             .dispatch("3", "session.open", json!({"sessionId": sid}))
             .await;
         let msgs = open.result.unwrap()["messages"].as_array().unwrap().clone();
         assert_eq!(msgs.len(), 2);
         assert_eq!(msgs[1]["content"][0]["text"], json!("Rust core works!"));
-
-        let mut saw_completed = false;
-        while let Ok(ev) = rx.try_recv() {
-            if ev.event == "turn.completed" {
-                saw_completed = true;
-            }
-        }
-        assert!(saw_completed);
         let _ = std::fs::remove_dir_all(tmp);
     }
 
@@ -205,6 +206,17 @@ mod tests {
             .await;
         assert!(send.error.is_none());
 
+        let mut saw_tool_done = false;
+        while let Some(ev) = rx.recv().await {
+            if ev.event == "toolcall.updated" && ev.params["call"]["state"] == json!("done") {
+                saw_tool_done = true;
+            }
+            if ev.event == "turn.completed" {
+                break;
+            }
+        }
+        assert!(saw_tool_done);
+
         let open = engine
             .dispatch("3", "session.open", json!({"sessionId": sid}))
             .await;
@@ -219,14 +231,6 @@ mod tests {
             msgs[3]["content"][0]["text"],
             json!("File says: hello from rust tool")
         );
-
-        let mut saw_tool_done = false;
-        while let Ok(ev) = rx.try_recv() {
-            if ev.event == "toolcall.updated" && ev.params["call"]["state"] == json!("done") {
-                saw_tool_done = true;
-            }
-        }
-        assert!(saw_tool_done);
         let _ = std::fs::remove_dir_all(tmp);
     }
 }
