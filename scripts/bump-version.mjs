@@ -97,23 +97,50 @@ function main() {
   ) {
     changed = true;
   }
+  if (
+    replaceVersionField(
+      "rust/workspace/Cargo.toml",
+      /^version\s*=\s*"[^"]+"/m,
+      `version = "${nextVersion}"`,
+    )
+  ) {
+    changed = true;
+  }
+  if (
+    replaceVersionField(
+      "rust/workspace/crates/jd-contracts/src/lib.rs",
+      /CORE_VERSION:\s*&str\s*=\s*"[^"]+"/,
+      `CORE_VERSION: &str = "${nextVersion}"`,
+    )
+  ) {
+    changed = true;
+  }
+  if (
+    replaceVersionField(
+      "rust/desktop-ui/Cargo.toml",
+      /^version\s*=\s*"[^"]+"/m,
+      `version = "${nextVersion}"`,
+    )
+  ) {
+    changed = true;
+  }
 
-  // Keep Cargo.lock in sync with Cargo.toml when cargo is available.
+  // Keep Cargo.lock files in sync with Cargo.toml when cargo is available.
   if (changed) {
-    try {
-      execFileSync(
-        "cargo",
-        [
-          "metadata",
-          "--manifest-path",
-          path.join(root, "apps/desktop/src-tauri/Cargo.toml"),
-          "--format-version",
-          "1",
-        ],
-        { stdio: "ignore" },
-      );
-    } catch {
-      console.warn("[bump-version] cargo not available; update Cargo.lock before committing");
+    for (const manifest of [
+      "apps/desktop/src-tauri/Cargo.toml",
+      "rust/workspace/Cargo.toml",
+      "rust/desktop-ui/Cargo.toml",
+    ]) {
+      try {
+        execFileSync(
+          "cargo",
+          ["metadata", "--manifest-path", path.join(root, manifest), "--format-version", "1"],
+          { stdio: "ignore" },
+        );
+      } catch {
+        console.warn(`[bump-version] cargo not available; update lockfile for ${manifest}`);
+      }
     }
   }
 

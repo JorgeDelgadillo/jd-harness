@@ -313,7 +313,7 @@ to run it.
    count of blockers AND the list of what a decision closed instead of a case: the items waived,
    the families attested and the obligations bound by hand. The `obligations_check` tool returns
    them as `waived`, `attested` and `closed_by_binding`; with the CLI, read `obligations <repo>
-   --check --json` (`waived`, `attested`) and `obligations <repo> --evidence` (the entries in the
+--check --json` (`waived`, `attested`) and `obligations <repo> --evidence` (the entries in the
    state `declared`).
 2. Never run `rust-anything obligations waive` or `obligations attest` on your own initiative,
    and never write a binding on your own either: waiving an obligation, attesting a family and

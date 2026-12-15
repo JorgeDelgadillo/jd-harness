@@ -133,7 +133,7 @@ rust-anything record <crate>                   # the original's behavior on edge
   bound, and checks past 10,000 scenarios a class, are not made. Read the line `record` prints for
   each class (the bound that stopped it, how many transitions were checked) before relying on it.
   Before porting a class, read its states with `rust-anything explore
-  <crate>` (each by its shortest call sequence, with its fields): the port must keep what tells them
+<crate>` (each by its shortest call sequence, with its fields): the port must keep what tells them
   apart. When the small default arguments cannot reach the states that matter, set them in
   `explore.json` in the crate (`{"Class": {"ctor": [[..]], "calls": {"method": [[..]]}}}`).
   `fuzz` and `gate`'s held-out check explore each class again with values drawn from their seed.
@@ -190,7 +190,7 @@ Close the batch when done in Go and Java (finalizers are only a fallback).
   `port.rs` with `new(items)` and `run(<other args>) -> Result<Vec<R>, String>`. It must give the
   same result as the function, item by item: test it against the function over every item.
 - When ranking can skip work, give the index its own `rank(<other args>, min) -> Result<Vec<u32>,
-  String>` (narrowing to the last query's matches as the user types, table lookups). It must
+String>` (narrowing to the last query's matches as the user types, table lookups). It must
   match ranking the function's results: score high to low, ties in item order.
 - A batch multiplies the port's per-item speed by the cores. Against compiled originals (Go,
   Java) the port itself must be fast: handle ASCII without Unicode tables, build each result in one

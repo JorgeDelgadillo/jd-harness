@@ -58,6 +58,7 @@ Its expected output goes beside it: `add-two.stdout` (`5` and a newline), `add-t
 
   There is no MCP tool for this step, and you do not run it: the approval is the user's. A case
   nobody approved never makes the app done, even when it passes.
+
 - **Wait for the approval before writing the app.**
 
 ## 4. Write the app until `spec check` says done

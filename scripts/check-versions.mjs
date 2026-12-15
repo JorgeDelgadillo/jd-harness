@@ -38,10 +38,18 @@ for (const pkgPath of WORKSPACE_PACKAGES) {
 const tauri = JSON.parse(read("apps/desktop/src-tauri/tauri.conf.json"));
 const cargo = /^version\s*=\s*"([^"]+)"/m.exec(read("apps/desktop/src-tauri/Cargo.toml"));
 const contracts = /CORE_VERSION\s*=\s*"([^"]+)"/.exec(read("packages/contracts/src/index.ts"));
+const rustWorkspace = /^version\s*=\s*"([^"]+)"/m.exec(read("rust/workspace/Cargo.toml"));
+const rustContracts = /CORE_VERSION:\s*&str\s*=\s*"([^"]+)"/.exec(
+  read("rust/workspace/crates/jd-contracts/src/lib.rs"),
+);
+const rustDesktopUi = /^version\s*=\s*"([^"]+)"/m.exec(read("rust/desktop-ui/Cargo.toml"));
 
 versions["apps/desktop/src-tauri/tauri.conf.json"] = tauri.version;
 versions["apps/desktop/src-tauri/Cargo.toml"] = cargo?.[1];
 versions["packages/contracts/src/index.ts (CORE_VERSION)"] = contracts?.[1];
+versions["rust/workspace/Cargo.toml"] = rustWorkspace?.[1];
+versions["rust/workspace/crates/jd-contracts/src/lib.rs (CORE_VERSION)"] = rustContracts?.[1];
+versions["rust/desktop-ui/Cargo.toml"] = rustDesktopUi?.[1];
 
 const unique = new Set(Object.values(versions));
 if (unique.size !== 1) {

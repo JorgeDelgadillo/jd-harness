@@ -1,4 +1,0 @@
-{"fn":"buildRememberRule","args":["bash",{"command":"npm test"},"allow","t1"]}
-{"fn":"buildRememberRule","args":["edit_file",{"path":"src/a.ts"},"allow","t2"]}
-{"fn":"buildRememberRule","args":["web_fetch",{"url":"https://example.com/a"},"allow","t3"]}
-{"fn":"buildRememberRule","args":["grep",{"pattern":"x"},"deny","t4"]}
