@@ -53,7 +53,9 @@ jobs:
           cargo clippy --manifest-path rust/workspace/Cargo.toml --workspace --all-targets -- -D warnings
           cargo test --manifest-path rust/workspace/Cargo.toml --workspace
           cargo build --manifest-path rust/workspace/Cargo.toml --bin jd-core
-          node scripts/smoke-core-stdio.mjs "" rust/workspace/target/debug/jd-core
+          node scripts/smoke-core-stdio.mjs --rust rust/workspace/target/debug/jd-core
+          node scripts/smoke-core-upgrade.mjs
+          cargo test --manifest-path rust/workspace/Cargo.toml -p jd-core reference_server_elicitation -- --ignored
           cargo run --manifest-path rust/workspace/Cargo.toml --bin jd-xtask -- smoke-core --bin rust/workspace/target/debug/jd-core
       - name: Generate release notes
         run: |

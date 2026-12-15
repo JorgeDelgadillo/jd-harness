@@ -29,10 +29,10 @@ Inspect `git status` (branch, staged, unstaged, and untracked files) and colored
 
 ### Connections, Backends & MCP Servers
 
-| Agent Backends & Native Providers                                                                                                              | MCP Server Manager                                                                                                                                    |
-| ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ![Settings Connections modal showing Native and OpenCode backends plus OS keychain provider status](docs/screenshots/settings-connections.png) | ![Settings MCP servers modal showing connected HTTP and stdio servers with tool counts](docs/screenshots/settings-mcp.png)                            |
-| Switch between **Native** and **OpenCode** backends, manage OpenCode OAuth accounts, and store provider API keys securely in the OS keychain.  | Connect local **stdio** and remote **Streamable HTTP** MCP servers with OAuth + PKCE, live tool catalog refreshes, and interactive elicitation forms. |
+| Agent Backends & Native Providers                                                                                                              | MCP Server Manager                                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| ![Settings Connections modal showing Native and OpenCode backends plus OS keychain provider status](docs/screenshots/settings-connections.png) | ![Settings MCP servers modal showing connected HTTP and stdio servers with tool counts](docs/screenshots/settings-mcp.png) |
+| Switch between **Native** and **OpenCode** backends, manage OpenCode OAuth accounts, and store provider API keys securely in the OS keychain.  | Connect local **stdio** and remote **Streamable HTTP** MCP servers with OAuth + PKCE and interactive elicitation forms.    |
 
 ---
 
@@ -91,7 +91,13 @@ On first launch, `jd-harness` prompts for your provider API key and stores it in
 
 ### Native Providers
 
-Select providers from the sidebar footer, **Settings → Connections**, or `~/.local/share/jd-harness/config.json` (macOS: `~/Library/Application Support/jd-harness/config.json`):
+The embedded Rust core uses `~/.jd-harness/` on Linux and macOS. Set `JD_HOME` to choose another profile directory.
+
+On first launch without `jd-harness.db`, the core imports a SQLite snapshot of the Node profile, including committed WAL changes, and copies `config.json` if missing. The default Node directories are `~/.local/share/jd-harness/` on Linux and `~/Library/Application Support/jd-harness/` on macOS. With `JD_HOME`, the importer looks for `db.sqlite` in that directory only.
+
+The original database stays in place. Once both databases exist, Rust uses `jd-harness.db` and Node uses `db.sqlite`. Their histories do not sync. To inspect an older Node profile separately when Rust already has data, stop the app and launch with `JD_HOME` pointing at the old directory. This creates a separate Rust snapshot there if one does not exist. Both runtimes share configuration when using the same directory.
+
+Select providers from the sidebar footer, **Settings → Connections**, or `~/.jd-harness/config.json`:
 
 ```json
 { "provider": "openrouter", "model": "anthropic/claude-sonnet-5.5" }
@@ -138,7 +144,7 @@ Toggle permission posture in the composer bar or **Settings → General** (persi
 
 ## MCP Servers
 
-`jd-harness` is an MCP **host** supporting spec `2026-07-28` (SDK v2 client with automatic era negotiation for legacy servers). Manage servers in **Settings → MCP servers** or `config.json`:
+`jd-harness` is an MCP **host** supporting spec `2026-07-28`. Manage servers in **Settings → MCP servers** or `config.json`:
 
 ```json
 {
@@ -149,7 +155,8 @@ Toggle permission posture in the composer bar or **Settings → General** (persi
     },
     "remote": {
       "url": "https://example.com/mcp",
-      "auth": "oauth"
+      "auth": "oauth",
+      "clientMetadataUrl": "https://example.com/jd-harness-client.json"
     },
     "public": {
       "url": "https://example.com/public-mcp",
@@ -160,9 +167,8 @@ Toggle permission posture in the composer bar or **Settings → General** (persi
 }
 ```
 
-- **Transports** — Local **stdio** (`command`) and stateless-first **Streamable HTTP** (`url`) share the same host. Tools appear as `<server>__<tool>` (with `__2` disambiguation on collisions) and pass through the permission gate.
-- **Live catalog & caching** — Tool lists refresh on server change notifications and respect `ttlMs` cache hints.
-- **OAuth + PKCE + CIMD** — `"auth": "oauth"` opens the system browser, completes the loopback callback on `127.0.0.1:43117`, validates `issuer` (RFC 8414) and `iss` (RFC 9207), supports Client ID Metadata Documents (`clientMetadataUrl`) with dynamic registration fallback, and stores tokens in the OS keychain. Removing a server deletes its OAuth credentials.
+- **Transports** — Local stdio and Streamable HTTP share the permission gate. The Rust host reads JSON and SSE responses. Restart a server to refresh its tool list. Rust exposes tools as `mcp__<server>__<tool>`.
+- **Desktop OAuth** — Configure an HTTPS protected resource and an HTTPS Client ID Metadata Document (`clientMetadataUrl`) with the redirect URI `http://127.0.0.1:43117/callback`. Choose **Authorize**, then **Open the authorization page**. The Rust client uses PKCE, checks the issuer in discovery and the callback, and stores tokens in the OS keychain. The server must support CIMD and return `iss`. Reauthorize after switching from Node. Standalone Rust stdio has no desktop keychain.
 - **Elicitation (MRTR)** — Mid-call `input_required` responses (and legacy `elicitation/create` requests) render native form or URL prompts and automatically retry the tool call with the user's answer.
 - **Bundled demo server** — `servers/demo` (built by `pnpm build:packages`) provides `echo`, `now`, `confirm` (elicitation), and `counter` over stdio or HTTP (`node servers/demo/dist/index.js --http` → `http://127.0.0.1:43118/mcp`).
 

@@ -8,7 +8,7 @@ const coreEntry = process.argv[2] ?? "packages/core/dist/main.js";
 const nodeBin = process.argv[3] ?? process.execPath;
 const home = mkdtempSync(path.join(tmpdir(), "jd-smoke-home-"));
 const workdir = mkdtempSync(path.join(tmpdir(), "jd-smoke-work-"));
-const core = spawn(nodeBin, [coreEntry], {
+const core = spawn(nodeBin, coreEntry === "--rust" ? [] : [coreEntry], {
   env: { ...process.env, JD_HOME: home, JD_WORKDIR: workdir },
   stdio: ["pipe", "pipe", "inherit"],
 });
