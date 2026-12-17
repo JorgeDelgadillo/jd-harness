@@ -29,10 +29,10 @@ Inspect `git status` (branch, staged, unstaged, and untracked files) and colored
 
 ### Connections, Backends & MCP Servers
 
-| Agent Backends & Native Providers                                                                                                              | MCP Server Manager                                                                                                                                    |
-| ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ![Settings Connections modal showing Native and OpenCode backends plus OS keychain provider status](docs/screenshots/settings-connections.png) | ![Settings MCP servers modal showing connected HTTP and stdio servers with tool counts](docs/screenshots/settings-mcp.png)                            |
-| Switch between **Native** and **OpenCode** backends, manage OpenCode OAuth accounts, and store provider API keys securely in the OS keychain.  | Connect local **stdio** and remote **Streamable HTTP** MCP servers with OAuth + PKCE, live tool catalog refreshes, and interactive elicitation forms. |
+| Agent Backends & Native Providers                                                                                                              | MCP Server Manager                                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| ![Settings Connections modal showing Native and OpenCode backends plus OS keychain provider status](docs/screenshots/settings-connections.png) | ![Settings MCP servers modal showing connected HTTP and stdio servers with tool counts](docs/screenshots/settings-mcp.png) |
+| Switch between **Native** and **OpenCode** backends, manage OpenCode OAuth accounts, and store provider API keys securely in the OS keychain.  | Connect local **stdio** and remote **Streamable HTTP** MCP servers with OAuth + PKCE and interactive elicitation forms.    |
 
 ---
 
@@ -40,32 +40,35 @@ Inspect `git status` (branch, staged, unstaged, and untracked files) and colored
 
 ### Prerequisites
 
-- **Node.js** `>= 22` and **pnpm** `>= 12`
-- For the desktop shell: [Tauri 2 prerequisites](https://tauri.app/start/prerequisites/) (Rust toolchain; on Linux, `libwebkit2gtk-4.1-dev` and related WebKitGTK packages)
+- **Rust** `>= 1.88` (`cargo`, `rustfmt`, `clippy`) and [Tauri 2 prerequisites](https://tauri.app/start/prerequisites/) (on Linux, `libwebkit2gtk-4.1-dev` and related WebKitGTK packages)
+- **Node.js** `>= 22` and **pnpm** `>= 12` (for building the React/Vite desktop frontend and running TypeScript tests)
 
 ### Install & Run
 
 ```sh
-pnpm install      # install workspace dependencies
-pnpm desktop      # build core sidecar and launch the Tauri desktop app
+pnpm install      # install frontend & workspace dependencies
+pnpm desktop      # launch the Tauri desktop app with the embedded Rust core
 ```
 
 > On Linux Wayland setups where WebKitGTK's DMA-BUF renderer crashes, run `pnpm desktop:no-dmabuf` instead (see [Troubleshooting](#troubleshooting)).
 
 ### Common Scripts
 
-| Command                  | Purpose                                                                   |
-| ------------------------ | ------------------------------------------------------------------------- |
-| `pnpm desktop`           | Build core packages and run the Tauri 2 desktop app                       |
-| `pnpm desktop:no-dmabuf` | Run the desktop app with `WEBKIT_DISABLE_DMABUF_RENDERER=1`               |
-| `pnpm dev`               | Run the React/Vite frontend only (`http://localhost:1420`)                |
-| `pnpm build`             | Build all workspace packages and the desktop frontend                     |
-| `pnpm test`              | Run Vitest unit & integration suites across core, storage, MCP, and UI    |
-| `pnpm typecheck`         | Run strict `tsc` typechecking across all packages                         |
-| `pnpm smoke:core`        | Exercise the real core sidecar over JSON Lines stdio (after `pnpm build`) |
-| `pnpm format`            | Format the workspace with Prettier                                        |
+| Command                                                                            | Purpose                                                                     |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `pnpm desktop`                                                                     | Launch the Tauri 2 desktop app with the embedded pure-Rust `jd-core` engine |
+| `pnpm desktop:no-dmabuf`                                                           | Run the desktop app with `WEBKIT_DISABLE_DMABUF_RENDERER=1`                 |
+| `pnpm desktop:node`                                                                | Launch the desktop app using the legacy Node sidecar (`JD_USE_NODE_CORE=1`) |
+| `pnpm dev`                                                                         | Run the React/Vite frontend only (`http://localhost:1420`)                  |
+| `pnpm build`                                                                       | Build all TypeScript packages and the desktop frontend                      |
+| `pnpm test`                                                                        | Run Vitest unit & integration suites across TypeScript packages and UI      |
+| `pnpm typecheck`                                                                   | Run strict `tsc` typechecking across all TypeScript packages                |
+| `pnpm smoke:core`                                                                  | Exercise the core protocol over JSON Lines stdio                            |
+| `cargo test --manifest-path rust/workspace/Cargo.toml --workspace`                 | Run unit & integration tests across all 8 Rust core crates                  |
+| `cargo run --manifest-path rust/workspace/Cargo.toml --bin jd-xtask -- smoke-core` | Run the Rust end-to-end stdio smoke check against `jd-core`                 |
+| `pnpm format`                                                                      | Format the workspace with Prettier                                          |
 
-> **Testing note:** Full Tauri WebDriver E2E is pending. CI covers component/state tests, real core stdio smoke tests, engine integration tests, Rust unit tests, `cargo check`, and `rustfmt`.
+> **Testing note:** Full Tauri WebDriver E2E is pending. CI covers component/state tests, Rust core workspace `fmt`/`clippy`/`test`/`smoke-core`, Tauri shell `fmt`/`clippy`/`test`, real core stdio smoke tests, and TypeScript engine integration tests.
 
 ---
 
@@ -88,7 +91,13 @@ On first launch, `jd-harness` prompts for your provider API key and stores it in
 
 ### Native Providers
 
-Select providers from the sidebar footer, **Settings → Connections**, or `~/.local/share/jd-harness/config.json` (macOS: `~/Library/Application Support/jd-harness/config.json`):
+The embedded Rust core uses `~/.jd-harness/` on Linux and macOS. Set `JD_HOME` to choose another profile directory.
+
+On first launch without `jd-harness.db`, the core imports a SQLite snapshot of the Node profile, including committed WAL changes, and copies `config.json` if missing. The default Node directories are `~/.local/share/jd-harness/` on Linux and `~/Library/Application Support/jd-harness/` on macOS. With `JD_HOME`, the importer looks for `db.sqlite` in that directory only.
+
+The original database stays in place. Once both databases exist, Rust uses `jd-harness.db` and Node uses `db.sqlite`. Their histories do not sync. To inspect an older Node profile separately when Rust already has data, stop the app and launch with `JD_HOME` pointing at the old directory. This creates a separate Rust snapshot there if one does not exist. Both runtimes share configuration when using the same directory.
+
+Select providers from the sidebar footer, **Settings → Connections**, or `~/.jd-harness/config.json`:
 
 ```json
 { "provider": "openrouter", "model": "anthropic/claude-sonnet-5.5" }
@@ -135,7 +144,7 @@ Toggle permission posture in the composer bar or **Settings → General** (persi
 
 ## MCP Servers
 
-`jd-harness` is an MCP **host** supporting spec `2026-07-28` (SDK v2 client with automatic era negotiation for legacy servers). Manage servers in **Settings → MCP servers** or `config.json`:
+`jd-harness` is an MCP **host** supporting spec `2026-07-28`. Manage servers in **Settings → MCP servers** or `config.json`:
 
 ```json
 {
@@ -146,7 +155,8 @@ Toggle permission posture in the composer bar or **Settings → General** (persi
     },
     "remote": {
       "url": "https://example.com/mcp",
-      "auth": "oauth"
+      "auth": "oauth",
+      "clientMetadataUrl": "https://example.com/jd-harness-client.json"
     },
     "public": {
       "url": "https://example.com/public-mcp",
@@ -157,9 +167,8 @@ Toggle permission posture in the composer bar or **Settings → General** (persi
 }
 ```
 
-- **Transports** — Local **stdio** (`command`) and stateless-first **Streamable HTTP** (`url`) share the same host. Tools appear as `<server>__<tool>` (with `__2` disambiguation on collisions) and pass through the permission gate.
-- **Live catalog & caching** — Tool lists refresh on server change notifications and respect `ttlMs` cache hints.
-- **OAuth + PKCE + CIMD** — `"auth": "oauth"` opens the system browser, completes the loopback callback on `127.0.0.1:43117`, validates `issuer` (RFC 8414) and `iss` (RFC 9207), supports Client ID Metadata Documents (`clientMetadataUrl`) with dynamic registration fallback, and stores tokens in the OS keychain. Removing a server deletes its OAuth credentials.
+- **Transports** — Local stdio and Streamable HTTP share the permission gate. The Rust host reads JSON and SSE responses. Restart a server to refresh its tool list. Rust exposes tools as `mcp__<server>__<tool>`.
+- **Desktop OAuth** — Configure an HTTPS protected resource and an HTTPS Client ID Metadata Document (`clientMetadataUrl`) with the redirect URI `http://127.0.0.1:43117/callback`. Choose **Authorize**, then **Open the authorization page**. The Rust client uses PKCE, checks the issuer in discovery and the callback, and stores tokens in the OS keychain. The server must support CIMD and return `iss`. Reauthorize after switching from Node. Standalone Rust stdio has no desktop keychain.
 - **Elicitation (MRTR)** — Mid-call `input_required` responses (and legacy `elicitation/create` requests) render native form or URL prompts and automatically retry the tool call with the user's answer.
 - **Bundled demo server** — `servers/demo` (built by `pnpm build:packages`) provides `echo`, `now`, `confirm` (elicitation), and `counter` over stdio or HTTP (`node servers/demo/dist/index.js --http` → `http://127.0.0.1:43118/mcp`).
 
@@ -169,32 +178,29 @@ Toggle permission posture in the composer bar or **Settings → General** (persi
 
 ### Stack
 
-| Layer             | Technology                                                      |
-| ----------------- | --------------------------------------------------------------- |
-| Desktop shell     | Tauri 2 (Rust + system webview)                                 |
-| Frontend          | React 19 + Tailwind CSS 4                                       |
-| Agent core        | TypeScript sidecar over JSON Lines stdio                        |
-| External backends | OpenCode server bridge (`packages/opencode`)                    |
-| MCP host          | Official TypeScript SDK (`2026-07-28`, stdio + Streamable HTTP) |
-| Persistence       | SQLite (`better-sqlite3`) + OS keychain                         |
+| Layer             | Technology                                                                                          |
+| ----------------- | --------------------------------------------------------------------------------------------------- |
+| Desktop shell     | Tauri 2 (Rust + system webview, embeds `jd-core` directly in-process)                               |
+| Frontend          | React 19 + Tailwind CSS 4 (experimental pure-Rust Leptos 0.7 WASM prototype in `rust/desktop-ui/`)  |
+| Agent core        | Pure-Rust engine (`rust/workspace/crates/jd-core`, embeddable crate + standalone JSON Lines binary) |
+| External backends | OpenCode HTTP/SSE bridge (`rust/workspace/crates/jd-opencode`)                                      |
+| MCP host          | Pure-Rust MCP host (`rust/workspace/crates/jd-mcp`, spec `2026-07-28`, stdio + Streamable HTTP)     |
+| Persistence       | Bundled SQLite (`rusqlite`, 11 schema migrations) + OS keychain (`keyring`)                         |
 
 ### Repository Layout
 
-| Path                            | Purpose                                                                                                                       |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `apps/desktop/`                 | React + Tailwind frontend and Tauri 2 Rust shell (`src-tauri/`)                                                               |
-| `packages/contracts/`           | Shared domain models and UI ⇄ core JSON Lines protocol types                                                                  |
-| `packages/core/`                | Agent engine, tool loop, permissions, native tools, workspace helpers                                                         |
-| `packages/providers/`           | Native LLM adapters (Anthropic, OpenRouter, OpenAI, Google, Ollama) + fakes                                                   |
-| `packages/opencode/`            | OpenCode backend lifecycle, auth, models, and event mapping                                                                   |
-| `packages/mcp/`                 | MCP host/client (stdio, Streamable HTTP, OAuth, elicitation)                                                                  |
-| `packages/storage/`             | SQLite persistence for projects, sessions, messages, usage, and rules                                                         |
-| `servers/demo/`                 | Reference MCP server (`echo`, `now`, `confirm`, `counter`)                                                                    |
-| `docs/design/`                  | Public architecture and integration design notes                                                                              |
-| `docs/screenshots/`             | Application screenshots used in documentation                                                                                 |
-| `docs/DEVELOPMENT.md`           | Engineering standards: style, testing, and security                                                                           |
-| `AGENTS.md` / `CONTRIBUTING.md` | Agent working guide and contribution workflow                                                                                 |
-| `.agents/skills/`               | Task-specific skills (`agent-core`, `mcp-client-integration`, `mcp-server-development`, `tauri-desktop`, `release-packaging`) |
+| Path                            | Purpose                                                                                                                                        |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/desktop/`                 | React + Tailwind frontend and Tauri 2 Rust shell (`src-tauri/`, embeds `jd-core`)                                                              |
+| `rust/workspace/`               | Pure-Rust backend workspace: `jd-contracts`, `jd-storage`, `jd-providers`, `jd-mcp`, `jd-opencode`, `jd-core`, `jd-mcp-demo`, `jd-xtask`       |
+| `rust/desktop-ui/`              | Experimental pure-Rust Leptos 0.7 (WASM) desktop UI prototype                                                                                  |
+| `packages/`                     | Original TypeScript reference packages (`contracts`, `core`, `providers`, `opencode`, `mcp`, `storage`); still usable via `JD_USE_NODE_CORE=1` |
+| `servers/demo/`                 | Reference TypeScript MCP server (`echo`, `now`, `confirm`, `counter`); Rust port lives in `rust/workspace/crates/jd-mcp-demo`                  |
+| `docs/design/`                  | Public architecture and integration design notes                                                                                               |
+| `docs/screenshots/`             | Application screenshots used in documentation                                                                                                  |
+| `docs/DEVELOPMENT.md`           | Engineering standards: style, testing, and security                                                                                            |
+| `AGENTS.md` / `CONTRIBUTING.md` | Agent working guide and contribution workflow                                                                                                  |
+| `.agents/skills/`               | Task-specific skills (`agent-core`, `mcp-client-integration`, `mcp-server-development`, `tauri-desktop`, `release-packaging`, `rust-anything`) |
 
 > **Local planning docs:** `docs/plan/` is intentionally git-ignored and absent from clean clones. Use this README and `docs/design/` as the public reference.
 
@@ -208,10 +214,10 @@ pnpm tauri:build -- --bundles deb
 pnpm tauri:build -- --bundles appimage
 ```
 
-Packaging bundles the Node core into app resources via `pnpm deploy` (`scripts/package-core.mjs`) and prunes foreign `better-sqlite3` prebuilds. Artifacts are written to `apps/desktop/src-tauri/target/release/bundle/`.
+Packaging compiles the Rust `jd-core` engine directly into the `jd-harness` native binary with bundled SQLite (`rusqlite`) — no bundled Node.js runtime or `better-sqlite3` prebuilds are required at runtime. Artifacts are written to `apps/desktop/src-tauri/target/release/bundle/`.
 
-- Linux `.deb` declares `nodejs` as a dependency; AppImage bundles webview libraries.
-- macOS `.dmg` builds require a macOS host (code signing/notarization is not configured yet).
+- Linux `.deb` and `.AppImage` ship self-contained with the embedded Rust core (no `nodejs` runtime dependency).
+- macOS `.dmg` builds require a macOS host (code signing/notarization is configured via optional GitHub Release secrets).
 
 ---
 

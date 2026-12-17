@@ -13,7 +13,7 @@ jd-harness follows [Semantic Versioning](https://semver.org/):
 
 ### Version synchronization
 
-Every workspace `package.json`, `apps/desktop/src-tauri/tauri.conf.json`, `apps/desktop/src-tauri/Cargo.toml`, and `CORE_VERSION` in `packages/contracts/src/index.ts` share a single version.
+Every workspace `package.json`, `apps/desktop/src-tauri/tauri.conf.json`, `apps/desktop/src-tauri/Cargo.toml`, `rust/workspace/Cargo.toml`, `rust/desktop-ui/Cargo.toml`, and `CORE_VERSION` in both `packages/contracts/src/index.ts` and `rust/workspace/crates/jd-contracts/src/lib.rs` share a single version.
 
 - Verify lockstep: `pnpm version:check`
 - Verify against a git tag: `pnpm version:check --tag v0.2.0`
@@ -71,7 +71,10 @@ Without these secrets, macOS `.dmg` installers are still built for personal/loca
    pnpm test
    pnpm build
    pnpm smoke:core
-   cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml
+   cargo clippy --manifest-path rust/workspace/Cargo.toml --workspace --all-targets -- -D warnings
+   cargo test --manifest-path rust/workspace/Cargo.toml --workspace
+   cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
+   cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
    ```
 4. Commit the release preparation and create an annotated tag:
    ```sh

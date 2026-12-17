@@ -3,8 +3,8 @@
 
 //! jd-harness desktop shell.
 //!
-//! Owns exactly three responsibilities (decision D-003):
-//! 1. The core process lifecycle: spawn, relay, restart.
+//! Owns three responsibilities:
+//! 1. Hosting the embedded Rust `jd-core` engine (with optional legacy Node sidecar fallback).
 //! 2. The OS keychain bridge — the only reader/writer of secrets.
 //! 3. The window. No business logic lives here.
 
@@ -16,6 +16,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
+use jd_contracts::{CoreEvent, CORE_VERSION};
+use jd_core::engine::{CoreEngine, SecretLookup};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -23,13 +25,16 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 static CHILDREN: Mutex<Vec<Child>> = Mutex::new(Vec::new());
 
 const SERVICE: &str = "jd-harness";
-/// Points at the built core entry; overridable for dev/packaging layouts.
+/// Points at a custom Node core entry; enables the legacy Node sidecar fallback.
 const CORE_ENTRY_ENV: &str = "JD_CORE_ENTRY";
+/// When set to "1", fall back to spawning the legacy Node sidecar instead of the embedded Rust core.
+const USE_NODE_CORE_ENV: &str = "JD_USE_NODE_CORE";
 /// Conventional dev location relative to the repo root.
 const CORE_ENTRY_DEFAULT: &str = "../../../packages/core/dist/main.js";
 
 #[derive(Default)]
 struct CoreState {
+    embedded: Mutex<Option<Arc<CoreEngine>>>,
     stdin: Mutex<Option<std::process::ChildStdin>>,
     pending: Mutex<HashMap<String, mpsc::Sender<Value>>>,
 }
@@ -211,7 +216,93 @@ fn sanitize_host_command(command: &mut Command) {
     }
 }
 
+fn use_node_sidecar() -> bool {
+    std::env::var(USE_NODE_CORE_ENV).as_deref() == Ok("1") || std::env::var(CORE_ENTRY_ENV).is_ok()
+}
+
+fn core_home_dir(app: &AppHandle) -> PathBuf {
+    if let Ok(custom) = std::env::var("JD_HOME") {
+        if !custom.trim().is_empty() {
+            return PathBuf::from(custom);
+        }
+    }
+    if let Ok(home) = app.path().home_dir() {
+        return home.join(".jd-harness");
+    }
+    std::env::var("HOME")
+        .map(|h| PathBuf::from(h).join(".jd-harness"))
+        .unwrap_or_else(|_| PathBuf::from(".jd-harness"))
+}
+
+fn start_embedded_core(app: &AppHandle, state: &Arc<CoreState>) -> Result<(), String> {
+    let home = core_home_dir(app);
+    let workdir = default_workdir(app);
+    let workdir_str = workdir.to_string_lossy().into_owned();
+    eprintln!(
+        "[shell] starting embedded Rust core (home: {}, workdir: {})",
+        home.display(),
+        workdir.display()
+    );
+
+    let (event_tx, mut event_rx) = tokio::sync::mpsc::unbounded_channel::<CoreEvent>();
+    let app_for_secrets = app.clone();
+    let secret_lookup: SecretLookup = Arc::new(move |key: &str| {
+        match keyring::Entry::new(SERVICE, key).and_then(|entry| entry.get_password()) {
+            Ok(secret) => Some(secret),
+            Err(keyring::Error::NoEntry) => None,
+            Err(err) => {
+                let text = format!("keychain read failed for '{key}': {err}");
+                eprintln!("[shell] {text}");
+                let _ = app_for_secrets.emit(
+                    "core-event",
+                    json!({
+                        "kind": "event",
+                        "event": "log",
+                        "params": { "level": "error", "message": text }
+                    }),
+                );
+                None
+            }
+        }
+    });
+
+    let engine = Arc::new(
+        CoreEngine::open(home, workdir_str, event_tx)?.with_keychain(
+            secret_lookup,
+            Arc::new(|key, value| match value {
+                Some(secret) => set_secret(key.to_owned(), secret.to_owned()),
+                None => delete_secret(key.to_owned()),
+            }),
+        ),
+    );
+    *state.embedded.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&engine));
+
+    let app_for_events = app.clone();
+    tauri::async_runtime::spawn(async move {
+        while let Some(ev) = event_rx.recv().await {
+            let _ = app_for_events.emit("core-event", &ev);
+        }
+    });
+
+    let engine_for_mcp = Arc::clone(&engine);
+    tauri::async_runtime::spawn(async move {
+        engine_for_mcp.start_configured_mcp_servers().await;
+    });
+
+    eprintln!("[core] ready (embedded Rust v{CORE_VERSION})");
+    let _ = app.emit(
+        "core-event",
+        CoreEvent::new("core.ready", json!({ "version": CORE_VERSION })),
+    );
+    Ok(())
+}
+
 fn spawn_core(app: &AppHandle, state: &Arc<CoreState>) -> Result<(), String> {
+    if !use_node_sidecar() {
+        return start_embedded_core(app, state);
+    }
+
+    let workdir = default_workdir(app);
     let entry = core_entry(app);
     if !std::path::Path::new(&entry).exists() {
         return Err(format!(
@@ -219,14 +310,13 @@ fn spawn_core(app: &AppHandle, state: &Arc<CoreState>) -> Result<(), String> {
         ));
     }
     let node = node_binary(app, &entry);
-    let workdir = default_workdir(app);
     eprintln!(
         "[shell] starting core: {entry} (node: {node}, workdir: {})",
         workdir.display()
     );
     let mut command = Command::new(&node);
+    command.arg(&entry);
     command
-        .arg(&entry)
         .current_dir(&workdir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -234,7 +324,7 @@ fn spawn_core(app: &AppHandle, state: &Arc<CoreState>) -> Result<(), String> {
     sanitize_host_command(&mut command);
     let mut child = command
         .spawn()
-        .map_err(|e| format!("failed to spawn node {entry}: {e}"))?;
+        .map_err(|e| format!("failed to spawn core process: {e}"))?;
 
     let stdin = child
         .stdin
@@ -394,46 +484,68 @@ fn write_line(state: &Arc<CoreState>, message: &Value) {
 }
 
 /// Generic relay: the webview calls this for every core command.
+/// Dispatches directly to the embedded Rust `CoreEngine` (or falls back to the
+/// legacy Node sidecar when `JD_USE_NODE_CORE=1`). Never blocks the UI thread.
 #[tauri::command]
-fn core_command(
+async fn core_command(
     state: State<'_, Arc<CoreState>>,
     method: String,
     params: Value,
 ) -> Result<Value, String> {
-    let id = format!("c{}", NEXT_ID.fetch_add(1, Ordering::Relaxed));
-    let (tx, rx) = mpsc::channel::<Value>();
-    state
-        .pending
+    let embedded = state
+        .embedded
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .insert(id.clone(), tx);
+        .clone();
+    if let Some(engine) = embedded {
+        let id = format!("c{}", NEXT_ID.fetch_add(1, Ordering::Relaxed));
+        let response = engine.dispatch(&id, &method, params).await;
+        return if let Some(error) = response.error {
+            Err(error.message)
+        } else {
+            Ok(response.result.unwrap_or(Value::Null))
+        };
+    }
 
-    write_line(
-        state.inner(),
-        &json!({"kind": "request", "id": id, "method": method, "params": params}),
-    );
+    let state = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let id = format!("c{}", NEXT_ID.fetch_add(1, Ordering::Relaxed));
+        let (tx, rx) = mpsc::channel::<Value>();
+        state
+            .pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id.clone(), tx);
 
-    match rx.recv_timeout(Duration::from_secs(60)) {
-        Ok(response) => {
-            if let Some(error) = response.get("error") {
-                Err(error
-                    .get("message")
-                    .and_then(Value::as_str)
-                    .unwrap_or("core error")
-                    .to_string())
-            } else {
-                Ok(response.get("result").cloned().unwrap_or(Value::Null))
+        write_line(
+            &state,
+            &json!({"kind": "request", "id": id, "method": method, "params": params}),
+        );
+
+        match rx.recv_timeout(Duration::from_secs(60)) {
+            Ok(response) => {
+                if let Some(error) = response.get("error") {
+                    Err(error
+                        .get("message")
+                        .and_then(Value::as_str)
+                        .unwrap_or("core error")
+                        .to_string())
+                } else {
+                    Ok(response.get("result").cloned().unwrap_or(Value::Null))
+                }
+            }
+            Err(_) => {
+                state
+                    .pending
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(&id);
+                Err("timed out waiting for the core".into())
             }
         }
-        Err(_) => {
-            state
-                .pending
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .remove(&id);
-            Err("timed out waiting for the core".into())
-        }
-    }
+    })
+    .await
+    .map_err(|e| format!("core_command task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -510,7 +622,15 @@ fn open_external(url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn restart_core(app: AppHandle, state: State<'_, Arc<CoreState>>) -> Result<(), String> {
+async fn restart_core(app: AppHandle, state: State<'_, Arc<CoreState>>) -> Result<(), String> {
+    let prev = state
+        .embedded
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take();
+    if let Some(engine) = prev {
+        engine.shutdown().await;
+    }
     stop_children();
     *state.stdin.lock().unwrap_or_else(|e| e.into_inner()) = None;
     spawn_core(&app, state.inner())
@@ -531,6 +651,41 @@ fn stop_children() {
             let _ = child.kill();
         }
     }
+}
+
+fn main() {
+    tauri::Builder::default()
+        .manage(Arc::new(CoreState::default()))
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let state: State<'_, Arc<CoreState>> = app.state();
+            spawn_core(&handle, state.inner())?;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            core_command,
+            set_secret,
+            secret_exists,
+            delete_secret,
+            open_external,
+            restart_core
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building jd-harness")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                let state: State<'_, Arc<CoreState>> = app.state();
+                let prev = state
+                    .embedded
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .take();
+                if let Some(engine) = prev {
+                    tauri::async_runtime::block_on(engine.shutdown());
+                }
+                stop_children();
+            }
+        });
 }
 
 #[cfg(test)]
@@ -574,30 +729,4 @@ mod tests {
             Some("/opt/host.so".to_string())
         );
     }
-}
-
-fn main() {
-    tauri::Builder::default()
-        .manage(Arc::new(CoreState::default()))
-        .setup(|app| {
-            let handle = app.handle().clone();
-            let state: State<'_, Arc<CoreState>> = app.state();
-            spawn_core(&handle, state.inner())?;
-            Ok(())
-        })
-        .invoke_handler(tauri::generate_handler![
-            core_command,
-            set_secret,
-            secret_exists,
-            delete_secret,
-            open_external,
-            restart_core
-        ])
-        .build(tauri::generate_context!())
-        .expect("error while building jd-harness")
-        .run(|_app, event| {
-            if let tauri::RunEvent::Exit = event {
-                stop_children();
-            }
-        });
 }

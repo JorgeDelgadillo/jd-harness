@@ -1,0 +1,32 @@
+[package]
+name = "jd-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "jd-core"
+path = "src/main.rs"
+
+[dependencies]
+chrono.workspace = true
+futures-util.workspace = true
+jd-contracts.workspace = true
+jd-mcp.workspace = true
+jd-opencode.workspace = true
+jd-providers.workspace = true
+jd-storage.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+url.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+async-trait.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }

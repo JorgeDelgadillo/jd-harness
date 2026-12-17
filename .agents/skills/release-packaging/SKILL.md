@@ -11,8 +11,10 @@ description: Version, build, sign, and distribute jd-harness releases for macOS 
   the major.
 - Version lockstep across all workspace `package.json` files,
   `apps/desktop/src-tauri/tauri.conf.json`,
-  `apps/desktop/src-tauri/Cargo.toml`, and `CORE_VERSION` in
-  `packages/contracts/src/index.ts`.
+  `apps/desktop/src-tauri/Cargo.toml`, `rust/workspace/Cargo.toml`,
+  `rust/desktop-ui/Cargo.toml`, `CORE_VERSION` in
+  `packages/contracts/src/index.ts`, and `CORE_VERSION` in
+  `rust/workspace/crates/jd-contracts/src/lib.rs`.
   - Check: `pnpm version:check` (or `--tag vX.Y.Z`)
   - Bump: `pnpm version:bump <X.Y.Z | patch | minor | major>`
   - Prepare release (bump + changelog): `pnpm release:prepare <X.Y.Z>`

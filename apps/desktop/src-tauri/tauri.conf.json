@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "pnpm --filter @jd/desktop dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm --dir ../.. build:packages && pnpm --dir ../.. package:core && pnpm --filter @jd/desktop build",
+    "beforeBuildCommand": "pnpm --filter @jd/contracts build && pnpm --filter @jd/desktop build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -38,9 +38,6 @@
     "category": "DeveloperTool",
     "shortDescription": "Personal AI harness",
     "longDescription": "A personal AI harness with a desktop GUI: streaming chat, tools, permissions, sessions, and MCP integrations.",
-    "resources": {
-      "resources/core": "core"
-    },
     "linux": {
       "deb": {
         "depends": []

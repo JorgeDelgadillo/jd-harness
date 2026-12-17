@@ -6,11 +6,14 @@ file before making any change.
 ## Project context
 
 jd-harness is a personal AI harness with a desktop GUI (macOS/Linux): a
-minimal, self-owned agent core plus MCP for external integrations. Phases
-1–3 are implemented: the TypeScript core, native tools, SQLite storage,
-providers, MCP client, Tauri shell, React UI, and the OpenCode agent
-backend all live in this repository. Development is active; treat the
-code and tests as the source of truth.
+minimal, self-owned agent core plus MCP for external integrations. The
+default runtime is the pure-Rust core workspace (`rust/workspace/`),
+embedded directly inside the Tauri 2 desktop shell (`apps/desktop/src-tauri/`)
+with bundled SQLite (`rusqlite`), native tools, providers, MCP host, and
+OpenCode bridge. The original TypeScript packages (`packages/`) remain in
+the repository as the reference implementation and optional legacy sidecar
+(`JD_USE_NODE_CORE=1`). Development is active; treat the code and tests as
+the source of truth.
 
 ## Language policy
 
@@ -26,8 +29,12 @@ issues, pull requests, and documentation. No exceptions.
   (`agent-backends.md` covers the OpenCode/Claude/Codex backend plan)
 - `docs/plan/` — local-only plan (git-ignored, personal/company strategy;
   **may be absent in a clean checkout**)
-- `apps/desktop/` — React UI and Tauri 2 shell
-- `packages/` — contracts, core engine, providers, storage, MCP, OpenCode
+- `apps/desktop/` — React UI and Tauri 2 shell (embeds `jd-core` in-process)
+- `rust/workspace/` — pure-Rust core crates (`jd-contracts`, `jd-storage`,
+  `jd-providers`, `jd-mcp`, `jd-opencode`, `jd-core`, `jd-mcp-demo`, `jd-xtask`)
+- `rust/desktop-ui/` — experimental pure-Rust Leptos (WASM) desktop UI
+- `packages/` — TypeScript contracts and reference implementation
+  (core, providers, storage, MCP, OpenCode)
 - `servers/` — reference MCP servers
 - `.agents/skills/` — task-specific instructions (load with the skill
   tool or read directly)
@@ -58,9 +65,10 @@ issues, pull requests, and documentation. No exceptions.
 - **No secrets in the repo.** API keys, tokens, and credentials never
   belong in code, config examples, or docs. The product stores secrets in
   the OS keychain — repo content must follow the same rule.
-- **Keep application code in the existing structure**: `packages/` for
-  core libraries, `apps/desktop/` for UI/shell, `servers/` for reference
-  MCP servers. Do not add a new top-level package without a design note.
+- **Keep application code in the existing structure**: `rust/workspace/`
+  for Rust core crates, `packages/` for TypeScript contracts/reference
+  libraries, `apps/desktop/` for UI/shell, `servers/` for reference MCP
+  servers. Do not add a new top-level package without a design note.
 - Keep changes small and reviewable: one logical change per commit,
   Conventional Commits format (see `CONTRIBUTING.md`).
 

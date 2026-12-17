@@ -1,3 +1,4 @@
+import { shell } from "../api";
 import { useState } from "react";
 import type {
   AgentBackend,
@@ -59,7 +60,7 @@ export function McpPanel({
   const [oauth, setOauth] = useState(true);
   const [clientMetadataUrl, setClientMetadataUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [authorizing, setAuthorizing] = useState<string | null>(null);
+
   const [updatingServer, setUpdatingServer] = useState<string | null>(null);
 
   const updateSessionMcp = async (server: string, enabled: boolean, tools?: string[] | null) => {
@@ -105,10 +106,19 @@ export function McpPanel({
         setError("URL is required.");
         return;
       }
+      if (
+        oauth &&
+        (!trimmedUrl.startsWith("https://") || !clientMetadataUrl.trim().startsWith("https://"))
+      ) {
+        setError(
+          "OAuth needs HTTPS URLs for both the MCP server and the client metadata document.",
+        );
+        return;
+      }
       config = {
         url: trimmedUrl,
         auth: oauth ? "oauth" : "none",
-        ...(clientMetadataUrl.trim().length > 0
+        ...(oauth && clientMetadataUrl.trim().length > 0
           ? { clientMetadataUrl: clientMetadataUrl.trim() }
           : {}),
       };
@@ -117,11 +127,6 @@ export function McpPanel({
     setError(null);
     onAdd(trimmedName, config);
     reset();
-  };
-
-  const authorize = (server: string) => {
-    setAuthorizing(server);
-    onAuthorize(server);
   };
 
   return (
@@ -200,9 +205,10 @@ export function McpPanel({
                       {server.state === "auth_required" && (
                         <button
                           className="rounded bg-amber-700 px-2 py-0.5 text-[11px] text-white hover:bg-amber-600"
-                          onClick={() => authorize(server.name)}
+                          onClick={() => onAuthorize(server.name)}
+                          disabled={Boolean(server.authUrl)}
                         >
-                          {authorizing === server.name ? "Waiting…" : "Authorize"}
+                          {server.authUrl ? "Waiting…" : "Authorize"}
                         </button>
                       )}
                       <button
@@ -269,14 +275,17 @@ export function McpPanel({
                   {server.state === "auth_required" && server.authUrl && (
                     <p className="mt-1 text-[11px] text-amber-300/90">
                       Browser authorization needed.{" "}
-                      <a
+                      <button
                         className="underline"
-                        href={server.authUrl}
-                        target="_blank"
-                        rel="noreferrer"
+                        onClick={() => {
+                          if (server.authUrl)
+                            void shell
+                              .openExternal(server.authUrl)
+                              .catch((err) => setError(String(err)));
+                        }}
                       >
                         Open the authorization page
-                      </a>
+                      </button>
                     </p>
                   )}
                 </div>
@@ -353,7 +362,8 @@ export function McpPanel({
                 <input
                   value={clientMetadataUrl}
                   onChange={(e) => setClientMetadataUrl(e.target.value)}
-                  placeholder="CIMD URL (optional, HTTPS client metadata document)"
+                  disabled={!oauth}
+                  placeholder="HTTPS client metadata URL (required for OAuth)"
                   className="rounded border border-neutral-800 bg-neutral-950 px-2 py-1.5 text-xs text-neutral-200 outline-none focus:border-neutral-600"
                 />
               </>
