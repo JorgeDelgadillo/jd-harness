@@ -1,6 +1,6 @@
 [package]
 name = "jd-desktop-ui"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Pure-Rust Leptos (WASM) desktop frontend for jd-harness (Tauri 2)"
