@@ -26,3 +26,6 @@ uuid.workspace = true
 
 [dev-dependencies]
 async-trait.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }

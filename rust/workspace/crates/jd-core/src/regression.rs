@@ -416,3 +416,84 @@ async fn settings_preserve_unrelated_fields_and_reject_corrupt_writes() {
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "{");
     std::fs::remove_dir_all(tmp).unwrap();
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn search_skips_directory_file_and_cyclic_symlinks() {
+    use std::{fs, os::unix::fs::symlink};
+    let tmp = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    let root = tmp.join("project");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("local.txt"), "match local").unwrap();
+    fs::write(tmp.join("outside.txt"), "match external").unwrap();
+    symlink(tmp.join("outside.txt"), root.join("linked.txt")).unwrap();
+    symlink(&tmp, root.join("external")).unwrap();
+    symlink(&root, root.join("loop")).unwrap();
+    symlink(tmp.join("absent.txt"), root.join("dangling")).unwrap();
+    symlink("cycle", root.join("cycle")).unwrap();
+    let wd = root.to_str().unwrap();
+    for (name, pattern) in [("glob", "*"), ("grep", "match")] {
+        let result = tools::execute_native_tool(wd, name, &json!({"pattern":pattern})).await;
+        assert!(!result.is_error);
+        assert!(result.content.contains("local.txt"));
+        assert_eq!(result.content.lines().count(), 1);
+        for path in ["external", "linked.txt", "dangling", "cycle"] {
+            let result =
+                tools::execute_native_tool(wd, name, &json!({"path":path,"pattern":pattern})).await;
+            assert!(result.is_error);
+        }
+    }
+    fs::remove_dir_all(tmp).unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn abort_stops_background_shell_workers() {
+    let (engine, mut rx, sid) = setup(vec![vec![StreamEvent::ToolCall {
+        call_id: "worker".into(),
+        name: "bash".into(),
+        input: json!({"command":"(touch ready && sleep 0.6 && touch late) & wait"}),
+    }]])
+    .await;
+    engine
+        .dispatch("auto", "config.setPermissionMode", json!({"mode":"auto"}))
+        .await;
+    engine
+        .dispatch(
+            "start",
+            "message.send",
+            json!({"sessionId":sid,"content":"run"}),
+        )
+        .await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !engine.home_dir.join("ready").exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    engine
+        .dispatch("stop", "turn.abort", json!({"sessionId":sid}))
+        .await;
+    until(&mut rx, "turn.aborted").await;
+    tokio::time::sleep(Duration::from_millis(850)).await;
+    assert!(!engine.home_dir.join("late").exists());
+    std::fs::remove_dir_all(engine.home_dir).unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn shell_timeout_stops_background_workers() {
+    let tmp = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    std::fs::create_dir_all(&tmp).unwrap();
+    let result = tools::execute_native_tool(
+        tmp.to_str().unwrap(),
+        "bash",
+        &json!({"command":"(sleep 0.4 && touch late) & wait","timeoutMs":100}),
+    )
+    .await;
+    assert!(result.is_error && result.content.contains("timed out after 100ms"));
+    tokio::time::sleep(Duration::from_millis(550)).await;
+    assert!(!tmp.join("late").exists());
+    std::fs::remove_dir_all(tmp).unwrap();
+}

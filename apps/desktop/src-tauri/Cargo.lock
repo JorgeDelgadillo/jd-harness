@@ -2012,6 +2012,7 @@ dependencies = [
  "jd-providers",
  "jd-storage",
  "reqwest 0.12.28",
+ "rustix",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
