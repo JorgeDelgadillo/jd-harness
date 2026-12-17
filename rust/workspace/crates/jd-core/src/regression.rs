@@ -497,3 +497,5 @@ async fn shell_timeout_stops_background_workers() {
     assert!(!tmp.join("late").exists());
     std::fs::remove_dir_all(tmp).unwrap();
 }
+
+mod opencode;

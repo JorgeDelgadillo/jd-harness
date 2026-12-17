@@ -18,8 +18,6 @@ use std::process::Stdio;
 use std::time::{Duration, Instant};
 use tokio::net::TcpListener;
 use tokio::process::{Child, Command};
-use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 #[derive(Debug, thiserror::Error)]
@@ -31,6 +29,14 @@ pub enum OpenCodeError {
 }
 
 pub type Result<T> = std::result::Result<T, OpenCodeError>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PermissionReply {
+    Once,
+    Always,
+    Reject,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum OpenCodeEvent {
@@ -69,6 +75,18 @@ pub enum OpenCodeEvent {
         call_id: String,
         content: String,
         is_error: bool,
+    },
+    PermissionAsked {
+        session_id: String,
+        request_id: String,
+        action: String,
+        resources: Vec<String>,
+        message: Option<String>,
+    },
+    PermissionReplied {
+        session_id: String,
+        request_id: String,
+        reply: PermissionReply,
     },
     Usage {
         session_id: String,
@@ -186,17 +204,26 @@ pub fn map_opencode_event(event: &Value) -> Option<OpenCodeEvent> {
                 .to_owned(),
             is_error: true,
         }),
+        "permission.asked" => Some(OpenCodeEvent::PermissionAsked {
+            session_id,
+            request_id: data.get("id")?.as_str()?.to_owned(),
+            action: data.get("action")?.as_str()?.to_owned(),
+            resources: serde_json::from_value(data.get("resources")?.clone()).ok()?,
+            message: data
+                .get("message")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+        }),
+        "permission.replied" => Some(OpenCodeEvent::PermissionReplied {
+            session_id,
+            request_id: data.get("requestID")?.as_str()?.to_owned(),
+            reply: serde_json::from_value(data.get("reply")?.clone()).ok()?,
+        }),
         "session.usage.updated" => Some(OpenCodeEvent::Usage {
             session_id,
-            input_tokens: data
-                .pointer("/tokens/input")
-                .and_then(Value::as_i64)
-                .unwrap_or(0),
-            output_tokens: data
-                .pointer("/tokens/output")
-                .and_then(Value::as_i64)
-                .unwrap_or(0),
-            cost: data.get("cost").and_then(Value::as_f64).unwrap_or(0.0),
+            input_tokens: data.pointer("/tokens/input")?.as_i64()?,
+            output_tokens: data.pointer("/tokens/output")?.as_i64()?,
+            cost: data.get("cost")?.as_f64()?,
         }),
         "session.idle" => Some(OpenCodeEvent::Idle { session_id }),
         "session.execution.succeeded" => Some(OpenCodeEvent::Done {
@@ -707,11 +734,35 @@ impl OpenCodeHost {
         Ok(())
     }
 
+    pub async fn reply_permission(
+        &self,
+        session_id: &str,
+        request_id: &str,
+        decision: PermissionReply,
+    ) -> Result<()> {
+        for id in [session_id, request_id] {
+            if id.is_empty()
+                || !id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+            {
+                return Err(OpenCodeError::Unavailable(
+                    "Invalid OpenCode permission identifier".into(),
+                ));
+            }
+        }
+        self.post_json(
+            &format!("/api/session/{session_id}/permission/{request_id}/reply"),
+            json!({ "decision": decision }),
+        )
+        .await?;
+        Ok(())
+    }
+
     pub async fn interrupt(&mut self, session_id: &str) -> Result<()> {
-        self.ensure_started().await?;
-        let _ = self
-            .post_json(&format!("/api/session/{session_id}/interrupt"), json!({}))
-            .await;
+        // Cancellation must never start a replacement server during shutdown.
+        self.post_json(&format!("/api/session/{session_id}/interrupt"), json!({}))
+            .await?;
         Ok(())
     }
 
@@ -874,64 +925,43 @@ impl OpenCodeHost {
         .await
     }
 
-    /// Subscribe to `/api/event` SSE for a single turn until `Idle`, `Done`, or `cancel`.
-    pub async fn stream_turn_events(
-        base_url: String,
-        password: Option<String>,
-        opencode_session_id: String,
-        tx: mpsc::Sender<OpenCodeEvent>,
-        cancel: CancellationToken,
-    ) -> Result<()> {
-        let client = Client::new();
-        let mut req = client
+    /// Wait for SSE headers before dispatching a prompt so its first permission cannot be lost.
+    pub async fn subscribe(
+        &mut self,
+        session_id: String,
+    ) -> Result<impl futures_util::Stream<Item = OpenCodeEvent> + use<>> {
+        self.ensure_started().await?;
+        let (base_url, password) = self
+            .connection_info()
+            .ok_or_else(|| OpenCodeError::Unavailable("OpenCode server not connected".into()))?;
+        let mut req = self
+            .client
             .get(format!("{base_url}/api/event"))
             .header("Accept", "text/event-stream");
         if let Some(pw) = &password {
             req = req.basic_auth("opencode", Some(pw));
         }
-        let resp = req.send().await?;
+        let resp = tokio::time::timeout(Duration::from_secs(15), req.send())
+            .await
+            .map_err(|_| {
+                OpenCodeError::Unavailable("OpenCode event subscription timed out".into())
+            })??;
         if !resp.status().is_success() {
             return Err(OpenCodeError::Unavailable(format!(
                 "OpenCode SSE HTTP {}",
                 resp.status()
             )));
         }
-        let mut sse = resp.bytes_stream().eventsource();
-        loop {
-            tokio::select! {
-                _ = cancel.cancelled() => break,
-                item = sse.next() => {
-                    let Some(ev) = item else { break };
-                    let Ok(ev) = ev else { continue };
-                    let Ok(val) = serde_json::from_str::<Value>(&ev.data) else { continue };
-                    let Some(mapped) = map_opencode_event(&val) else { continue };
-                    let matches_session = match &mapped {
-                        OpenCodeEvent::Text { session_id, .. }
-                        | OpenCodeEvent::ReasoningStart { session_id, .. }
-                        | OpenCodeEvent::Reasoning { session_id, .. }
-                        | OpenCodeEvent::Status { session_id, .. }
-                        | OpenCodeEvent::ToolStart { session_id, .. }
-                        | OpenCodeEvent::ToolCall { session_id, .. }
-                        | OpenCodeEvent::ToolResult { session_id, .. }
-                        | OpenCodeEvent::Usage { session_id, .. }
-                        | OpenCodeEvent::Idle { session_id }
-                        | OpenCodeEvent::Done { session_id, .. } => session_id == &opencode_session_id,
-                    };
-                    if !matches_session {
-                        continue;
-                    }
-                    let terminal = matches!(
-                        mapped,
-                        OpenCodeEvent::Idle { .. } | OpenCodeEvent::Done { .. }
-                    );
-                    let _ = tx.send(mapped).await;
-                    if terminal {
-                        break;
-                    }
-                }
-            }
-        }
-        Ok(())
+        Ok(resp.bytes_stream().eventsource().filter_map(move |event| {
+            let mapped = event
+                .ok()
+                .and_then(|ev| serde_json::from_str::<Value>(&ev.data).ok())
+                .filter(|val| {
+                    val.pointer("/data/sessionID").and_then(Value::as_str) == Some(&session_id)
+                })
+                .and_then(|val| map_opencode_event(&val));
+            std::future::ready(mapped)
+        }))
     }
 }
 

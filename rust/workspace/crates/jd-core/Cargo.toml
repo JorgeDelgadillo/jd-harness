@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 chrono.workspace = true
+futures-util.workspace = true
 jd-contracts.workspace = true
 jd-mcp.workspace = true
 jd-opencode.workspace = true

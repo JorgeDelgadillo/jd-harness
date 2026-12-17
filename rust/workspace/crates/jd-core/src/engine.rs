@@ -5,9 +5,11 @@
 
 mod context;
 mod elicitation;
+mod opencode_permissions;
 mod stream;
 use crate::{permissions, skills, tools};
 use chrono::Utc;
+use futures_util::{StreamExt, stream::FuturesUnordered};
 use jd_contracts::{
     AgentBackend, BtwHandoffMode, BtwMessage, BtwMode, CORE_VERSION, ContentBlock, CoreEvent,
     CoreResponse, McpServerConfig, Message, PermissionCall, PermissionEffect, PermissionMode,
@@ -15,12 +17,13 @@ use jd_contracts::{
     Usage,
 };
 use jd_mcp::McpHost;
-use jd_opencode::{OpenCodeEvent, OpenCodeHost};
+use jd_opencode::{OpenCodeEvent, OpenCodeHost, PermissionReply};
 use jd_providers::{
     AnthropicProvider, FakeProvider, GoogleProvider, LlmProvider, OpenAiCompatibleProvider,
     ProviderMessage, StreamEvent, StreamRequest, ToolSchema,
 };
 use jd_storage::Storage;
+use opencode_permissions::OpenCodePermissions;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -649,7 +652,10 @@ impl CoreEngine {
                     let event_tx = self.event_tx.clone();
                     let workdir = session.workdir.clone();
                     let title = session.title.clone();
-                    let cfg_oc_model = self.config_snapshot().opencode_model;
+                    let cfg = self.config_snapshot();
+                    let mut permissions =
+                        OpenCodePermissions::new(self, sid.clone(), cfg.permission_mode);
+                    let cfg_oc_model = cfg.opencode_model;
                     let oc_model = if cfg_oc_model.is_empty() {
                         None
                     } else {
@@ -660,15 +666,37 @@ impl CoreEngine {
                         let _turn = turn;
                         tokio::select! {
                             biased;
-                            _ = cancel.cancelled() => {
-                                let oc_sid=storage.lock().unwrap_or_else(|e|e.into_inner()).get_opencode_session_id(&sid).ok().flatten();
-                                if let Some(id)=oc_sid {
-                                    let _=opencode.lock().await.interrupt(&id).await;
-                                }
-                            }
+                            _ = cancel.cancelled() => {}
                             _ = run_opencode_turn(
-                            opencode.clone(), storage.clone(), event_tx, sid.clone(), workdir, title, oc_model, content, cancel.child_token()
+                                opencode.clone(), storage.clone(), event_tx, sid.clone(), workdir, title, oc_model, content, &mut permissions
                             ) => {}
+                        }
+                        let pending = permissions.close();
+                        if cancel.is_cancelled() || !pending.is_empty() {
+                            let oc_sid = storage
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .get_opencode_session_id(&sid)
+                                .ok()
+                                .flatten();
+                            if let Some(id) = oc_sid {
+                                let _ = tokio::time::timeout(Duration::from_secs(2), async {
+                                    let mut host = opencode.lock().await;
+                                    for request in pending {
+                                        let _ = host
+                                            .reply_permission(
+                                                &id,
+                                                &request,
+                                                PermissionReply::Reject,
+                                            )
+                                            .await;
+                                    }
+                                    if cancel.is_cancelled() {
+                                        let _ = host.interrupt(&id).await;
+                                    }
+                                })
+                                .await;
+                            }
                         }
                     });
                     return Ok(json!({ "ok": true }));
@@ -2174,7 +2202,7 @@ async fn run_opencode_turn(
     title: String,
     model: Option<String>,
     prompt_text: String,
-    cancel: CancellationToken,
+    permissions: &mut OpenCodePermissions,
 ) {
     let emit = |event: &str, params: Value| {
         let _ = event_tx.send(CoreEvent::new(event, params));
@@ -2185,7 +2213,7 @@ async fn run_opencode_turn(
         db.get_opencode_session_id(&sid).ok().flatten()
     };
 
-    let setup_res: Result<(String, String, Option<String>), String> = async {
+    let setup_res: Result<_, String> = async {
         let mut oc = opencode.lock().await;
         let oc_sid = match existing_oc {
             Some(id) => id,
@@ -2195,21 +2223,26 @@ async fn run_opencode_turn(
                     .await
                     .map_err(|e| e.to_string())?;
                 let db = storage.lock().unwrap_or_else(|e| e.into_inner());
-                let _ = db.set_opencode_session_id(&sid, &created);
+                db.set_opencode_session_id(&sid, &created)
+                    .map_err(|err| err.to_string())?;
                 created
             }
         };
         if let Some(m) = &model {
             let _ = oc.switch_model(&oc_sid, m).await;
         }
-        let (base_url, pw) = oc
-            .connection_info()
-            .ok_or_else(|| "OpenCode server not connected".to_owned())?;
-        Ok((oc_sid, base_url, pw))
+        let events = oc
+            .subscribe(oc_sid.clone())
+            .await
+            .map_err(|e| e.to_string())?;
+        oc.send_prompt(&oc_sid, &prompt_text)
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok((oc_sid, events))
     }
     .await;
 
-    let (oc_sid, base_url, pw) = match setup_res {
+    let (oc_sid, mut events) = match setup_res {
         Ok(v) => v,
         Err(err) => {
             let err_msg = Message {
@@ -2235,52 +2268,59 @@ async fn run_opencode_turn(
         }
     };
 
-    let (tx, mut rx) = mpsc::channel::<OpenCodeEvent>(64);
-    let sse_cancel = cancel.clone();
-    let sse_sid = oc_sid.clone();
-    let sse_task = tokio::spawn(async move {
-        let _ = OpenCodeHost::stream_turn_events(base_url, pw, sse_sid, tx, sse_cancel).await;
-    });
-
-    // Small yield so SSE subscription connects before prompt fires.
-    tokio::time::sleep(Duration::from_millis(80)).await;
-    if let Err(err) = opencode
-        .lock()
-        .await
-        .send_prompt(&oc_sid, &prompt_text)
-        .await
-    {
-        cancel.cancel();
-        let _ = sse_task.await;
-        let err_msg = Message {
-            id: Uuid::new_v4().to_string(),
-            session_id: sid.clone(),
-            role: Role::Assistant,
-            content: vec![ContentBlock::Text {
-                text: format!("OpenCode prompt error: {err}"),
-            }],
-            created_at: Utc::now().to_rfc3339(),
-            usage: None,
-        };
-        {
-            let mut db = storage.lock().unwrap_or_else(|e| e.into_inner());
-            let _ = db.append_message(&err_msg);
-        }
-        emit(
-            "message.completed",
-            json!({ "sessionId": sid, "message": err_msg }),
-        );
-
-        return;
-    }
-
+    let mut replies = FuturesUnordered::new();
     let assistant_id = Uuid::new_v4().to_string();
     let mut acc_text = String::new();
     let mut usage: Option<Usage> = None;
     let mut tool_names: HashMap<String, String> = HashMap::new();
 
-    while let Some(ev) = rx.recv().await {
+    loop {
+        let ev = tokio::select! {
+            Some((request_id, reply)) = replies.next(), if !replies.is_empty() => {
+                let request_id: String = request_id;
+                // Another client can answer via permission.replied before the UI responds.
+                if !permissions.contains(&request_id) {continue;}
+                let result = tokio::time::timeout(Duration::from_secs(10), async {
+                    opencode.lock().await.reply_permission(&oc_sid,&request_id,reply).await
+                }).await;
+                if !matches!(result, Ok(Ok(()))) {
+                    let error = "OpenCode permission reply failed";
+                    emit("log", json!({"level":"error","message":error}));
+                    acc_text.push_str(error);
+                    break;
+                }
+                permissions.resolve(&request_id,reply);
+                continue;
+            }
+            event = events.next() => {
+                let Some(event) = event else {
+                    acc_text.push_str("OpenCode event stream disconnected");
+                    break;
+                };
+                event
+            }
+        };
         match ev {
+            OpenCodeEvent::PermissionAsked {
+                request_id,
+                action,
+                resources,
+                message,
+                ..
+            } => {
+                if let Some(reply) = permissions.ask(PermissionCall {
+                    call_id: request_id,
+                    name: action,
+                    input: json!({"resources":resources,"message":message}),
+                }) {
+                    replies.push(reply);
+                }
+            }
+            OpenCodeEvent::PermissionReplied {
+                request_id, reply, ..
+            } => {
+                permissions.resolve(&request_id, reply);
+            }
             OpenCodeEvent::Text { delta, .. } => {
                 acc_text.push_str(&delta);
                 emit(
@@ -2379,12 +2419,41 @@ async fn run_opencode_turn(
             OpenCodeEvent::Usage {
                 input_tokens,
                 output_tokens,
+                cost,
                 ..
             } => {
-                usage = Some(Usage {
+                let db = storage.lock().unwrap_or_else(|e| e.into_inner());
+                let counters = jd_storage::OpenCodeUsageState {
                     input_tokens,
                     output_tokens,
-                });
+                    cost_usd: cost,
+                };
+                match db.record_opencode_usage(
+                    &sid,
+                    model.as_deref().unwrap_or("opencode"),
+                    counters,
+                    &CoreEngine::now_iso(),
+                ) {
+                    Ok(Some(delta)) => {
+                        let total = usage.get_or_insert(Usage {
+                            input_tokens: 0,
+                            output_tokens: 0,
+                        });
+                        total.input_tokens += delta.input_tokens;
+                        total.output_tokens += delta.output_tokens;
+                        if let Ok(totals) = db.get_session_usage(&sid) {
+                            emit(
+                                "usage.updated",
+                                json!({ "sessionId": sid, "usage": totals }),
+                            );
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(err) => emit(
+                        "log",
+                        json!({"level":"error","message":format!("OpenCode usage: {err}")}),
+                    ),
+                }
             }
             OpenCodeEvent::Done { error, .. } => {
                 if let Some(err) = error
@@ -2398,40 +2467,17 @@ async fn run_opencode_turn(
             OpenCodeEvent::ReasoningStart { .. } => {}
         }
     }
-    cancel.cancel();
-    sse_task.abort();
-    let _ = sse_task.await;
-
-    let done_at = Utc::now().to_rfc3339();
     let assistant_msg = Message {
         id: assistant_id,
         session_id: sid.clone(),
         role: Role::Assistant,
         content: vec![ContentBlock::Text { text: acc_text }],
-        created_at: done_at.clone(),
-        usage: usage.clone(),
+        created_at: CoreEngine::now_iso(),
+        usage,
     };
-    let updated_usage = {
+    {
         let mut db = storage.lock().unwrap_or_else(|e| e.into_inner());
         let _ = db.append_message(&assistant_msg);
-        if let Some(u) = usage {
-            let _ = db.append_usage(
-                &sid,
-                "opencode",
-                model.as_deref().unwrap_or("opencode"),
-                u.input_tokens,
-                u.output_tokens,
-                None,
-                None,
-                &done_at,
-            );
-            db.get_session_usage(&sid).ok()
-        } else {
-            None
-        }
-    };
-    if let Some(usage) = updated_usage {
-        emit("usage.updated", json!({ "sessionId": sid, "usage": usage }));
     }
     emit(
         "message.completed",

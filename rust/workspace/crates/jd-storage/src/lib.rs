@@ -32,7 +32,7 @@ pub struct SessionSummary {
     pub created_at: String,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct OpenCodeUsageState {
     pub input_tokens: i64,
     pub output_tokens: i64,
@@ -338,11 +338,67 @@ impl Storage {
     }
 
     pub fn set_opencode_session_id(&self, id: &str, opencode_session_id: &str) -> Result<()> {
-        self.conn.execute(
-            "UPDATE sessions SET opencode_session_id = ?1 WHERE id = ?2",
+        let tx = self.conn.unchecked_transaction()?;
+        let changed = tx.execute(
+            "UPDATE sessions SET opencode_session_id = ?1 WHERE id = ?2 AND opencode_session_id IS NOT ?1",
             params![opencode_session_id, id],
         )?;
+        if changed != 0 {
+            tx.execute(
+                "DELETE FROM opencode_usage_state WHERE session_id = ?1",
+                [id],
+            )?;
+        }
+        tx.commit()?;
         Ok(())
+    }
+
+    /// Store the cumulative counters and their billable delta atomically.
+    pub fn record_opencode_usage(
+        &self,
+        id: &str,
+        model: &str,
+        current: OpenCodeUsageState,
+        now: &str,
+    ) -> Result<Option<OpenCodeUsageState>> {
+        if current.input_tokens < 0
+            || current.output_tokens < 0
+            || !current.cost_usd.is_finite()
+            || current.cost_usd < 0.0
+        {
+            return Err(StorageError::Invalid("Invalid OpenCode counters".into()));
+        }
+        let tx = self.conn.unchecked_transaction()?;
+        let previous = self.get_opencode_usage_state(id)?.unwrap_or_default();
+        // If any counter rolls back, OpenCode started a new sequence.
+        let delta = if current.input_tokens < previous.input_tokens
+            || current.output_tokens < previous.output_tokens
+            || current.cost_usd < previous.cost_usd
+        {
+            current.clone()
+        } else {
+            OpenCodeUsageState {
+                input_tokens: current.input_tokens - previous.input_tokens,
+                output_tokens: current.output_tokens - previous.output_tokens,
+                cost_usd: current.cost_usd - previous.cost_usd,
+            }
+        };
+        self.set_opencode_usage_state(id, &current)?;
+        let changed = delta != OpenCodeUsageState::default();
+        if changed {
+            self.append_usage(
+                id,
+                "opencode",
+                model,
+                delta.input_tokens,
+                delta.output_tokens,
+                Some(delta.cost_usd),
+                Some(0.0),
+                now,
+            )?;
+        }
+        tx.commit()?;
+        Ok(changed.then_some(delta))
     }
 
     pub fn get_opencode_usage_state(&self, id: &str) -> Result<Option<OpenCodeUsageState>> {
@@ -1094,6 +1150,61 @@ fn search_snippet(blocks: Vec<ContentBlock>, query: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn opencode_counters_survive_reopen_and_reset_without_double_counting() {
+        let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let mut db = Storage::open(path.to_str().unwrap()).unwrap();
+        db.create_session(
+            "s",
+            None,
+            Some("/tmp"),
+            None,
+            Some(AgentBackend::Opencode),
+            "t",
+        )
+        .unwrap();
+        db.set_opencode_session_id("s", "oc_1").unwrap();
+        let counters = |input_tokens, output_tokens, cost_usd| OpenCodeUsageState {
+            input_tokens,
+            output_tokens,
+            cost_usd,
+        };
+        let record = |db: &Storage, current| {
+            db.record_opencode_usage("s", "model", current, "t")
+                .unwrap()
+        };
+        record(&db, counters(100, 20, 0.25));
+        drop(db);
+        let db = Storage::open(path.to_str().unwrap()).unwrap();
+        db.set_opencode_session_id("s", "oc_1").unwrap();
+        assert_eq!(record(&db, counters(100, 20, 0.25)), None);
+        assert_eq!(
+            record(&db, counters(150, 25, 0.5)),
+            Some(counters(50, 5, 0.25))
+        );
+        assert_eq!(record(&db, counters(0, 0, 0.0)), None);
+        record(&db, counters(12, 2, 0.125));
+        db.set_opencode_session_id("s", "oc_2").unwrap();
+        record(&db, counters(18, 3, 0.25));
+        let totals = &db.get_usage_breakdown(Some("s")).unwrap()[0];
+        assert_eq!(
+            (totals.input_tokens, totals.output_tokens, totals.turns),
+            (180, 30, 4)
+        );
+        assert_eq!(totals.cost_usd, 0.875);
+        db.conn.execute("DROP TABLE usage_log", []).unwrap();
+        assert!(
+            db.record_opencode_usage("s", "model", counters(99, 12, 1.0), "t")
+                .is_err()
+        );
+        assert_eq!(
+            db.get_opencode_usage_state("s").unwrap(),
+            Some(counters(18, 3, 0.25))
+        );
+        drop(db);
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn runs_all_11_migrations_and_roundtrips_domain_data() {
