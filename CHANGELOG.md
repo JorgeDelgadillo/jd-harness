@@ -3,6 +3,12 @@
 All notable changes to jd-harness are documented here.
 Generated from Conventional Commits.
 
+## v0.7.0 (2026-12-17)
+
+### Features
+
+- migrate jd-harness core to pure Rust embedded in Tauri 2 (#13) (`92396a6`)
+
 ## v0.6.1 (2026-11-30)
 
 ### Fixes

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-pub const CORE_VERSION: &str = "0.6.1";
+pub const CORE_VERSION: &str = "0.7.0";
 pub const PROTOCOL_VERSION: u32 = 1;
 
 // ---------------------------------------------------------------------------

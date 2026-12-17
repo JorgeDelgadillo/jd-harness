@@ -1995,7 +1995,7 @@ dependencies = [
 
 [[package]]
 name = "jd-contracts"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2003,7 +2003,7 @@ dependencies = [
 
 [[package]]
 name = "jd-core"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "futures-util",
@@ -2025,7 +2025,7 @@ dependencies = [
 
 [[package]]
 name = "jd-harness"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "jd-contracts",
  "jd-core",
@@ -2039,7 +2039,7 @@ dependencies = [
 
 [[package]]
 name = "jd-mcp"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "base64 0.22.1",
  "eventsource-stream",
@@ -2056,7 +2056,7 @@ dependencies = [
 
 [[package]]
 name = "jd-opencode"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "eventsource-stream",
  "futures-util",
@@ -2071,7 +2071,7 @@ dependencies = [
 
 [[package]]
 name = "jd-providers"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "eventsource-stream",
@@ -2087,7 +2087,7 @@ dependencies = [
 
 [[package]]
 name = "jd-storage"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "jd-contracts",
  "rusqlite",
