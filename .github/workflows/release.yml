@@ -104,6 +104,7 @@ jobs:
           sudo apt-get install -y \
             build-essential \
             curl \
+            dbus \
             file \
             libayatana-appindicator3-dev \
             libdbus-1-dev \
@@ -158,10 +159,14 @@ jobs:
           # Launch the actual AppImage AppRun under Xvfb and verify the embedded Rust core boots cleanly
           SMOKE_HOME="${WORK_TMP}/home"
           mkdir -p "${SMOKE_HOME}"
+          mkdir -m 700 "${WORK_TMP}/runtime"
           LOG_FILE="${WORK_TMP}/appimage.log"
+          # Give GTK its own desktop session and allow time for a cold WebKit start.
           set +e
-          timeout 12s env JD_HOME="${SMOKE_HOME}" WEBKIT_DISABLE_DMABUF_RENDERER=1 \
-            xvfb-run -a "${WORK_TMP}/squashfs-root/AppRun" >"${LOG_FILE}" 2>&1
+          timeout --kill-after=5s 60s env HOME="${SMOKE_HOME}" JD_HOME="${SMOKE_HOME}/.jd-harness" \
+            XDG_RUNTIME_DIR="${WORK_TMP}/runtime" GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1 \
+            WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 \
+            xvfb-run -a dbus-run-session -- "${WORK_TMP}/squashfs-root/AppRun" >"${LOG_FILE}" 2>&1
           STATUS=$?
           set -e
           cat "${LOG_FILE}"
@@ -169,8 +174,12 @@ jobs:
             echo "AppImage AppRun exited unexpectedly with status ${STATUS}"
             exit 1
           fi
-          grep -q "\[shell\] starting embedded Rust core" "${LOG_FILE}"
-          grep -q "\[core\] ready" "${LOG_FILE}"
+          VERSION=$(node -p 'require("./package.json").version')
+          if ! grep -Fq "[shell] starting embedded Rust core" "${LOG_FILE}" ||
+             ! grep -Fq "[core] ready (embedded Rust v${VERSION})" "${LOG_FILE}"; then
+            echo "::error::AppImage did not confirm embedded Rust v${VERSION} startup (status ${STATUS})"
+            exit 1
+          fi
           if grep -Eqi "LIBFFI|NODE_MODULE_VERSION|failed to spawn|panicked at" "${LOG_FILE}"; then
             echo "AppImage runtime smoke detected fatal startup error"
             exit 1
