@@ -1,6 +1,8 @@
+import { isCli, defaultModel, backendNames, connectionLabel } from "../cliAgents";
 import { useLayoutEffect, useRef, useState } from "react";
 import type {
   AgentBackend,
+  CliStatus,
   ModelInfo,
   PermissionMode,
   SessionExportFormat,
@@ -15,6 +17,10 @@ interface Props {
   model: string;
   models: ModelInfo[];
   activeBackend: AgentBackend;
+  cliStatus?: CliStatus | undefined;
+  cliModel?: string | undefined;
+  onSelectCliModel?: (model: string) => void;
+  onOpenConnections?: () => void;
   opencodeModel: string;
   opencodeModels: ModelInfo[];
   permissionMode: PermissionMode;
@@ -35,6 +41,10 @@ export function Composer({
   model,
   models,
   activeBackend,
+  cliStatus,
+  cliModel,
+  onSelectCliModel,
+  onOpenConnections,
   opencodeModel,
   opencodeModels,
   permissionMode,
@@ -82,9 +92,11 @@ export function Composer({
     return () => window.removeEventListener("resize", fit);
   }, [text]);
 
+  const cli = isCli(activeBackend);
+  const blocked = cli && (!cliStatus?.available || cliStatus.authenticated === false);
   const submit = () => {
     const value = text.trim();
-    if (!value || turnActive) return;
+    if (!value || turnActive || blocked) return;
     onSend(value);
     setText("");
     textareaRef.current?.focus();
@@ -92,6 +104,11 @@ export function Composer({
 
   return (
     <div className="composer-region">
+      {blocked && (
+        <button type="button" className="mb-2 text-xs text-amber-300" onClick={onOpenConnections}>
+          {backendNames[activeBackend]} · {connectionLabel(cliStatus)} · Open connections
+        </button>
+      )}
       <form
         className="thread-composer"
         onSubmit={(event) => {
@@ -121,18 +138,27 @@ export function Composer({
           }}
         />
         <div className="composer-toolbar">
-          <button
-            type="button"
-            className={`composer-control ${permissionMode === "auto" ? "warning" : ""}`}
-            onClick={onTogglePermission}
-            title={
-              permissionMode === "auto"
-                ? "Auto-approve is ON: tools run without asking (explicit deny rules still apply)"
-                : "Ask before tools with side effects. Click to auto-approve."
-            }
-          >
-            {permissionMode === "auto" ? "Auto-approve: ON" : "Ask permissions"}
-          </button>
+          {cli ? (
+            <span
+              className="composer-control"
+              title="The CLI controls permissions and sends approval requests here."
+            >
+              CLI permissions
+            </span>
+          ) : (
+            <button
+              type="button"
+              className={`composer-control ${permissionMode === "auto" ? "warning" : ""}`}
+              onClick={onTogglePermission}
+              title={
+                permissionMode === "auto"
+                  ? "Auto-approve is ON: tools run without asking (explicit deny rules still apply)"
+                  : "Ask before tools with side effects. Click to auto-approve."
+              }
+            >
+              {permissionMode === "auto" ? "Auto-approve: ON" : "Ask permissions"}
+            </button>
+          )}
 
           <div className="export-control">
             <button
@@ -217,6 +243,15 @@ export function Composer({
                 onSelect={onSelectModel}
                 placement="up"
               />
+            ) : cli ? (
+              <ModelPicker
+                key={activeBackend}
+                provider={backendNames[activeBackend]}
+                model={cliModel ?? "default"}
+                models={[defaultModel, ...(cliStatus?.models ?? [])]}
+                onSelect={(model) => onSelectCliModel?.(model)}
+                placement="up"
+              />
             ) : (
               <ModelPicker
                 provider="opencode"
@@ -237,7 +272,7 @@ export function Composer({
               type="submit"
               className="send-button"
               aria-label="Send message"
-              disabled={text.trim().length === 0}
+              disabled={blocked || text.trim().length === 0}
             >
               <Icon name="arrow-up" />
             </button>

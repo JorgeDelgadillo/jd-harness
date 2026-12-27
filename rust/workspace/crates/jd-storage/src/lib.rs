@@ -194,6 +194,7 @@ impl Storage {
             title: title_str.to_owned(),
             workdir: project.workdir,
             backend,
+            cli_model: None,
             created_at: now.to_owned(),
             updated_at: now.to_owned(),
         })
@@ -258,7 +259,7 @@ impl Storage {
 
     pub fn list_sessions(&self) -> Result<Vec<Session>> {
         let mut stmt = self.conn.prepare(
-            "SELECT s.id, s.title, s.project_id, p.workdir, s.backend, s.created_at, s.updated_at \
+            "SELECT s.id, s.title, s.project_id, p.workdir, s.backend, s.created_at, s.updated_at, s.cli_model \
              FROM sessions s JOIN projects p ON p.id = s.project_id ORDER BY s.updated_at DESC",
         )?;
         let rows = stmt
@@ -270,6 +271,7 @@ impl Storage {
                     project_id: row.get(2)?,
                     workdir: row.get(3)?,
                     backend: AgentBackend::from_db(&backend_s),
+                    cli_model: row.get(7)?,
                     created_at: row.get(5)?,
                     updated_at: row.get(6)?,
                 })
@@ -282,7 +284,7 @@ impl Storage {
         let row = self
             .conn
             .query_row(
-                "SELECT s.id, s.title, s.project_id, p.workdir, s.backend, s.created_at, s.updated_at \
+                "SELECT s.id, s.title, s.project_id, p.workdir, s.backend, s.created_at, s.updated_at, s.cli_model \
                  FROM sessions s JOIN projects p ON p.id = s.project_id WHERE s.id = ?1",
                 [id],
                 |row| {
@@ -293,6 +295,7 @@ impl Storage {
                         project_id: row.get(2)?,
                         workdir: row.get(3)?,
                         backend: AgentBackend::from_db(&backend_s),
+                    cli_model: row.get(7)?,
                         created_at: row.get(5)?,
                         updated_at: row.get(6)?,
                     })
@@ -318,8 +321,32 @@ impl Storage {
 
     pub fn set_session_backend(&self, id: &str, backend: AgentBackend) -> Result<()> {
         self.conn.execute(
-            "UPDATE sessions SET backend = ?1 WHERE id = ?2",
+            "UPDATE sessions SET backend = ?1, cli_session_id = NULL, cli_model = NULL WHERE id = ?2 AND backend != ?1",
             params![backend.as_str(), id],
+        )?;
+        Ok(())
+    }
+
+    pub fn cli_session_id(&self, id: &str) -> Result<Option<String>> {
+        Ok(self.conn.query_row(
+            "SELECT cli_session_id FROM sessions WHERE id=?1",
+            [id],
+            |row| row.get(0),
+        )?)
+    }
+
+    pub fn set_cli_session_id(&self, id: &str, remote: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE sessions SET cli_session_id=?2 WHERE id=?1",
+            [id, remote],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_cli_model(&self, id: &str, model: Option<&str>) -> Result<()> {
+        self.conn.execute(
+            "UPDATE sessions SET cli_model=?2 WHERE id=?1",
+            params![id, model],
         )?;
         Ok(())
     }
@@ -1207,7 +1234,29 @@ mod tests {
     }
 
     #[test]
-    fn runs_all_11_migrations_and_roundtrips_domain_data() {
+    fn cli_sessions_keep_their_model_and_remote_id_until_backend_changes() {
+        let mut db = Storage::open_in_memory().unwrap();
+        let now = "2026-12-07T00:00:00Z";
+        db.create_project("p", "Demo", "/tmp/demo", now).unwrap();
+        db.create_session("s", Some("p"), None, None, Some(AgentBackend::Codex), now)
+            .unwrap();
+        db.set_cli_model("s", Some("example")).unwrap();
+        db.set_cli_session_id("s", "remote").unwrap();
+        db.set_session_backend("s", AgentBackend::Codex).unwrap();
+        assert_eq!(db.cli_session_id("s").unwrap().as_deref(), Some("remote"));
+        assert_eq!(
+            db.list_sessions().unwrap()[0].cli_model.as_deref(),
+            Some("example")
+        );
+        db.set_session_backend("s", AgentBackend::Claude).unwrap();
+        let session = db.get_session("s").unwrap().unwrap();
+        assert_eq!(session.backend, AgentBackend::Claude);
+        assert_eq!(session.cli_model, None);
+        assert_eq!(db.cli_session_id("s").unwrap(), None);
+    }
+
+    #[test]
+    fn runs_all_12_migrations_and_roundtrips_domain_data() {
         let mut storage = Storage::open_in_memory().unwrap();
         let proj = storage
             .create_project("p1", "Demo", "/tmp/demo", "2026-12-07T00:00:00Z")

@@ -1,3 +1,5 @@
+import { backendNames, isCli, cliAgents, connectionLabel } from "../cliAgents";
+import type { CliStatus } from "@jd/contracts";
 import type { AgentBackend, McpServerStatus, OpenCodeStatus } from "@jd/contracts";
 import { PROVIDERS } from "../providers";
 import { Icon } from "./Icon";
@@ -8,6 +10,7 @@ interface Props {
   activeBackend: AgentBackend;
   mcpServers: McpServerStatus[];
   coreDied: boolean;
+  cliStatus?: CliStatus | undefined;
   opencodeStatus?: OpenCodeStatus | null;
   onSelectBackend: (backend: AgentBackend) => void;
   onSelectProvider: (provider: string) => void;
@@ -21,6 +24,7 @@ export function SidebarFooter({
   mcpServers,
   coreDied,
   opencodeStatus,
+  cliStatus,
   onSelectBackend,
   onSelectProvider,
   onOpenSettings,
@@ -40,6 +44,11 @@ export function SidebarFooter({
         >
           <option value="native">Native</option>
           <option value="opencode">OpenCode</option>
+          {cliAgents.map((agent) => (
+            <option value={agent} key={agent}>
+              {backendNames[agent]}
+            </option>
+          ))}
         </select>
         <button
           className="icon-button settings-button"
@@ -65,6 +74,14 @@ export function SidebarFooter({
               </option>
             ))}
           </select>
+        ) : isCli(activeBackend) ? (
+          <button
+            className="opencode-connection"
+            title={cliStatus?.error ?? "Manage connection"}
+            onClick={() => onOpenSettings("connections")}
+          >
+            {backendNames[activeBackend]} · {connectionLabel(cliStatus)}
+          </button>
         ) : (
           <span className="opencode-connection" title={opencodeStatus?.error ?? undefined}>
             {opencodeStatus?.running

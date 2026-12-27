@@ -268,9 +268,19 @@ pub fn resolve_within(root: &str, input: &str) -> std::result::Result<PathBuf, S
 // The turn loop cancels tools by dropping their futures. Kill the whole
 // process group, including pipeline workers that still hold our output pipes.
 #[cfg(unix)]
-struct ShellGroup(Option<rustix::process::Pid>);
+pub(crate) struct ProcessGroup(Option<rustix::process::Pid>);
 #[cfg(unix)]
-impl Drop for ShellGroup {
+impl ProcessGroup {
+    pub(crate) fn new(child: &tokio::process::Child) -> Self {
+        Self(
+            child
+                .id()
+                .and_then(|pid| rustix::process::Pid::from_raw(pid as i32)),
+        )
+    }
+}
+#[cfg(unix)]
+impl Drop for ProcessGroup {
     fn drop(&mut self) {
         if let Some(group) = self.0 {
             let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
@@ -292,11 +302,7 @@ async fn run_shell(workdir: &str, command: &str) -> std::io::Result<std::process
     cmd.process_group(0);
     let child = cmd.spawn()?;
     #[cfg(unix)]
-    let mut group = ShellGroup(
-        child
-            .id()
-            .and_then(|pid| rustix::process::Pid::from_raw(pid as i32)),
-    );
+    let mut group = ProcessGroup::new(&child);
     let output = child.wait_with_output().await?;
     #[cfg(unix)]
     {

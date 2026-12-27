@@ -87,19 +87,31 @@ pub enum AgentBackend {
     #[default]
     Native,
     Opencode,
+    Codex,
+    Claude,
+    Antigravity,
 }
 
 impl AgentBackend {
+    pub fn is_cli(self) -> bool {
+        matches!(self, Self::Codex | Self::Claude | Self::Antigravity)
+    }
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Native => "native",
             Self::Opencode => "opencode",
+            Self::Codex => "codex",
+            Self::Claude => "claude",
+            Self::Antigravity => "antigravity",
         }
     }
 
     pub fn from_db(s: &str) -> Self {
         match s {
             "opencode" => Self::Opencode,
+            "codex" => Self::Codex,
+            "claude" => Self::Claude,
+            "antigravity" => Self::Antigravity,
             _ => Self::Native,
         }
     }
@@ -113,6 +125,8 @@ pub struct Session {
     pub title: String,
     pub workdir: String,
     pub backend: AgentBackend,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cli_model: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }

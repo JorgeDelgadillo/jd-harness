@@ -1,6 +1,9 @@
+import { CliCard } from "./settings/CliCard";
+import { cliAgents, type CliStatuses } from "../cliAgents";
 import { useEffect, useState } from "react";
 import type {
   AgentBackend,
+  CliBackend,
   McpServerConfig,
   McpServerStatus,
   McpToolInfo,
@@ -17,6 +20,8 @@ export type SettingsTab = "connections" | "mcp" | "general";
 
 interface Props {
   initialTab: SettingsTab;
+  cliStatuses: CliStatuses;
+  onRefreshCli: (backend: CliBackend) => void;
   provider: string;
   permissionMode: PermissionMode;
   agentBackend: AgentBackend;
@@ -53,6 +58,8 @@ const TABS: Array<{ id: SettingsTab; label: string }> = [
 
 export function SettingsModal({
   initialTab,
+  cliStatuses,
+  onRefreshCli,
   provider,
   permissionMode,
   agentBackend,
@@ -80,6 +87,9 @@ export function SettingsModal({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (tab === "connections") cliAgents.forEach(onRefreshCli);
+  }, [tab, onRefreshCli]);
   useEffect(() => {
     setTab(initialTab);
   }, [initialTab]);
@@ -142,6 +152,16 @@ export function SettingsModal({
                   onMessage={setMessage}
                   onError={setError}
                 />
+                {cliAgents.map((agent) => (
+                  <CliCard
+                    key={agent}
+                    backend={agent}
+                    selected={agentBackend === agent}
+                    status={cliStatuses[agent]}
+                    onSelect={() => onSelectBackend(agent)}
+                    onRefresh={() => onRefreshCli(agent)}
+                  />
+                ))}
               </div>
 
               <NativeProvidersSection

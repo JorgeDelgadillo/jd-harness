@@ -1,3 +1,4 @@
+import { backendNames } from "../cliAgents";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Project, Session, SessionSearchHit } from "@jd/contracts";
 import { Icon } from "./Icon";
@@ -191,8 +192,8 @@ export function SessionSidebar({
                     <span className="session-title">{session.title || "Untitled"}</span>
                   </span>
                   <span className="session-meta">
-                    {session.backend === "opencode" ? (
-                      <span className="backend-tag">OpenCode</span>
+                    {session.backend !== "native" ? (
+                      <span className="backend-tag">{backendNames[session.backend]}</span>
                     ) : (
                       <span>Native</span>
                     )}

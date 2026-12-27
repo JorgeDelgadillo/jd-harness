@@ -1,11 +1,11 @@
-//! SQLite database initialization and versioned schema migrations (v1..v11).
+//! SQLite database initialization and versioned schema migrations (v1..v12).
 //! Direct port of `packages/storage/src/db.ts` using bundled `rusqlite`.
 
 #![forbid(unsafe_code)]
 
 use rusqlite::Connection;
 
-/// Versioned schema migrations. Exact SQL parity with `packages/storage/src/db.ts`.
+/// Versions 1 through 11 match the TypeScript reference database.
 pub const MIGRATIONS: &[&str] = &[
     // v1 — Phase 1 walking skeleton.
     r#"
@@ -181,6 +181,11 @@ pub const MIGRATIONS: &[&str] = &[
       aborts             INTEGER NOT NULL DEFAULT 0,
       updated_at         TEXT NOT NULL
     );
+    "#,
+    // v12 — CLI-managed threads. Existing sessions keep their backend and history.
+    r#"
+    ALTER TABLE sessions ADD COLUMN cli_session_id TEXT;
+    ALTER TABLE sessions ADD COLUMN cli_model TEXT;
     "#,
 ];
 

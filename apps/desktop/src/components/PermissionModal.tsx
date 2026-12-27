@@ -1,3 +1,4 @@
+import { isCli } from "../cliAgents";
 import type { PermissionRequest, Session } from "@jd/contracts";
 
 interface Props {
@@ -7,6 +8,7 @@ interface Props {
 }
 
 export function PermissionModal({ request, session, onRespond }: Props) {
+  const cli = session && isCli(session.backend);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <div className="w-full max-w-lg rounded-lg border border-neutral-700 bg-neutral-900 p-5 shadow-xl">
@@ -22,7 +24,9 @@ export function PermissionModal({ request, session, onRespond }: Props) {
           </p>
         )}
         <p className="mt-1 text-[11px] text-neutral-600">
-          Tip: enable Auto-approve in the bottom bar to stop these prompts (deny rules still apply).
+          {cli
+            ? "This approval applies to this request only."
+            : "You can change the approval mode in the composer."}
         </p>
         <pre className="mt-3 max-h-56 overflow-auto rounded bg-neutral-950 p-3 text-xs text-neutral-300">
           {JSON.stringify(request.call.input, null, 2)}
@@ -34,12 +38,14 @@ export function PermissionModal({ request, session, onRespond }: Props) {
           >
             Deny
           </button>
-          <button
-            className="rounded bg-neutral-700 px-3 py-1.5 text-sm text-neutral-100 hover:bg-neutral-600"
-            onClick={() => onRespond(request.requestId, "allow", true)}
-          >
-            Always allow
-          </button>
+          {!cli && (
+            <button
+              className="rounded bg-neutral-700 px-3 py-1.5 text-sm text-neutral-100 hover:bg-neutral-600"
+              onClick={() => onRespond(request.requestId, "allow", true)}
+            >
+              Always allow
+            </button>
+          )}
           <button
             className="rounded bg-emerald-700 px-3 py-1.5 text-sm text-white hover:bg-emerald-600"
             onClick={() => onRespond(request.requestId, "allow", false)}

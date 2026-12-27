@@ -37,6 +37,15 @@ describe("SidebarFooter connection controls", () => {
       target: { value: "opencode" },
     });
     expect(props.onSelectBackend).toHaveBeenCalledWith("opencode");
+    for (const [label, value] of [
+      ["Codex", "codex"],
+      ["Claude Code", "claude"],
+      ["Google Antigravity", "antigravity"],
+    ] as const) {
+      expect(screen.getByRole("option", { name: label })).toHaveProperty("value", value);
+      fireEvent.change(screen.getByLabelText("Agent backend"), { target: { value } });
+      expect(props.onSelectBackend).toHaveBeenLastCalledWith(value);
+    }
 
     fireEvent.change(screen.getByLabelText("Native provider"), {
       target: { value: "openrouter" },
