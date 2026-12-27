@@ -27,6 +27,7 @@ jobs:
       - run: cargo build --manifest-path rust/workspace/Cargo.toml --bin jd-core
       - run: node scripts/smoke-core-stdio.mjs --rust rust/workspace/target/debug/jd-core
       - run: node scripts/smoke-core-upgrade.mjs
+      - run: node scripts/smoke-cli-agents.mjs
       - run: cargo test --manifest-path rust/workspace/Cargo.toml -p jd-core reference_server_elicitation -- --ignored
 
   rust:

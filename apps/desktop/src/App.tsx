@@ -1,3 +1,4 @@
+import { useCliAgents, isCli, backendNames } from "./cliAgents";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type {
   AgentBackend,
@@ -264,6 +265,8 @@ export function App() {
     state.projects.find((project) => project.id === state.activeProjectId) ?? null;
   const activeBackend = activeSession?.backend ?? state.agentBackend;
 
+  const { statuses: cliStatuses, refresh: refreshCli } = useCliAgents(activeBackend);
+  const cliStatus = isCli(activeBackend) ? cliStatuses[activeBackend] : undefined;
   const showError = useCallback((message: string) => {
     setErrorMessage(message);
     window.setTimeout(() => setErrorMessage(null), 10_000);
@@ -451,7 +454,7 @@ export function App() {
         opencodeModel: config.opencodeModel,
       });
 
-      if (config.agentBackend === "opencode") {
+      if (config.agentBackend !== "native") {
         dispatch({ type: "onboarding.dismissed" });
       } else if (config.requiresApiKey) {
         const exists = await shell.secretExists(config.secretKey).catch((err: unknown) => {
@@ -862,20 +865,20 @@ export function App() {
               backend,
             });
             dispatch({ type: "session.updated", session });
-            setStatusMessage(`This session now uses ${backend}.`);
+            setStatusMessage(`This session now uses ${backendNames[backend]}.`);
           } else {
             const session = await coreCall("session.create", { projectId: active.projectId });
             dispatch({ type: "session.created", session });
             await activate(session);
             setStatusMessage(
-              `Started a new ${backend} session; the previous one is in the sidebar.`,
+              `Started a new ${backendNames[backend]} session. Your previous chat is in the sidebar.`,
             );
           }
           window.setTimeout(() => setStatusMessage(null), 6000);
         }
 
+        if (backend !== "native") dispatch({ type: "onboarding.dismissed" });
         if (backend === "opencode") {
-          dispatch({ type: "onboarding.dismissed" });
           await refreshOpenCode();
         }
       } catch (err) {
@@ -1109,6 +1112,7 @@ export function App() {
               activeBackend={activeBackend}
               mcpServers={state.mcpServers}
               coreDied={state.coreDied}
+              cliStatus={cliStatus}
               opencodeStatus={state.opencodeStatus}
               onSelectProvider={(provider) => void selectProvider(provider)}
               onSelectBackend={(backend) => void selectBackend(backend)}
@@ -1200,6 +1204,15 @@ export function App() {
               activeBackend={activeBackend}
               opencodeModel={state.opencodeModel}
               opencodeModels={state.opencodeModels}
+              cliStatus={cliStatus}
+              cliModel={activeSession?.cliModel}
+              onOpenConnections={() => openSettings("connections")}
+              onSelectCliModel={(model) => {
+                if (!state.activeId) return;
+                void coreCall("session.setCliModel", { sessionId: state.activeId, model })
+                  .then(({ session }) => dispatch({ type: "session.updated", session }))
+                  .catch((err: unknown) => showError(String(err)));
+              }}
               permissionMode={state.permissionMode}
               skills={state.availableSkills}
               activeSkillIds={state.activeSkillIds}
@@ -1286,18 +1299,23 @@ export function App() {
           }}
         />
       )}
-      {state.needsApiKey && state.secretKey && state.requiresApiKey && (
-        <OnboardingModal
-          secretKey={state.secretKey}
-          provider={state.provider}
-          onSaved={() => dispatch({ type: "onboarding.dismissed" })}
-          onProviderChange={(provider) => void selectProvider(provider)}
-          onSkip={() => dispatch({ type: "onboarding.dismissed" })}
-        />
-      )}
+      {activeBackend === "native" &&
+        state.needsApiKey &&
+        state.secretKey &&
+        state.requiresApiKey && (
+          <OnboardingModal
+            secretKey={state.secretKey}
+            provider={state.provider}
+            onSaved={() => dispatch({ type: "onboarding.dismissed" })}
+            onProviderChange={(provider) => void selectProvider(provider)}
+            onSkip={() => dispatch({ type: "onboarding.dismissed" })}
+          />
+        )}
       {showSettings && (
         <SettingsModal
           initialTab={settingsTab}
+          cliStatuses={cliStatuses}
+          onRefreshCli={refreshCli}
           provider={state.provider}
           permissionMode={state.permissionMode}
           agentBackend={state.agentBackend}

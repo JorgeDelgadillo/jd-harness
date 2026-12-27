@@ -57,6 +57,56 @@ describe("Composer workspace controls", () => {
     expect(props.onSelectModel).toHaveBeenCalledWith(model.id);
   });
 
+  it("uses the CLI model list and keeps approval settings separate", () => {
+    const props = setup();
+    cleanup();
+    const select = vi.fn();
+    render(
+      <Composer
+        {...props}
+        activeBackend="codex"
+        permissionMode="auto"
+        cliStatus={{
+          available: true,
+          authenticated: true,
+          version: "1",
+          models: [{ ...model, id: "cli", name: "CLI model" }],
+          error: null,
+        }}
+        onSelectCliModel={select}
+      />,
+    );
+    expect(screen.getByText("CLI permissions")).toBeTruthy();
+    expect(screen.queryByText("Auto-approve: ON")).toBeNull();
+    fireEvent.click(screen.getByTitle("Change model"));
+    expect(screen.getByText("CLI default")).toBeTruthy();
+    fireEvent.click(screen.getByText("CLI model"));
+    expect(select).toHaveBeenCalledWith("cli");
+    expect(props.onSelectModel).not.toHaveBeenCalled();
+  });
+
+  it("keeps drafts and routes to Connections when Claude Code needs login", () => {
+    const props = setup();
+    cleanup();
+    const open = vi.fn();
+    render(
+      <Composer
+        {...props}
+        activeBackend="claude"
+        cliStatus={{ available: true, authenticated: false, version: "1", models: [], error: null }}
+        onOpenConnections={open}
+      />,
+    );
+    const box = screen.getByRole("textbox", { name: "Message" });
+    fireEvent.change(box, { target: { value: "Draft" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(screen.getByRole("button", { name: "Send message" })).toHaveProperty("disabled", true);
+    expect(props.onSend).not.toHaveBeenCalled();
+    expect(box).toHaveProperty("value", "Draft");
+    fireEvent.click(screen.getByText(/Sign in required/));
+    expect(open).toHaveBeenCalledOnce();
+  });
+
   it("preserves abort while a turn is active", () => {
     const props = setup(true);
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveProperty("disabled", true);

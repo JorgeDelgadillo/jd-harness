@@ -4,7 +4,7 @@ A personal AI harness with a native desktop GUI for macOS and Linux — built fo
 
 ![jd-harness desktop workspace showing project-scoped sessions, streaming chat with tool calls, and the Files code preview panel](docs/screenshots/workspace-files.png)
 
-> **Status:** Active development. Phases 1–3 are implemented alongside the OpenCode backend and project-scoped workspaces. See [Troubleshooting](#troubleshooting) for Linux Wayland/WebKitGTK notes.
+> **Status:** Active development. Phases 1–3 are implemented alongside OpenCode, Codex, Claude Code, Google Antigravity and project-scoped workspaces. See [Troubleshooting](#troubleshooting) for Linux Wayland/WebKitGTK notes.
 
 ## What is jd-harness?
 
@@ -12,7 +12,7 @@ An AI harness is the layer around an LLM that turns it into a controllable, obse
 
 - **Minimal, self-owned core** — Agent loop, streaming, incremental context compaction, permission-gated native tools (`read_file`, `write_file`, `edit_file`, `grep`, `glob`, `bash`, `web_fetch`), and SQLite persistence. Small enough to fully understand and own.
 - **MCP for everything else** — GitHub, databases, browsers, and internal company systems integrate as [Model Context Protocol](https://modelcontextprotocol.io) servers (spec `2026-07-28`) over stdio or Streamable HTTP instead of bespoke adapters.
-- **Dual agent backends** — Run sessions with the built-in **Native** loop (Anthropic, OpenRouter, OpenAI, Google, Ollama) or drive your local **OpenCode** server (OpenCode Go models, tools, and permissions) from the same interface.
+- **Agent backends** — Choose the built-in **Native** loop (Anthropic, OpenRouter, OpenAI, Google, Ollama), your local **OpenCode** server, **Codex**, **Claude Code**, or **Google Antigravity** in the sidebar.
 - **Desktop-first workspace** — Built with Tauri 2 (Rust + native webview) and React, featuring project-scoped sessions, clickable inline file links, a syntax-highlighted **Files** browser, and a live **Changes** git diff panel.
 
 Inspired by [T3 Code](https://github.com/pingdotgg/t3code) and [OpenChamber](https://github.com/openchamber/openchamber).
@@ -115,6 +115,24 @@ Model lists are loaded dynamically for OpenRouter, OpenAI, Google, and Ollama (s
 
 > **Subscription logins:** Direct reuse of Claude Pro/Max or ChatGPT/Codex subscription credentials by third-party apps is not permitted by Anthropic/OpenAI and can result in account restrictions. Use an API key, a local Ollama model, or an official CLI signed in with your own account.
 
+### Codex, Claude Code and Google Antigravity
+
+Use the default Rust desktop core and install the official CLI for each agent you want to use. Each CLI manages its own account, tools and conversation history.
+
+| Agent                                                          | Sign in from a terminal | Check the account    | Optional executable override |
+| -------------------------------------------------------------- | ----------------------- | -------------------- | ---------------------------- |
+| [Codex](https://developers.openai.com/codex/cli/)              | `codex login`           | `codex login status` | `JD_CODEX_BIN`               |
+| [Claude Code](https://code.claude.com/docs/en/overview)        | `claude auth login`     | `claude auth status` | `JD_CLAUDE_BIN`              |
+| [Google Antigravity](https://antigravity.google/docs/cli/acp/) | `agy login`             | `agy login --status` | `JD_AGY_BIN`                 |
+
+1. In **Settings → Connections**, click **Refresh** for the agent. Check its version and connection status. If the desktop cannot find the executable, set the corresponding environment variable to its absolute path before starting the app.
+2. Select **Codex**, **Claude Code** or **Google Antigravity** in the sidebar. This sets the default for new chats. Switching agents in a chat with messages opens a fresh chat in the same project.
+3. Pick a model in the composer or leave **CLI default** selected. The choice applies to this chat. Reopening it resumes the CLI conversation using its saved ID.
+
+The CLI runs in the project directory. Codex starts with workspace write access and on-request approvals. Claude Code and Antigravity use their CLI permissions. Requests forwarded to jd-harness offer **Allow once** and **Deny**. The Native auto-approval setting does not apply. **Abort** stops the local agent process. SQLite keeps a copy of the chat text and reported usage. Keep the CLI's local history to resume conversations.
+
+Antigravity uses a separate `agy acp` process for each turn. If the status differs from an open terminal, check `agy --version`, `agy login --status` and `agy models` in a new terminal. Check that the version matches **Settings → Connections** and that the desktop can access the same system keyring. After signing in, click **Refresh**.
+
 ### OpenCode Backend
 
 Sessions can run against your local **OpenCode** server (`2.0.18+`) instead of the native loop. Credentials and model entitlements stay inside OpenCode; transcripts are mirrored into SQLite for search, export, and the Files/Changes panels.
@@ -178,14 +196,14 @@ Toggle permission posture in the composer bar or **Settings → General** (persi
 
 ### Stack
 
-| Layer             | Technology                                                                                          |
-| ----------------- | --------------------------------------------------------------------------------------------------- |
-| Desktop shell     | Tauri 2 (Rust + system webview, embeds `jd-core` directly in-process)                               |
-| Frontend          | React 19 + Tailwind CSS 4 (experimental pure-Rust Leptos 0.7 WASM prototype in `rust/desktop-ui/`)  |
-| Agent core        | Pure-Rust engine (`rust/workspace/crates/jd-core`, embeddable crate + standalone JSON Lines binary) |
-| External backends | OpenCode HTTP/SSE bridge (`rust/workspace/crates/jd-opencode`)                                      |
-| MCP host          | Pure-Rust MCP host (`rust/workspace/crates/jd-mcp`, spec `2026-07-28`, stdio + Streamable HTTP)     |
-| Persistence       | Bundled SQLite (`rusqlite`, 11 schema migrations) + OS keychain (`keyring`)                         |
+| Layer             | Technology                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| Desktop shell     | Tauri 2 (Rust + system webview, embeds `jd-core` directly in-process)                                  |
+| Frontend          | React 19 + Tailwind CSS 4 (experimental pure-Rust Leptos 0.7 WASM prototype in `rust/desktop-ui/`)     |
+| Agent core        | Pure-Rust engine (`rust/workspace/crates/jd-core`, embeddable crate + standalone JSON Lines binary)    |
+| External backends | OpenCode HTTP/SSE (`jd-opencode`), Codex, Claude Code and Antigravity stdio (`jd-core/src/engine/cli`) |
+| MCP host          | Pure-Rust MCP host (`rust/workspace/crates/jd-mcp`, spec `2026-07-28`, stdio + Streamable HTTP)        |
+| Persistence       | Bundled SQLite (`rusqlite`, 11 schema migrations) + OS keychain (`keyring`)                            |
 
 ### Repository Layout
 

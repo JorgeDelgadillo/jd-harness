@@ -65,6 +65,7 @@ export interface Session {
   /** Derived from the owning project; never independently persisted. */
   workdir: string;
   backend: AgentBackend;
+  cliModel?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -150,7 +151,16 @@ export interface ModelInfo {
   outputPricePerMTok: number | null;
 }
 
-export type AgentBackend = "native" | "opencode";
+export type CliBackend = "codex" | "claude" | "antigravity";
+export type AgentBackend = "native" | "opencode" | CliBackend;
+
+export interface CliStatus {
+  available: boolean;
+  authenticated: boolean | null;
+  version: string | null;
+  models: ModelInfo[];
+  error: string | null;
+}
 
 export interface OpenCodeProviderStatus {
   id: string;
@@ -490,6 +500,8 @@ export interface PermissionRequest {
 // ---------------------------------------------------------------------------
 
 export interface CoreRequestMap {
+  "cli.status": { backend: CliBackend };
+  "session.setCliModel": { sessionId: string; model: string };
   "project.list": Record<string, never>;
   "project.create": { name?: string; workdir: string };
   "project.delete": { projectId: string };
@@ -571,6 +583,8 @@ export interface CoreRequestMap {
 export type CoreMethod = keyof CoreRequestMap & string;
 
 export interface CoreResultMap {
+  "cli.status": CliStatus;
+  "session.setCliModel": { session: Session };
   "project.list": { projects: Project[] };
   "project.create": Project;
   "project.delete": { ok: true };

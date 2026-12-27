@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+mod cli;
 mod context;
 mod elicitation;
 mod opencode_permissions;
@@ -511,10 +512,10 @@ impl CoreEngine {
                     .get_session(sid)
                     .map_err(|e| ("storage_error", e.to_string()))?
                     .ok_or(("not_found", "Unknown session".into()))?;
-                if orig.backend == AgentBackend::Opencode {
+                if orig.backend != AgentBackend::Native {
                     return Err((
                         "branch_unsupported",
-                        "OpenCode sessions cannot be branched".into(),
+                        "External agent sessions cannot be branched".into(),
                     ));
                 }
                 let db = self.db();
@@ -570,6 +571,17 @@ impl CoreEngine {
                 let backend: AgentBackend =
                     serde_json::from_value(params.get("backend").cloned().unwrap_or(Value::Null))
                         .map_err(|e| ("invalid_params", e.to_string()))?;
+                if !self
+                    .db()
+                    .list_messages(sid)
+                    .map_err(|e| ("storage_error", e.to_string()))?
+                    .is_empty()
+                {
+                    return Err((
+                        "session_not_empty",
+                        "Start a new session to switch agents.".into(),
+                    ));
+                }
                 self.db()
                     .set_session_backend(sid, backend)
                     .map_err(|e| ("storage_error", e.to_string()))?;
@@ -580,6 +592,43 @@ impl CoreEngine {
                     .ok_or(("not_found", "Unknown session".into()))?;
                 self.emit("session.updated", json!({ "session": session }));
                 Ok(json!({ "session": session }))
+            }
+            "cli.status" => {
+                let backend: AgentBackend = serde_json::from_value(params["backend"].clone())
+                    .map_err(|e| ("invalid_params", e.to_string()))?;
+                if !backend.is_cli() {
+                    return Err(("invalid_params", "Expected a CLI backend".into()));
+                }
+                Ok(cli::status(backend).await)
+            }
+            "session.setCliModel" => {
+                let id = params["sessionId"]
+                    .as_str()
+                    .ok_or(("invalid_params", "sessionId is required".into()))?;
+                let model = params["model"]
+                    .as_str()
+                    .ok_or(("invalid_params", "model is required".into()))?
+                    .trim();
+                if model.starts_with('-')
+                    || model.len() > 256
+                    || model.chars().any(char::is_control)
+                {
+                    return Err(("invalid_params", "Invalid model ID".into()));
+                }
+                let db = self.db();
+                let mut session = db
+                    .get_session(id)
+                    .map_err(|e| ("storage_error", e.to_string()))?
+                    .ok_or(("not_found", "Unknown session".into()))?;
+                if !session.backend.is_cli() {
+                    return Err(("invalid_params", "Expected a CLI session".into()));
+                }
+                session.cli_model =
+                    (!model.is_empty() && model != "default").then(|| model.to_owned());
+                db.set_cli_model(id, session.cli_model.as_deref())
+                    .map_err(|e| ("storage_error", e.to_string()))?;
+                self.emit("session.updated", json!({"session":session}));
+                Ok(json!({"session":session}))
             }
             "session.setOpenCodeModel" => {
                 let sid = params
@@ -618,6 +667,19 @@ impl CoreEngine {
                     .map_err(|e| ("storage_error", e.to_string()))?
                     .ok_or(("not_found", "Unknown session".into()))?;
 
+                let cli_path = if session.backend.is_cli() {
+                    Some(cli::binary(session.backend).ok_or_else(|| {
+                        (
+                            "cli_unavailable",
+                            format!(
+                                "Install {} and check Settings → Connections.",
+                                session.backend.as_str()
+                            ),
+                        )
+                    })?)
+                } else {
+                    None
+                };
                 let mut turn = Turn::reserve(
                     &self.active_turns,
                     &sid,
@@ -644,6 +706,15 @@ impl CoreEngine {
                     json!({ "sessionId": sid, "message": user_msg }),
                 );
                 self.emit("turn.started", json!({ "sessionId": sid }));
+
+                if let Some(path) = cli_path {
+                    let runner = cli::CliTurn::new(self, session, cancel);
+                    tokio::spawn(async move {
+                        let _turn = turn;
+                        runner.run(content, path).await;
+                    });
+                    return Ok(json!({"ok":true}));
+                }
 
                 // Route to OpenCode backend when session.backend == Opencode.
                 if session.backend == AgentBackend::Opencode {

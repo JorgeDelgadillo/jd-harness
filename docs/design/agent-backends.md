@@ -1,10 +1,29 @@
 # External agent backends — design and implementation plan
 
-> **Status:** OpenCode backend implemented (M1–M3). Last updated 2026-11-20.
+> **Status:** OpenCode (M1–M3) and the three M4 CLI backends are implemented. Updated 2026-12-19.
 >
 > **Scope:** add an `AgentBackend` layer to jd-harness so a session can be
 > delegated to an external coding agent instead of the native agent loop.
-> The first backend is **OpenCode**; Claude Code and Codex follow.
+> The Rust desktop core supports OpenCode, Claude Code, Codex and Google Antigravity.
+>
+> **CLI implementation (2026-12-19)**
+>
+> - `jd-core/src/engine/cli` starts one child per turn in the project directory.
+>   Codex uses `app-server` over stdio with `thread/start`, `thread/resume` and
+>   `turn/start`. Claude Code uses bidirectional stream JSON and `--resume`.
+> - Google Antigravity uses [`agy acp`](https://antigravity.google/docs/cli/acp/)
+>   over JSON-RPC 2.0. It creates or loads the project session before sending
+>   `session/prompt`. The core ignores replayed history during `session/load`
+>   and accepts only one-time permission options. The picker reads `agy models`.
+> - `cli.status` checks the installed executable, login and model catalog.
+>   `session.setCliModel` changes the session override. SQLite migration 12
+>   adds nullable `cli_session_id` and `cli_model` columns. The desktop sees
+>   only the model override. Login remains in the official CLI.
+> - Each CLI receives the new prompt and owns the remote conversation. The
+>   core mirrors text and usage, streams tool activity and forwards approval
+>   requests for a single decision. Unsupported requests fail closed.
+> - Run `node scripts/smoke-cli-agents.mjs` after building the debug Rust core
+>   to exercise all three protocols without signing in.
 >
 > **Implementation notes (2026-11-20):**
 >
@@ -40,7 +59,7 @@
 > - Cumulative OpenCode usage is persisted in `opencode_usage_state` so
 >   restarting the app does not double-count.
 > - Remaining: external server URL/password, embedded login PTY (the in-app
->   device flow is done), Claude Code/Codex backends, and a reconnect soak
+>   device flow is done), and a reconnect soak
 >   test.
 >
 > **Why this document exists:** the owner wants a T3 Code–style integration
@@ -81,15 +100,16 @@ agents the user already installed and signed in to. It starts or connects to
 the agent, sends prompts, streams events, and answers permission requests. It
 never reads or copies the agent's credentials.
 
-We will add the same idea to jd-harness as a new abstraction:
+Each session selects a backend.
 
 ```text
 Session
   └─ AgentBackend
        ├─ native    → current engine loop + LlmProvider + native/MCP tools
        ├─ opencode  → OpenCode server/SDK (this document, first)
-       ├─ claude    → official Claude Code CLI (later)
-       └─ codex     → official Codex CLI (later)
+       ├─ claude    → official Claude Code CLI (stream JSON)
+       ├─ codex     → official Codex CLI (app-server)
+       └─ antigravity → official Google Antigravity CLI (agy acp)
 ```
 
 The UI, persistence, sessions, and permission modal stay the same. Only the
@@ -223,7 +243,7 @@ The engine remains the owner of:
 
 The backend owns:
 
-- model access and authentication (OpenCode/Claude/Codex),
+- model access and authentication (OpenCode/Claude/Codex/Antigravity),
 - its own tool execution and internal context,
 - its own permission policy,
 - its own session state.
@@ -931,8 +951,9 @@ duplicated turn.
 
 ### M4 — More backends and advanced OpenCode
 
-- [ ] Claude Code backend driving the official `claude` CLI.
-- [ ] Codex backend driving the official `codex` CLI.
+- [x] Claude Code backend driving the official `claude` CLI.
+- [x] Codex backend driving the official `codex` CLI.
+- [x] Google Antigravity backend driving the official `agy` CLI.
 - [ ] External OpenCode server URL + password.
 - [ ] Embedded PTY/terminal for `opencode auth login`.
 - [ ] OpenCode commands/skills discovery.
